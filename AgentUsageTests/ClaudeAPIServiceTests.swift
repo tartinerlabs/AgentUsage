@@ -749,4 +749,14 @@ struct APIResponseParsingTests {
         #expect(snapshot.fetchedAt >= beforeParse)
         #expect(snapshot.fetchedAt <= afterParse)
     }
+
+    @Test func parsesPlanDisplayNameFromProfile() throws {
+        let body = Data(#"{"organization":{"plan_display_name":" Ultra ","rate_limit_tier":"default_claude_max_20x"}}"#.utf8)
+        #expect(try ClaudeAPIService.parsePlanDisplayName(body) == "Ultra")
+    }
+
+    @Test func profileWithoutPlanDisplayNameParsesAsNil() throws {
+        #expect(try ClaudeAPIService.parsePlanDisplayName(Data(#"{"organization":{}}"#.utf8)) == nil)
+        #expect(try ClaudeAPIService.parsePlanDisplayName(Data(#"{"organization":{"plan_display_name":""}}"#.utf8)) == nil)
+    }
 }

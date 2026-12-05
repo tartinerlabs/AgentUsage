@@ -36,7 +36,7 @@ nonisolated struct ClaudeOAuthCredentials: Codable {
 
     /// Human-readable plan name for display, including any rate-limit tier
     /// multiplier encoded in `rateLimitTier` (e.g. `"default_claude_max_5x"`
-    /// collapses to `"Max 5x"`).
+    /// collapses to `"Max 5x"`). Max 20x is sold as Ultra.
     var planDisplayName: String {
         guard let subscriptionType,
               !subscriptionType.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -58,6 +58,8 @@ nonisolated struct ClaudeOAuthCredentials: Codable {
                   options: [.regularExpression, .caseInsensitive]
               )
         else { return base }
-        return "\(base) \(rateLimitTier[match].lowercased())"
+        let multiplier = rateLimitTier[match].lowercased()
+        if base == "Max", multiplier == "20x" { return "Ultra" }
+        return "\(base) \(multiplier)"
     }
 }

@@ -14,6 +14,10 @@ protocol APIServiceProtocol: Actor {
     /// - Returns: Usage snapshot with session, opus, and optional sonnet windows
     /// - Throws: APIError on failure
     func fetchUsage(token: String) async throws -> UsageSnapshot
+
+    /// Fetch the plan name Claude itself shows for the account (e.g. "Ultra"),
+    /// or nil when the profile does not carry one.
+    func fetchPlanDisplayName(token: String) async throws -> String?
 }
 
 #if os(macOS)

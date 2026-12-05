@@ -945,6 +945,40 @@ struct UsageViewModelNoUsageDataTests {
         #expect(viewModel.snapshot != nil)
         #expect(viewModel.isUsingCachedData == true)
     }
+
+    @Test @MainActor func claudePlanNameComesFromProfileAndIsCached() async {
+        let testDefaults = TestUserDefaults()
+        let mockAPI = MockAPIService()
+        let mockCredentials = MockCredentialProvider()
+        await mockCredentials.configure(
+            credentials: MockCredentialProvider.validCredentials(subscriptionType: "max")
+        )
+        let viewModel = UsageViewModel(
+            credentialProvider: mockCredentials,
+            apiService: mockAPI,
+            defaults: testDefaults.defaults
+        )
+        await mockAPI.setMockSnapshot(makeSnapshot(resetsAt: Date().addingTimeInterval(3600)))
+        await mockAPI.setMockPlanDisplayName("Ultra")
+
+        await viewModel.refresh(force: true)
+        #expect(viewModel.usageSnapshot(for: .claude)?.planName == "Ultra")
+
+        // Within the day the cached name is reused without another profile request.
+        await mockAPI.setMockPlanDisplayName("Changed")
+        await viewModel.refresh(force: true)
+        #expect(viewModel.planType == "Ultra")
+        #expect(await mockAPI.planFetchCallCount == 1)
+
+        // A different Keychain plan refetches straight away.
+        await mockCredentials.configure(
+            credentials: MockCredentialProvider.validCredentials(subscriptionType: "pro")
+        )
+        await mockAPI.setMockPlanDisplayName(nil)
+        await viewModel.refresh(force: true)
+        #expect(viewModel.planType == "Pro")
+        #expect(await mockAPI.planFetchCallCount == 2)
+    }
 }
 #endif
 

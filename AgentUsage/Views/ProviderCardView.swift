@@ -140,7 +140,7 @@ struct ProviderCardView: View {
                 .font(compact ? .headline : .title3)
                 .fontWeight(.bold)
             if let planName, !planName.isEmpty {
-                Text(planName.capitalized)
+                Text(planName)
                     .font(.caption2)
                     .fontWeight(.medium)
                     .foregroundStyle(AgentUsageColors.usageProgress)

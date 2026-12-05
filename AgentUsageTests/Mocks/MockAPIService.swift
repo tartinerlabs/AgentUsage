@@ -38,6 +38,21 @@ actor MockAPIService: APIServiceProtocol {
         return snapshot
     }
 
+    /// Plan name returned by the profile; nil falls back to the credentials.
+    var mockPlanDisplayName: String?
+
+    /// Track number of profile fetches
+    private(set) var planFetchCallCount = 0
+
+    func fetchPlanDisplayName(token: String) async throws -> String? {
+        planFetchCallCount += 1
+        return mockPlanDisplayName
+    }
+
+    func setMockPlanDisplayName(_ name: String?) {
+        mockPlanDisplayName = name
+    }
+
     /// Configure the snapshot returned on the next fetch.
     func setMockSnapshot(_ snapshot: UsageSnapshot?) {
         mockSnapshot = snapshot

@@ -176,7 +176,52 @@ actor ClaudeAPIService {
         }
     }
 
+    /// Reads `organization.plan_display_name` from the OAuth profile. A single
+    /// attempt: the caller falls back to the Keychain-derived name on failure.
+    func fetchPlanDisplayName(token: String) async throws -> String? {
+        guard let url = URL(string: Constants.apiBaseURL + Constants.apiProfilePath) else {
+            throw APIError.invalidResponse
+        }
+        var request = URLRequest(url: url)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue(Constants.anthropicBetaHeader, forHTTPHeaderField: "anthropic-beta")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.timeoutInterval = Constants.requestTimeout
+
+        let (data, response): (Data, URLResponse)
+        do {
+            (data, response) = try await URLSession.shared.data(for: request)
+        } catch {
+            throw APIError.networkError(error)
+        }
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw APIError.invalidResponse
+        }
+        guard httpResponse.statusCode == 200 else {
+            throw APIError.serverError(httpResponse.statusCode)
+        }
+        return try Self.parsePlanDisplayName(data)
+    }
+
     #endif
+
+    /// Internal rather than private so tests run against the real parser.
+    nonisolated static func parsePlanDisplayName(_ data: Data) throws -> String? {
+        struct Profile: Decodable {
+            struct Organization: Decodable {
+                let planDisplayName: String?
+
+                enum CodingKeys: String, CodingKey {
+                    case planDisplayName = "plan_display_name"
+                }
+            }
+            let organization: Organization?
+        }
+        let name = try JSONDecoder().decode(Profile.self, from: data)
+            .organization?.planDisplayName?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return name?.isEmpty == false ? name : nil
+    }
 
     /// Calculate retry delay with exponential backoff, capped at `Constants.maxRetryDelay`.
     private func calculateRetryDelay(attempt: Int, error: APIError) -> TimeInterval {
