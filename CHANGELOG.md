@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Show the Claude plan name that Claude itself reports, such as "Ultra", instead of a name worked out from the rate-limit tier
+- Show plan tags on provider cards as written, such as "Max 5x" and "SuperGrok", instead of "Max 5X" and "Supergrok"
 - Show why a provider card is stale and when its data was fetched, and base "Updated" on the stalest provider instead of the freshest
 - Show a usage limit that has reset since the last fetch as waiting for an update instead of its old percentage
 - Stop iPhone and iPad from repeatedly reading iCloud after each Continuity update, which drained battery in the background

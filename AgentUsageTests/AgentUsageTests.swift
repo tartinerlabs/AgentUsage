@@ -737,7 +737,7 @@ struct ClaudeOAuthCredentialsTests {
         #expect(credentials.planDisplayName == "Max 5x")
     }
 
-    @Test func planDisplayNameMax20xFromRateLimitTier() {
+    @Test func planDisplayNameUltraFromMax20xRateLimitTier() {
         let credentials = ClaudeOAuthCredentials(
             accessToken: "token",
             refreshToken: nil,
@@ -746,7 +746,7 @@ struct ClaudeOAuthCredentialsTests {
             subscriptionType: "max",
             rateLimitTier: "claude_max_subscription_20x"
         )
-        #expect(credentials.planDisplayName == "Max 20x")
+        #expect(credentials.planDisplayName == "Ultra")
     }
 
     @Test func planDisplayNameMax5xCaseInsensitiveTier() {

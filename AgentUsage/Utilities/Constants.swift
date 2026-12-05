@@ -57,6 +57,7 @@ nonisolated enum Constants {
     // MARK: - API
     static let apiBaseURL = "https://api.anthropic.com"
     static let apiUsagePath = "/api/oauth/usage"
+    static let apiProfilePath = "/api/oauth/profile"
     static let anthropicBetaHeader = "oauth-2025-04-20"
     /// Used in the `claude-cli/<version>` User-Agent when no installed Claude Code
     /// version can be read from `~/.claude/sessions`.

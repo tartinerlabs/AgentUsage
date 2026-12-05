@@ -438,6 +438,36 @@ final class UsageViewModel {
     private static let rateLimitedUntilKey = "providerRateLimitedUntil"
     private static let legacyClaudeRateLimitedUntilKey = "claudeRateLimitedUntil"
 
+    #if os(macOS)
+    private static let claudePlanNameKey = "claudeProfilePlanName"
+    private static let claudePlanFallbackKey = "claudeProfilePlanFallback"
+    private static let claudePlanNextCheckKey = "claudeProfilePlanNextCheck"
+
+    /// The plan name from Claude's profile, refetched once a day or when the
+    /// Keychain-derived plan changes. Falls back to the Keychain-derived name
+    /// when the profile has none or cannot be reached (retried after an hour).
+    private func claudePlanName(for credentials: ClaudeOAuthCredentials) async -> String {
+        let fallback = credentials.planDisplayName
+        let samePlan = defaults.string(forKey: Self.claudePlanFallbackKey) == fallback
+        let cached = samePlan ? defaults.string(forKey: Self.claudePlanNameKey) : nil
+        if samePlan,
+           let nextCheck = defaults.object(forKey: Self.claudePlanNextCheckKey) as? Date,
+           nextCheck > Date() {
+            return cached ?? fallback
+        }
+
+        let fetched = try? await apiService.fetchPlanDisplayName(token: credentials.accessToken)
+        let name = fetched ?? cached
+        defaults.set(fallback, forKey: Self.claudePlanFallbackKey)
+        defaults.set(name, forKey: Self.claudePlanNameKey)
+        defaults.set(
+            Date().addingTimeInterval(fetched == nil ? 3600 : 86400),
+            forKey: Self.claudePlanNextCheckKey
+        )
+        return name ?? fallback
+    }
+    #endif
+
     private static func loadRateLimitedUntil(from defaults: UserDefaults) -> [Provider: Date] {
         let stored = defaults.dictionary(forKey: rateLimitedUntilKey) as? [String: Date] ?? [:]
         var cooldowns = Dictionary(uniqueKeysWithValues: stored.compactMap { key, date in
@@ -1315,7 +1345,7 @@ extension UsageViewModel {
 
         do {
             let credentials = try await credentialProvider.loadCredentials()
-            planType = credentials.planDisplayName
+            planType = await claudePlanName(for: credentials)
             let newSnapshot = try await apiService.fetchUsage(token: credentials.accessToken)
             // Claude may have been turned off while the request was in flight.
             guard isProviderEnabled(.claude) else { return .skipped }
