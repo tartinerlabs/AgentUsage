@@ -54,7 +54,7 @@ public struct DailyUsageRecord: Sendable, Codable, Identifiable {
 
         return DailyUsageRecord(
             date: normalizedDate,
-            peakSessionUtilization: snapshot.session.utilization,
+            peakSessionUtilization: snapshot.session?.utilization ?? 0,
             peakOpusUtilization: snapshot.opus.utilization,
             peakSonnetUtilization: snapshot.sonnet?.utilization,
             peakFableUtilization: snapshot.fable?.utilization,
@@ -66,7 +66,7 @@ public struct DailyUsageRecord: Sendable, Codable, Identifiable {
     public func mergedWith(snapshot: UsageSnapshot) -> DailyUsageRecord {
         DailyUsageRecord(
             date: date,
-            peakSessionUtilization: max(peakSessionUtilization, snapshot.session.utilization),
+            peakSessionUtilization: max(peakSessionUtilization, snapshot.session?.utilization ?? 0),
             peakOpusUtilization: max(peakOpusUtilization, snapshot.opus.utilization),
             peakSonnetUtilization: mergePeak(peakSonnetUtilization, snapshot.sonnet?.utilization),
             peakFableUtilization: mergePeak(peakFableUtilization, snapshot.fable?.utilization),

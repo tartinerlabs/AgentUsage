@@ -256,7 +256,7 @@ actor ClaudeAPIService {
         // empty or missing. That is "no usage data" — throw so the ViewModel
         // shows a "No usage data" state instead of fabricating 0% meters.
         // Partial responses (some windows present) fall through and parse
-        // normally; absent top-level windows still default to 0% there.
+        // normally; an absent weekly window still defaults to 0% there.
         let hasAnyWeeklyScoped = limits.contains { $0.kind == "weekly_scoped" }
         if Self.primaryWindowKeys.allSatisfy({ response.windows[$0]?.utilization == nil }),
            !hasAnyWeeklyScoped {
@@ -300,8 +300,11 @@ actor ClaudeAPIService {
 
         let sessionRow = limits.first { $0.kind == "session" }
         let weeklyRow = limits.first { $0.kind == "weekly_all" }
+        // Verified Ultra accounts have no 5-hour limit: the server lists its meters in
+        // `limits[]` and none is a session. Only without that list is a missing
+        // `five_hour` read as an idle session at 0%.
         let session = window("five_hour", row: sessionRow, as: .session)
-            ?? UsageWindow(utilization: 0, resetsAt: Date(), windowType: .session)
+            ?? (limits.isEmpty ? UsageWindow(utilization: 0, resetsAt: Date(), windowType: .session) : nil)
         // seven_day is the default weekly limit ("All models")
         let opus = window("seven_day", row: weeklyRow, as: .opus)
             ?? UsageWindow(utilization: 0, resetsAt: Date(), windowType: .opus)

@@ -517,7 +517,8 @@ public struct UsageShare: Sendable, Codable, Equatable, Identifiable {
 // MARK: - Usage Snapshot
 
 public struct UsageSnapshot: Sendable, Codable {
-    public let session: UsageWindow
+    /// Rolling 5-hour window. Nil when the account has no session limit (verified Ultra).
+    public let session: UsageWindow?
     public let opus: UsageWindow      // Weekly default limit (was "seven_day")
     public let sonnet: UsageWindow?   // Separate Sonnet limit (if available)
     public let design: UsageWindow?   // Claude Design limit (if available)
@@ -531,7 +532,7 @@ public struct UsageSnapshot: Sendable, Codable {
     public let weeklyBreakdown: [UsageShare]
     public let fetchedAt: Date
 
-    public init(session: UsageWindow, opus: UsageWindow, sonnet: UsageWindow?, design: UsageWindow? = nil, fable: UsageWindow? = nil, extraUsage: ExtraUsageCost? = nil, rateLimitResetCredits: RateLimitResetCredits? = nil, additionalWindows: [UsageWindow] = [], weeklyBreakdown: [UsageShare] = [], fetchedAt: Date) {
+    public init(session: UsageWindow?, opus: UsageWindow, sonnet: UsageWindow?, design: UsageWindow? = nil, fable: UsageWindow? = nil, extraUsage: ExtraUsageCost? = nil, rateLimitResetCredits: RateLimitResetCredits? = nil, additionalWindows: [UsageWindow] = [], weeklyBreakdown: [UsageShare] = [], fetchedAt: Date) {
         self.session = session
         self.opus = opus
         self.sonnet = sonnet
@@ -546,7 +547,7 @@ public struct UsageSnapshot: Sendable, Codable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        session = try container.decode(UsageWindow.self, forKey: .session)
+        session = try container.decodeIfPresent(UsageWindow.self, forKey: .session)
         opus = try container.decode(UsageWindow.self, forKey: .opus)
         sonnet = try container.decodeIfPresent(UsageWindow.self, forKey: .sonnet)
         design = try container.decodeIfPresent(UsageWindow.self, forKey: .design)
@@ -565,7 +566,7 @@ public struct UsageSnapshot: Sendable, Codable {
 
     /// Whether any window is currently in extra usage territory
     public var isExtraUsageActive: Bool {
-        session.isUsingExtraUsage || opus.isUsingExtraUsage || (sonnet?.isUsingExtraUsage ?? false) || (design?.isUsingExtraUsage ?? false) || (fable?.isUsingExtraUsage ?? false)
+        (session?.isUsingExtraUsage ?? false) || opus.isUsingExtraUsage || (sonnet?.isUsingExtraUsage ?? false) || (design?.isUsingExtraUsage ?? false) || (fable?.isUsingExtraUsage ?? false)
     }
 
     /// True when every window's reset time has passed. Used as a safety net in

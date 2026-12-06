@@ -198,8 +198,8 @@ struct ClaudeAPIServiceTests {
     @Test func parsesLiveResponse() async throws {
         let snapshot = try await parse(Self.liveResponse)
 
-        #expect(snapshot.session.utilization == 9)
-        #expect(snapshot.session.serverStatus == .onTrack)
+        #expect(snapshot.session?.utilization == 9)
+        #expect(snapshot.session?.serverStatus == .onTrack)
         #expect(snapshot.opus.utilization == 22)
         #expect(snapshot.sonnet == nil)
         #expect(snapshot.fable?.utilization == 0)
@@ -244,7 +244,7 @@ struct ClaudeAPIServiceTests {
         let snapshot = try await parse(json)
 
         // Server severity floors the local pace status.
-        #expect(snapshot.session.status == .critical)
+        #expect(snapshot.session?.status == .critical)
         #expect(snapshot.opus.lockedReason == "seat_removed")
         // A Sonnet row with no seven_day_sonnet key still fills the fixed Sonnet window.
         #expect(snapshot.sonnet?.utilization == 5)
@@ -259,6 +259,34 @@ struct ClaudeAPIServiceTests {
         #expect(credit.isOneTime)
         #expect(credit.budget?.used == 50)
         #expect(credit.resetDescription().hasPrefix("Expires in"))
+    }
+
+    @Test func omitsSessionWindowWhenLimitsListHasNoSessionRow() async throws {
+        // Verified Ultra: no five_hour window and no session meter in limits[].
+        let json = """
+        {
+          "five_hour": null,
+          "seven_day": {"utilization": 10, "resets_at": "2099-01-01T00:00:00Z"},
+          "limits": [
+            {"kind": "weekly_all", "group": "weekly", "percent": 10, "severity": "normal", "resets_at": "2099-01-01T00:00:00Z"},
+            {"kind": "weekly_scoped", "group": "weekly", "percent": 5, "severity": "normal",
+             "resets_at": "2099-01-01T00:00:00Z", "scope": {"model": {"display_name": "Fable"}}}
+          ]
+        }
+        """
+        let snapshot = try await parse(json)
+
+        #expect(snapshot.session == nil)
+        #expect(snapshot.opus.utilization == 10)
+        let bridged = ClaudeAPIService.providerSnapshot(from: snapshot)
+        #expect(bridged.windows.map(\.windowID.rawValue) == ["opus", "fable"])
+    }
+
+    @Test func keepsIdleSessionWindowWithoutLimitsList() async throws {
+        let json = """
+        {"five_hour": null, "seven_day": {"utilization": 10, "resets_at": "2099-01-01T00:00:00Z"}}
+        """
+        #expect(try await parse(json).session?.utilization == 0)
     }
 
     @Test func spendBlockBackfillsExtraUsage() async throws {
@@ -452,8 +480,8 @@ struct APIResponseParsingTests {
 
         let snapshot = try parseUsageResponse(json)
 
-        #expect(snapshot.session.utilization == 45.5)
-        #expect(snapshot.session.windowType == .session)
+        #expect(snapshot.session?.utilization == 45.5)
+        #expect(snapshot.session?.windowType == .session)
         #expect(snapshot.opus.utilization == 32.1)
         #expect(snapshot.opus.windowType == .opus)
         #expect(snapshot.sonnet?.utilization == 28.7)
@@ -476,7 +504,7 @@ struct APIResponseParsingTests {
 
         let snapshot = try parseUsageResponse(json)
 
-        #expect(snapshot.session.utilization == 50.0)
+        #expect(snapshot.session?.utilization == 50.0)
         #expect(snapshot.opus.utilization == 40.0)
         #expect(snapshot.sonnet == nil)
     }
@@ -549,7 +577,7 @@ struct APIResponseParsingTests {
 
         let snapshot = try parseUsageResponse(json)
 
-        #expect(snapshot.session.isAtLimit == true)
+        #expect(snapshot.session?.isAtLimit == true)
         #expect(snapshot.opus.isAtLimit == true)
     }
 
@@ -569,9 +597,9 @@ struct APIResponseParsingTests {
 
         let snapshot = try parseUsageResponse(json)
 
-        #expect(snapshot.session.utilization == 0.0)
+        #expect(snapshot.session?.utilization == 0.0)
         #expect(snapshot.opus.utilization == 0.0)
-        #expect(snapshot.session.isAtLimit == false)
+        #expect(snapshot.session?.isAtLimit == false)
     }
 
     @Test func parsesEmptyResponse() throws {
@@ -580,7 +608,7 @@ struct APIResponseParsingTests {
         let snapshot = try parseUsageResponse(json)
 
         // Should default to zero utilization
-        #expect(snapshot.session.utilization == 0)
+        #expect(snapshot.session?.utilization == 0)
         #expect(snapshot.opus.utilization == 0)
         #expect(snapshot.sonnet == nil)
     }
@@ -604,7 +632,7 @@ struct APIResponseParsingTests {
         // Verify dates were parsed (not default Date())
         // The exact values depend on parsing, but they should be in 2024
         let calendar = Calendar.current
-        let sessionYear = calendar.component(.year, from: snapshot.session.resetsAt)
+        let sessionYear = calendar.component(.year, from: try #require(snapshot.session).resetsAt)
         let opusYear = calendar.component(.year, from: snapshot.opus.resetsAt)
 
         #expect(sessionYear == 2024)
@@ -628,11 +656,11 @@ struct APIResponseParsingTests {
 
         let snapshot = try parseUsageResponse(json)
 
-        #expect(snapshot.session.utilization == 105.5)
-        #expect(snapshot.session.isAtLimit == true)
-        #expect(snapshot.session.normalized == 1.0) // Clamped to 1.0
-        #expect(snapshot.session.isUsingExtraUsage == true)
-        #expect(snapshot.session.extraUsagePercent == 5)
+        #expect(snapshot.session?.utilization == 105.5)
+        #expect(snapshot.session?.isAtLimit == true)
+        #expect(snapshot.session?.normalized == 1.0) // Clamped to 1.0
+        #expect(snapshot.session?.isUsingExtraUsage == true)
+        #expect(snapshot.session?.extraUsagePercent == 5)
         #expect(snapshot.opus.isUsingExtraUsage == true)
         #expect(snapshot.opus.extraUsagePercent == 10)
         #expect(snapshot.isExtraUsageActive == true)
@@ -654,8 +682,8 @@ struct APIResponseParsingTests {
 
         let snapshot = try parseUsageResponse(json)
 
-        #expect(snapshot.session.utilization == 33.333333)
-        #expect(snapshot.session.percentUsed == 33) // Truncated
+        #expect(snapshot.session?.utilization == 33.333333)
+        #expect(snapshot.session?.percentUsed == 33) // Truncated
         #expect(snapshot.opus.utilization == 66.666666)
         #expect(snapshot.opus.percentUsed == 66)
     }
@@ -680,9 +708,9 @@ struct APIResponseParsingTests {
         let snapshot = try parseUsageResponse(json)
 
         // Negative utilization is stored as-is (data model doesn't clamp)
-        #expect(snapshot.session.utilization == -5.0)
+        #expect(snapshot.session?.utilization == -5.0)
         // normalized should clamp to 0
-        #expect(snapshot.session.normalized == 0.0)
+        #expect(snapshot.session?.normalized == 0.0)
     }
 
     @Test func handlesVeryLargeUtilization() throws {
@@ -701,9 +729,9 @@ struct APIResponseParsingTests {
 
         let snapshot = try parseUsageResponse(json)
 
-        #expect(snapshot.session.utilization == 9999.99)
-        #expect(snapshot.session.isAtLimit == true)
-        #expect(snapshot.session.normalized == 1.0) // Clamped
+        #expect(snapshot.session?.utilization == 9999.99)
+        #expect(snapshot.session?.isAtLimit == true)
+        #expect(snapshot.session?.normalized == 1.0) // Clamped
     }
 
     @Test func handlesExactBoundaryValues() throws {
@@ -723,7 +751,7 @@ struct APIResponseParsingTests {
 
         let snapshot = try parseUsageResponse(json)
 
-        #expect(snapshot.session.utilization == 75.0)
+        #expect(snapshot.session?.utilization == 75.0)
         #expect(snapshot.opus.utilization == 90.0)
     }
 

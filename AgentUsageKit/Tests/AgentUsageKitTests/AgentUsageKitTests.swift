@@ -870,7 +870,7 @@ struct UsageSnapshotTests {
 
         let snapshot = UsageSnapshot(session: session, opus: opus, sonnet: sonnet, fetchedAt: now)
 
-        #expect(snapshot.session.utilization == 30)
+        #expect(snapshot.session?.utilization == 30)
         #expect(snapshot.opus.utilization == 50)
         #expect(snapshot.sonnet?.utilization == 40)
         #expect(snapshot.fetchedAt == now)
@@ -1070,7 +1070,7 @@ struct UsageSnapshotTests {
         let data = try encoder.encode(snapshot)
         let decoded = try decoder.decode(UsageSnapshot.self, from: data)
 
-        #expect(decoded.session.utilization == 30)
+        #expect(decoded.session?.utilization == 30)
         #expect(decoded.opus.utilization == 50)
         #expect(decoded.sonnet?.utilization == 40)
         #expect(decoded.fable?.utilization == 16)

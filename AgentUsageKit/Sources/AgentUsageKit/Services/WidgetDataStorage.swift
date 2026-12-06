@@ -163,7 +163,6 @@ public final class WidgetDataStorage: Sendable {
 
     private static func legacySnapshot(from snapshot: ProviderUsageSnapshot) -> UsageSnapshot? {
         guard snapshot.provider == .claude,
-              let session = snapshot.windows.first(where: { $0.windowID.rawValue == UsageWindowType.session.rawValue }),
               let opus = snapshot.windows.first(where: { $0.windowID.rawValue == UsageWindowType.opus.rawValue }) else {
             return nil
         }
@@ -173,7 +172,7 @@ public final class WidgetDataStorage: Sendable {
         }
 
         return UsageSnapshot(
-            session: session,
+            session: window(.session),
             opus: opus,
             sonnet: window(.sonnet),
             design: window(.design),

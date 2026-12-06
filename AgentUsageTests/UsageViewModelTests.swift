@@ -910,7 +910,7 @@ struct UsageViewModelNoUsageDataTests {
         #expect(written?.provider == .claude)
         #expect(written?.planName == "Pro")
         #expect(written?.windows.map(\.windowType) == [.session, .opus])
-        #expect(written?.windows.map(\.utilization) == [snapshot.session.utilization, snapshot.opus.utilization])
+        #expect(written?.windows.map(\.utilization) == [snapshot.session?.utilization, snapshot.opus.utilization].compactMap { $0 })
         #expect(written?.fetchedAt == snapshot.fetchedAt)
         #expect(viewModel.usageSnapshot(for: .claude)?.planName == "Pro")
         #expect(viewModel.snapshot != nil)
@@ -1457,7 +1457,7 @@ struct UsageViewModelMobileContinuityTests {
 
         await viewModel.refresh(force: true)
 
-        #expect(viewModel.snapshot?.session.utilization == 42)
+        #expect(viewModel.snapshot?.session?.utilization == 42)
         #expect(viewModel.snapshot?.fetchedAt == snapshot.fetchedAt)
         #expect(viewModel.providerUsage[.claude]?.windows.first?.utilization == 42)
     }
@@ -1556,7 +1556,7 @@ struct UsageViewModelMobileContinuityTests {
         await syncService.configureFetchedSnapshot(Self.synced(fresh))
         await viewModel.refreshContinuitySync()
 
-        #expect(viewModel.snapshot?.session.percentUsed == 80)
+        #expect(viewModel.snapshot?.session?.percentUsed == 80)
         #expect(await notifications.thresholdCheckCount == 1)
     }
 
@@ -1653,7 +1653,7 @@ struct UsageViewModelMobileContinuityTests {
             defaults: testDefaults.defaults
         )
         await viewModel.refreshContinuitySync()
-        #expect(viewModel.snapshot?.session.percentUsed == 72)
+        #expect(viewModel.snapshot?.session?.percentUsed == 72)
 
         let effortSummary = EffortPeriodSummary(
             period: .last30Days,

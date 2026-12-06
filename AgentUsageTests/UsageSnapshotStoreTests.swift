@@ -20,7 +20,7 @@ struct UsageSnapshotStoreTests {
         let cached = try #require(store.load())
         let cachedSnapshot = try #require(cached.snapshot)
 
-        #expect(cachedSnapshot.session.utilization == 42)
+        #expect(cachedSnapshot.session?.utilization == 42)
         #expect(cachedSnapshot.opus.utilization == 18)
         #expect(cached.planType == "Max 20x")
         #expect(cached.lastSuccessfulFetchTime == fetchedAt)
