@@ -142,6 +142,9 @@ public struct DeviceUsageLedger: Codable, Equatable, Identifiable, Sendable {
     public let anchorDay: String
     public let publishedAt: Date
     public let providers: [ProviderLedger]
+    /// This Mac's year in review. Nil from Macs that predate Wrapped or have
+    /// no Claude Code usage this year.
+    public let wrapped: WrappedSummary?
 
     public var id: String { deviceID }
 
@@ -150,13 +153,15 @@ public struct DeviceUsageLedger: Codable, Equatable, Identifiable, Sendable {
         deviceName: String,
         anchorDay: String,
         publishedAt: Date,
-        providers: [ProviderLedger]
+        providers: [ProviderLedger],
+        wrapped: WrappedSummary? = nil
     ) {
         self.deviceID = deviceID
         self.deviceName = deviceName
         self.anchorDay = anchorDay
         self.publishedAt = publishedAt
         self.providers = providers
+        self.wrapped = wrapped
     }
 
     public func provider(_ provider: Provider) -> ProviderLedger? {

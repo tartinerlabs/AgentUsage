@@ -111,6 +111,9 @@ final class UsageViewModel {
     let localDeviceID: String
     @ObservationIgnored private var lastPublishedLedgerSignature: String?
     @ObservationIgnored private var lastPublishedLedgerAt: Date?
+    #if os(macOS)
+    @ObservationIgnored private var ledgerWrapped: (summary: WrappedSummary?, year: Int, computedAt: Date)?
+    #endif
     var tokenUsageError: TokenUsageError?
     var isLoadingTokenUsage = false
     #endif
@@ -1288,6 +1291,19 @@ extension UsageViewModel {
         usageSourceOptions.count > 2
     }
 
+    /// The year in review a Mac shared, for iPhone and iPad. Follows the "Usage
+    /// from" choice; with All Macs it is the Mac with the biggest year, because
+    /// active days and streaks from separate Macs cannot be added together.
+    var syncedWrapped: (summary: WrappedSummary, deviceName: String)? {
+        let candidates: [DeviceUsageLedger]
+        if case .mac(let id) = effectiveUsageSource {
+            candidates = deviceLedgers.filter { $0.deviceID == id }
+        } else {
+            candidates = deviceLedgers
+        }
+        return DeviceUsageMerge.wrapped(from: candidates)
+    }
+
     /// The stored choice, or All Macs when that Mac no longer publishes.
     var effectiveUsageSource: UsageSourceSelection {
         guard case .mac(let id) = usageSource else { return .allMacs }
@@ -1667,7 +1683,8 @@ extension UsageViewModel {
         let ledger = DeviceUsageMerge.ledger(
             deviceID: localDeviceID,
             deviceName: LocalDeviceIdentity.deviceName,
-            details: providerDetails
+            details: providerDetails,
+            wrapped: await wrappedSummaryForLedger()
         )
         let signature = Self.ledgerSignature(ledger)
         var shouldPublish = true
@@ -1918,7 +1935,22 @@ extension UsageViewModel {
     /// there is nothing to show.
     func wrappedSummary(year: Int) async -> WrappedSummary? {
         guard isProviderEnabled(.claude) else { return nil }
-        return try? await tokenUsageCoordinator.wrappedSummary(year: year)
+        let summary = try? await tokenUsageCoordinator.wrappedSummary(year: year)
+        ledgerWrapped = (summary, year, Date())
+        return summary
+    }
+
+    /// Wrapped scans a whole year of rows, so the copy shared with iPhone and
+    /// iPad is recomputed only this often rather than on every ledger sync.
+    private static let ledgerWrappedLifetime: TimeInterval = 6 * 60 * 60
+
+    private func wrappedSummaryForLedger() async -> WrappedSummary? {
+        let year = Calendar.current.component(.year, from: Date())
+        if let ledgerWrapped, ledgerWrapped.year == year,
+           Date().timeIntervalSince(ledgerWrapped.computedAt) < Self.ledgerWrappedLifetime {
+            return isProviderEnabled(.claude) ? ledgerWrapped.summary : nil
+        }
+        return await wrappedSummary(year: year)
     }
 
     /// Refresh the summary for the currently selected period (async, non-blocking)

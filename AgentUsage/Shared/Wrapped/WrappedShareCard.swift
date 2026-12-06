@@ -3,6 +3,7 @@
 //  AgentUsage
 //
 
+import AgentUsageKit
 import SwiftUI
 
 /// A branded, fixed-layout card summarizing the year, rendered to an image for
