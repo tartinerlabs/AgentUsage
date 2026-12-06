@@ -36,6 +36,8 @@ import SwiftUI
 /// one silently resets the tab people last had open.
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
     case dashboard
+    /// Year in review. Only the Mac has a tab for it.
+    case wrapped
     /// The compact-width stand-in for the sidebar's per-provider rows.
     case providers
     case settings
@@ -46,6 +48,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     var title: String {
         switch self {
         case .dashboard: "Dashboard"
+        case .wrapped: "Wrapped"
         case .providers: "Providers"
         case .settings: "Settings"
         case .about: "About"
@@ -60,6 +63,8 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
             #else
             return "chart.bar"
             #endif
+        case .wrapped:
+            return "gift"
         case .providers:
             return "square.stack.3d.up"
         case .settings:
@@ -198,10 +203,19 @@ struct MainNavigationView: View {
                 }
             }
 
-            // The Wrapped destination is intentionally absent: `ClaudeWrappedView`
-            // is still driven entirely by `WrappedSummary.mock`, so shipping it
-            // would show every user a fabricated year. Restore it once the
-            // CloudKit sync core (GitHub #8) supplies real yearly totals.
+            // Mac only: the year is aggregated from this Mac's local history, and
+            // iOS has no yearly data to show until GitHub #8 syncs it.
+            #if os(macOS)
+            Tab(
+                AppSection.wrapped.title,
+                systemImage: AppSection.wrapped.systemImage,
+                value: NavigationTarget.section(.wrapped)
+            ) {
+                NavigationStack {
+                    WrappedSectionView()
+                }
+            }
+            #endif
 
             if showsProvidersInSidebar {
                 TabSection(AppSection.providers.title) {

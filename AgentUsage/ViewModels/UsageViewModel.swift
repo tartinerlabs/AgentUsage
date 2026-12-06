@@ -1914,6 +1914,13 @@ extension UsageViewModel {
         tokenUsageError = nil
     }
 
+    /// The year in review from this Mac's Claude Code history, or `nil` when
+    /// there is nothing to show.
+    func wrappedSummary(year: Int) async -> WrappedSummary? {
+        guard isProviderEnabled(.claude) else { return nil }
+        return try? await tokenUsageCoordinator.wrappedSummary(year: year)
+    }
+
     /// Refresh the summary for the currently selected period (async, non-blocking)
     func refreshSelectedPeriodSummary() async {
         guard isProviderEnabled(.claude) else { return }

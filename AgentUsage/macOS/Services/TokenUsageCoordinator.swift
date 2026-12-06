@@ -20,6 +20,8 @@ protocol TokenUsageCoordinating {
     func refresh(selectedPeriod: UsagePeriod) async throws -> TokenUsageRefreshUpdate
     func summary(for period: UsagePeriod) async throws -> TokenUsageSummary
     func providerDetails(using snapshot: TokenUsageSnapshot?) async -> [Provider: ProviderDetail]
+    /// The year in review, or `nil` when there is no store or no usage that year.
+    func wrappedSummary(year: Int) async throws -> WrappedSummary?
 }
 
 /// Coordinates local-log imports and SwiftData queries without owning observable UI state.
@@ -84,6 +86,10 @@ final class TokenUsageCoordinator: TokenUsageCoordinating {
             return try await tokenRepository.fetchSummary(for: period)
         }
         throw TokenUsageError.repositoryUnavailable
+    }
+
+    func wrappedSummary(year: Int) async throws -> WrappedSummary? {
+        try await tokenQuerier?.fetchWrappedSummary(year: year)
     }
 
     func providerDetails(using snapshot: TokenUsageSnapshot?) async -> [Provider: ProviderDetail] {

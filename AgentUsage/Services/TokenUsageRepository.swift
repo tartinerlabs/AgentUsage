@@ -99,6 +99,46 @@ actor TokenUsageQuerier {
         }
     }
 
+    /// Aggregate one calendar year for Wrapped, or `nil` when the year has no usage.
+    ///
+    /// Rows are folded in batches, so a year of entries is never materialized at once.
+    func fetchWrappedSummary(year: Int) throws -> WrappedSummary? {
+        let calendar = Calendar.current
+        guard let start = calendar.date(from: DateComponents(year: year)),
+              let end = calendar.date(from: DateComponents(year: year + 1))
+        else {
+            return nil
+        }
+        let descriptor = FetchDescriptor<TokenLogEntry>(
+            predicate: #Predicate { $0.timestamp >= start && $0.timestamp < end }
+        )
+
+        var builder = WrappedSummary.Builder(year: year, calendar: calendar)
+        // What a cached token saved over a fresh input token, per model.
+        var savingsPerCacheReadToken: [String: Double] = [:]
+        try modelContext.enumerate(descriptor, batchSize: 5_000) { entry in
+            let model = entry.modelName
+            let savingsPerToken: Double
+            if let cached = savingsPerCacheReadToken[model] {
+                savingsPerToken = cached
+            } else {
+                let rates = ModelPricing.rates(for: model)
+                savingsPerToken = rates.map { max(0, $0.inputPerMTok - $0.cacheReadPerMTok) / 1_000_000 } ?? 0
+                savingsPerCacheReadToken[model] = savingsPerToken
+            }
+            builder.add(
+                timestamp: entry.timestamp,
+                modelName: model,
+                totalTokens: entry.totalTokens,
+                cacheReadTokens: entry.cacheReadTokens,
+                costUSD: entry.costUSD,
+                cacheSavingsUSD: Double(entry.cacheReadTokens) * savingsPerToken,
+                isFastMode: entry.isFastMode
+            )
+        }
+        return builder.build()
+    }
+
     /// Fetch complete snapshot for display.
     ///
     /// The 30-day summary and its per-model breakdown are derived from a single fetch.

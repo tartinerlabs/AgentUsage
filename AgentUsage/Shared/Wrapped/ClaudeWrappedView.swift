@@ -3,24 +3,20 @@
 //  AgentUsage
 //
 
-#if os(iOS)
 import SwiftUI
 import Charts
-import UIKit
 
 /// "Claude Wrapped" — a year-in-review of Claude Code usage.
 ///
-/// **Not currently reachable.** This view is still driven entirely by
-/// ``WrappedSummary/mock``, so it was unwired from `MainTabView` rather than
-/// ship a fabricated year to every user. It is kept intact so the UI work is not
-/// lost: point ``summary`` at a real aggregation once the CloudKit sync core
-/// (GitHub #8) retains a full year of usage, then restore the tab.
+/// Renders whatever ``summary`` it is given. On the Mac that comes from
+/// ``WrappedSectionView``; iOS has no yearly data yet (GitHub #8), so nothing
+/// presents this view there.
 ///
 /// Visuals: `.regularMaterial` cards, neutral (`brandPrimary`)
 /// accents, rounded-bold headline numerals, and no gradients or shadows.
 struct ClaudeWrappedView: View {
-    private let summary = WrappedSummary.mock
-    @State private var shareImage: UIImage?
+    let summary: WrappedSummary
+    @State private var shareImage: Image?
 
     var body: some View {
         ScrollView {
@@ -34,10 +30,14 @@ struct ClaudeWrappedView: View {
                 shareSection
             }
             .padding(16)
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
         }
+        #if os(iOS)
         .background(Color(.systemGroupedBackground))
-        .navigationTitle("Wrapped")
         .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .navigationTitle("Wrapped")
         .onAppear(perform: renderShareImage)
     }
 
@@ -155,10 +155,10 @@ struct ClaudeWrappedView: View {
         VStack(spacing: 12) {
             if let image = shareImage {
                 ShareLink(
-                    item: Image(uiImage: image),
+                    item: image,
                     preview: SharePreview(
                         "My \(String(summary.year)) Claude Wrapped",
-                        image: Image(uiImage: image)
+                        image: image
                     )
                 ) {
                     Label("Share your Wrapped", systemImage: "square.and.arrow.up")
@@ -168,6 +168,8 @@ struct ClaudeWrappedView: View {
                         .foregroundStyle(.background)
                         .background(Constants.brandPrimary, in: RoundedRectangle(cornerRadius: 16))
                 }
+                // Without this the Mac draws its own button bezel behind the label.
+                .buttonStyle(.plain)
             } else {
                 ProgressView()
                     .frame(maxWidth: .infinity)
@@ -266,13 +268,48 @@ struct ClaudeWrappedView: View {
                 .frame(width: WrappedShareCard.size.width, height: WrappedShareCard.size.height)
         )
         renderer.scale = 3
-        shareImage = renderer.uiImage
+        shareImage = renderer.cgImage.map { Image(decorative: $0, scale: 3) }
     }
 }
 
+#if os(macOS)
+/// Loads this year's Wrapped from the Mac's Claude Code history and shows it,
+/// or an empty state when the year has no recorded usage.
+struct WrappedSectionView: View {
+    @Environment(UsageViewModel.self) private var viewModel
+    @State private var summary: WrappedSummary?
+    @State private var isLoading = true
+
+    private let year = Calendar.current.component(.year, from: Date())
+
+    var body: some View {
+        Group {
+            if let summary {
+                ClaudeWrappedView(summary: summary)
+            } else if isLoading {
+                ProgressView()
+            } else {
+                ContentUnavailableView(
+                    "No \(String(year)) Wrapped yet",
+                    systemImage: "gift",
+                    description: Text("Wrapped is built from the Claude Code usage recorded on this Mac.")
+                )
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .navigationTitle("Wrapped")
+        .task {
+            summary = await viewModel.wrappedSummary(year: year)
+            isLoading = false
+        }
+    }
+}
+#endif
+
+#if DEBUG
 #Preview {
     NavigationStack {
-        ClaudeWrappedView()
+        ClaudeWrappedView(summary: .mock)
     }
 }
 #endif

@@ -3,7 +3,6 @@
 //  AgentUsage
 //
 
-#if os(iOS)
 import SwiftUI
 
 /// A branded, fixed-layout card summarizing the year, rendered to an image for
@@ -73,6 +72,7 @@ struct WrappedShareCard: View {
     }
 }
 
+#if DEBUG
 #Preview {
     WrappedShareCard(summary: .mock)
 }

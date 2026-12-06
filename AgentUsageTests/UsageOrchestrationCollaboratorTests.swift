@@ -1075,6 +1075,8 @@ private final class StubTokenUsageCoordinator: TokenUsageCoordinating {
         return update
     }
 
+    func wrappedSummary(year: Int) async throws -> WrappedSummary? { nil }
+
     func summary(for period: UsagePeriod) async throws -> TokenUsageSummary {
         if let summary = update.periodSummaries[period] {
             return summary
