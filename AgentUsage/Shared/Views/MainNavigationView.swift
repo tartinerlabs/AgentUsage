@@ -36,7 +36,7 @@ import SwiftUI
 /// one silently resets the tab people last had open.
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
     case dashboard
-    /// Year in review. Only the Mac has a tab for it.
+    /// Year in review. On iPhone and iPad the tab appears once a Mac has shared one.
     case wrapped
     /// The compact-width stand-in for the sidebar's per-provider rows.
     case providers
@@ -132,6 +132,16 @@ struct MainNavigationView: View {
         #endif
     }
 
+    /// The Mac aggregates its own history, so it always has the tab. iPhone and
+    /// iPad only have what a Mac shared, and get no tab until one has.
+    private var showsWrapped: Bool {
+        #if os(macOS)
+        return true
+        #else
+        return viewModel.syncedWrapped != nil
+        #endif
+    }
+
     /// `TabView` needs a selection that always matches a visible tab, and which
     /// tabs exist varies with width and platform. Resolving on read rather than
     /// rewriting `selection` means a provider stays selected in storage while the
@@ -143,6 +153,8 @@ struct MainNavigationView: View {
                 case .provider(_) where !showsProvidersInSidebar:
                     return .section(.providers)
                 case .section(.providers) where showsProvidersInSidebar:
+                    return .section(.dashboard)
+                case .section(.wrapped) where !showsWrapped:
                     return .section(.dashboard)
                 default:
                     return selection
@@ -203,19 +215,17 @@ struct MainNavigationView: View {
                 }
             }
 
-            // Mac only: the year is aggregated from this Mac's local history, and
-            // iOS has no yearly data to show until GitHub #8 syncs it.
-            #if os(macOS)
-            Tab(
-                AppSection.wrapped.title,
-                systemImage: AppSection.wrapped.systemImage,
-                value: NavigationTarget.section(.wrapped)
-            ) {
-                NavigationStack {
-                    WrappedSectionView()
+            if showsWrapped {
+                Tab(
+                    AppSection.wrapped.title,
+                    systemImage: AppSection.wrapped.systemImage,
+                    value: NavigationTarget.section(.wrapped)
+                ) {
+                    NavigationStack {
+                        wrappedContent
+                    }
                 }
             }
-            #endif
 
             if showsProvidersInSidebar {
                 TabSection(AppSection.providers.title) {
@@ -287,6 +297,17 @@ struct MainNavigationView: View {
             .navigationTitle(AppSection.dashboard.title)
         #else
         DashboardView()
+        #endif
+    }
+
+    @ViewBuilder
+    private var wrappedContent: some View {
+        #if os(macOS)
+        WrappedSectionView()
+        #else
+        if let wrapped = viewModel.syncedWrapped {
+            ClaudeWrappedView(summary: wrapped.summary, sourceName: wrapped.deviceName)
+        }
         #endif
     }
 

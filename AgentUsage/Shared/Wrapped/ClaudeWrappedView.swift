@@ -3,19 +3,22 @@
 //  AgentUsage
 //
 
+import AgentUsageKit
 import SwiftUI
 import Charts
 
 /// "Claude Wrapped" — a year-in-review of Claude Code usage.
 ///
 /// Renders whatever ``summary`` it is given. On the Mac that comes from
-/// ``WrappedSectionView``; iOS has no yearly data yet (GitHub #8), so nothing
-/// presents this view there.
+/// ``WrappedSectionView``; on iPhone and iPad it is the summary a Mac shared
+/// in its usage ledger.
 ///
 /// Visuals: `.regularMaterial` cards, neutral (`brandPrimary`)
 /// accents, rounded-bold headline numerals, and no gradients or shadows.
 struct ClaudeWrappedView: View {
     let summary: WrappedSummary
+    /// The Mac the year came from, shown when the reader is another device.
+    var sourceName: String?
     @State private var shareImage: Image?
 
     var body: some View {
@@ -39,6 +42,7 @@ struct ClaudeWrappedView: View {
         #endif
         .navigationTitle("Wrapped")
         .onAppear(perform: renderShareImage)
+        .onChange(of: summary) { renderShareImage() }
     }
 
     // MARK: - Sections
@@ -54,6 +58,11 @@ struct ClaudeWrappedView: View {
             Text("A year of building with Claude Code")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
+            if let sourceName {
+                Text("From \(sourceName)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 24)

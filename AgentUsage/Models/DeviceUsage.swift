@@ -86,6 +86,7 @@ nonisolated enum DeviceUsageMerge {
         deviceID: String,
         deviceName: String,
         details: [Provider: ProviderDetail],
+        wrapped: WrappedSummary? = nil,
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> DeviceUsageLedger {
@@ -110,8 +111,17 @@ nonisolated enum DeviceUsageMerge {
             deviceName: deviceName,
             anchorDay: DeviceUsageLedger.dayKey(for: now, calendar: calendar),
             publishedAt: now,
-            providers: providers
+            providers: providers,
+            wrapped: wrapped
         )
+    }
+
+    /// The year in review to show from `ledgers`: the latest year, and within it
+    /// the Mac with the most tokens. Nil when no Mac shared one.
+    static func wrapped(from ledgers: [DeviceUsageLedger]) -> (summary: WrappedSummary, deviceName: String)? {
+        ledgers
+            .compactMap { ledger in ledger.wrapped.map { (summary: $0, deviceName: ledger.deviceName) } }
+            .max { ($0.summary.year, $0.summary.totalTokens) < ($1.summary.year, $1.summary.totalTokens) }
     }
 
     /// Combine one provider's usage across `ledgers` as of `now`.

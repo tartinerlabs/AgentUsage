@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import AgentUsageKit
 @testable import AgentUsage
 
 @Suite("Wrapped summary aggregation")
@@ -105,6 +106,56 @@ struct WrappedSummaryTests {
         #expect(summary.modelShares.count == WrappedSummary.Builder.maxModelShares)
         #expect(summary.modelShares.first?.modelName == "Model 7")
         #expect(summary.totalTokens == 280)
+    }
+
+    @Test func travelsInsideADeviceLedger() throws {
+        var builder = WrappedSummary.Builder(year: 2026, calendar: utcCalendar)
+        add(to: &builder, date(2026, 5, 1), tokens: 100, cacheRead: 40, cost: 1.5, savings: 0.25, fast: true)
+        let summary = try #require(builder.build())
+        let ledger = DeviceUsageLedger(
+            deviceID: "mac-1",
+            deviceName: "Studio",
+            anchorDay: "2026-05-01",
+            publishedAt: date(2026, 5, 1),
+            providers: [],
+            wrapped: summary
+        )
+
+        let decoded = try JSONDecoder().decode(DeviceUsageLedger.self, from: JSONEncoder().encode(ledger))
+
+        #expect(decoded.wrapped == summary)
+    }
+
+    @Test func picksTheLatestYearThenTheBiggestMac() throws {
+        func ledger(_ name: String, year: Int?, tokens: Int = 0) throws -> DeviceUsageLedger {
+            var summary: WrappedSummary?
+            if let year {
+                var builder = WrappedSummary.Builder(year: year, calendar: utcCalendar)
+                add(to: &builder, date(year, 2, 1), tokens: tokens)
+                summary = try #require(builder.build())
+            }
+            return DeviceUsageLedger(
+                deviceID: name, deviceName: name, anchorDay: "2026-02-01",
+                publishedAt: date(2026, 2, 1), providers: [], wrapped: summary
+            )
+        }
+        let ledgers = [
+            try ledger("Old", year: 2025, tokens: 900),
+            try ledger("Small", year: 2026, tokens: 100),
+            try ledger("Big", year: 2026, tokens: 500),
+            try ledger("None", year: nil),
+        ]
+
+        #expect(DeviceUsageMerge.wrapped(from: ledgers)?.deviceName == "Big")
+        #expect(DeviceUsageMerge.wrapped(from: [ledgers[3]]) == nil)
+    }
+
+    @Test func ledgersFromOlderMacsDecodeWithoutWrapped() throws {
+        let json = #"{"deviceID":"mac-1","deviceName":"Studio","anchorDay":"2026-05-01","publishedAt":0,"providers":[]}"#
+
+        let decoded = try JSONDecoder().decode(DeviceUsageLedger.self, from: Data(json.utf8))
+
+        #expect(decoded.wrapped == nil)
     }
 
     @Test(arguments: [
