@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 - Hide the Claude "Current session" bar for accounts that no longer have a 5-hour limit, such as verified Ultra, instead of showing it at 0%
+- Share Wrapped as a story-sized image with a monthly chart, model breakdown, active-days ring and highlights
 - Show Wrapped on iPhone and iPad once a Mac has shared its year through Continuity Sync
 - Add Wrapped to the Mac dashboard: a year in review of Claude Code tokens, spend, top models, busiest month and streaks, with a card to share
 - Show the Claude plan name that Claude itself reports, such as "Ultra", instead of a name worked out from the rate-limit tier
