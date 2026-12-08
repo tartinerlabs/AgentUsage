@@ -684,6 +684,34 @@ struct UsageViewModelRefreshGateTests {
         #expect(relaunched.usageSnapshot(for: .codex) != nil)
     }
 
+    /// Data loaded from the disk cache is only labelled Cached once it is old.
+    @Test @MainActor func freshDiskCacheIsNotLabelledCached() async {
+        for (age, expected) in [
+            (TimeInterval(60), ProviderStatus.fresh),
+            (Constants.syncFallbackThreshold + 60, ProviderStatus.cached),
+        ] {
+            let testDefaults = TestUserDefaults()
+            let cached = UsageSnapshot(
+                session: UsageWindow(utilization: 15, resetsAt: Date().addingTimeInterval(3_600), windowType: .session),
+                opus: UsageWindow(utilization: 30, resetsAt: Date().addingTimeInterval(86_400), windowType: .opus),
+                sonnet: nil,
+                fetchedAt: Date().addingTimeInterval(-age)
+            )
+            UsageSnapshotStore(defaults: testDefaults.defaults).save(
+                snapshot: cached,
+                planType: "Max",
+                fetchedAt: cached.fetchedAt
+            )
+            let viewModel = UsageViewModel(
+                credentialProvider: MockCredentialProvider(),
+                apiService: MockAPIService(),
+                defaults: testDefaults.defaults
+            )
+
+            #expect(viewModel.status(for: .claude) == expected)
+        }
+    }
+
     /// Status is per provider: Claude being rate limited and Cursor failing must not
     /// mark Codex, and a failing provider keeps its last snapshot visible.
     @Test @MainActor func statusIsReportedPerProvider() async {

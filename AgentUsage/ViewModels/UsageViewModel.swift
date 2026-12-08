@@ -186,12 +186,8 @@ final class UsageViewModel {
         if activeIncidents[provider] != nil { return .serviceDown }
         if let message = providerErrors[provider] { return .failed(message: message) }
         guard let usage else { return .fresh }
-        #if os(iOS)
-        // Every provider arrives in the same Mac-published payload.
-        if isUsingCachedData { return .cached }
-        #else
-        if provider == .claude, isUsingCachedData { return .cached }
-        #endif
+        // Cached only by age: data just loaded from disk or a recent sync is not
+        // labelled Cached merely because no new fetch has finished yet.
         if now.timeIntervalSince(usage.fetchedAt) > Constants.syncFallbackThreshold { return .cached }
         return .fresh
     }
