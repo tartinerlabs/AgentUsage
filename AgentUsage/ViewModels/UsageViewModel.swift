@@ -1154,8 +1154,13 @@ extension UsageViewModel {
             if let detail = providerDetails[provider] {
                 return detail.hasTokenUsage || !detail.effortSummaries.isEmpty
             }
-            #endif
             return false
+            #else
+            // Ledger-only providers (no live snapshot) still need a detail page
+            // for their effort and token use.
+            if providerDetail(for: provider)?.hasTokenUsage == true { return true }
+            return effortSummaries(for: provider).contains { $0.totalSessionCount > 0 }
+            #endif
         }
         let now = Date()
         return members.sorted { lhs, rhs in
