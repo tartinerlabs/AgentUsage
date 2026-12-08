@@ -116,7 +116,10 @@ struct MenuBarView: View {
 
     // MARK: - Data
 
-    private var availableProviders: [Provider] { viewModel.availableProviders }
+    /// Providers in a fixed order, so an open group doesn't jump on refresh.
+    private var availableProviders: [Provider] {
+        Provider.allCases.filter(viewModel.availableProviders.contains)
+    }
 
     private var verdict: UsageVerdict {
         UsageCalculations.verdict(for: viewModel.availableProviderSnapshots, asOf: now)
