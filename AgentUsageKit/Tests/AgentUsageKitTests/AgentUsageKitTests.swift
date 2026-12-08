@@ -1196,3 +1196,290 @@ struct CreditBalanceTests {
         #expect(snapshot.creditBalance == nil)
     }
 }
+
+@Suite("Pace")
+struct PaceTests {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private let day: TimeInterval = 24 * 60 * 60
+
+    /// A session-length window with `elapsed` (0-1) of its five hours gone.
+    private func session(utilization: Double, elapsed: Double, lockedReason: String? = nil) -> UsageWindow {
+        let duration: TimeInterval = 5 * 60 * 60
+        return UsageWindow(
+            utilization: utilization,
+            resetsAt: now.addingTimeInterval(duration * (1 - elapsed)),
+            windowID: "session",
+            displayName: "Current session",
+            totalDuration: duration,
+            lockedReason: lockedReason
+        )
+    }
+
+    @Test func presentation() {
+        #expect(Pace.onTrack.label == "Lasts to reset")
+        #expect(Pace.runsOutEarly.label == "Runs out early")
+        #expect(Pace.limitReached.label == "Limit reached")
+        #expect(Pace.onTrack.symbol == "checkmark.circle.fill")
+        #expect(Pace.runsOutEarly.symbol == "exclamationmark.triangle.fill")
+        #expect(Pace.limitReached.symbol == "xmark.octagon.fill")
+        expectSameColor(Pace.onTrack.tint, .green)
+        expectSameColor(Pace.runsOutEarly.tint, .orange)
+        expectSameColor(Pace.limitReached.tint, .red)
+    }
+
+    // MARK: Elapsed fraction
+
+    @Test func elapsedFractionAtBoundaries() throws {
+        #expect(session(utilization: 10, elapsed: 0).elapsedFraction(at: now) == 0)
+        #expect(try #require(session(utilization: 10, elapsed: 0.5).elapsedFraction(at: now)) == 0.5)
+        #expect(session(utilization: 10, elapsed: 1).elapsedFraction(at: now) == 1)
+    }
+
+    @Test func elapsedFractionClampsBeforeWindowStart() {
+        let window = UsageWindow(
+            utilization: 0,
+            resetsAt: now.addingTimeInterval(2 * day),
+            windowID: "session",
+            displayName: "Current session",
+            totalDuration: day
+        )
+        #expect(window.elapsedFraction(at: now) == 0)
+    }
+
+    @Test func elapsedFractionIsNilWithoutAWindowLength() {
+        let window = UsageWindow(
+            utilization: 40,
+            resetsAt: now.addingTimeInterval(day),
+            windowID: "legacy",
+            displayName: "Usage",
+            totalDuration: 0
+        )
+        #expect(window.elapsedFraction(at: now) == nil)
+        #expect(window.projectedRunOut(at: now) == nil)
+        #expect(window.pace(at: now) == .onTrack)
+    }
+
+    @Test func zeroDurationWindowAtHighUsageMakesNoLastsClaim() {
+        let window = UsageWindow(
+            utilization: 95,
+            resetsAt: now.addingTimeInterval(day),
+            windowID: "claude.limit",
+            displayName: "Additional limit",
+            totalDuration: 0
+        )
+        #expect(window.pace(at: now) == .onTrack)
+        #expect(window.paceLabel(at: now) == "No estimate")
+    }
+
+    @Test func elapsedFractionIsNilWithoutAResetDate() {
+        let window = UsageWindow(utilization: 90, resetsAt: .distantFuture, windowType: .opus)
+        #expect(window.elapsedFraction(at: now) == nil)
+        #expect(window.pace(at: now) == .onTrack)
+        #expect(window.paceLabel(at: now) == "No estimate")
+    }
+
+    @Test func elapsedFractionIsNilForOneTimeCredits() {
+        let window = UsageWindow(
+            utilization: 90,
+            resetsAt: now.addingTimeInterval(day),
+            windowID: "credit",
+            displayName: "Usage credit",
+            totalDuration: 7 * day,
+            isOneTime: true
+        )
+        #expect(window.elapsedFraction(at: now) == nil)
+        #expect(window.pace(at: now) == .onTrack)
+        #expect(window.paceLabel(at: now) == "No estimate")
+    }
+
+    @Test func elapsedFractionIsNilAfterReset() {
+        let window = UsageWindow(utilization: 50, resetsAt: now.addingTimeInterval(-60), windowType: .session)
+        #expect(window.elapsedFraction(at: now) == nil)
+    }
+
+    @Test func rolledOverWindowHasNoPace() {
+        let window = UsageWindow(utilization: 50, resetsAt: now.addingTimeInterval(-60), windowType: .session)
+        #expect(window.pace(at: now) == nil)
+        #expect(window.paceLabel(at: now) == nil)
+    }
+
+    @Test func rolledOverWindowAtLimitIsNotLimitReached() {
+        let window = UsageWindow(utilization: 100, resetsAt: now.addingTimeInterval(-60), windowType: .session)
+        #expect(window.pace(at: now) == nil)
+        #expect(window.paceLabel(at: now) == nil)
+    }
+
+    @Test func rolledOverLockedWindowIsNotLimitReached() {
+        let window = UsageWindow(
+            utilization: 20,
+            resetsAt: now.addingTimeInterval(-60),
+            windowID: "session",
+            displayName: "Current session",
+            totalDuration: 5 * 60 * 60,
+            lockedReason: "weekly_limit"
+        )
+        #expect(window.pace(at: now) == nil)
+    }
+
+    @Test(arguments: [40.0, 100.0])
+    func expiredOneTimeCreditHasNoPace(utilization: Double) {
+        let window = UsageWindow(
+            utilization: utilization,
+            resetsAt: now.addingTimeInterval(-60),
+            windowID: "credit",
+            displayName: "Usage credit",
+            totalDuration: 0,
+            isOneTime: true
+        )
+        #expect(window.pace(at: now) == nil)
+        #expect(window.paceLabel(at: now) == nil)
+    }
+
+    @Test func customWindowsWithARealDurationProject() {
+        let window = UsageWindow(
+            utilization: 80,
+            resetsAt: now.addingTimeInterval(3 * day),
+            windowID: "grok-weekly-credits",
+            displayName: "Weekly limit",
+            totalDuration: 7 * day
+        )
+        #expect(window.windowType == .custom)
+        #expect(window.elapsedFraction(at: now) != nil)
+        #expect(window.pace(at: now) == .runsOutEarly)
+    }
+
+    // MARK: Projection
+
+    @Test func runOutBeforeResetRunsOutEarly() {
+        // 60% used with half the window gone: empty at 5/6 of the window.
+        let window = session(utilization: 60, elapsed: 0.5)
+        let runOut = window.projectedRunOut(at: now)
+        #expect(runOut != nil && runOut! < window.resetsAt)
+        #expect(window.pace(at: now) == .runsOutEarly)
+        #expect(window.paceLabel(at: now) == "Runs out early")
+    }
+
+    @Test func runOutAfterResetLastsToReset() {
+        let window = session(utilization: 40, elapsed: 0.5)
+        let runOut = window.projectedRunOut(at: now)
+        #expect(runOut != nil && runOut! > window.resetsAt)
+        #expect(window.pace(at: now) == .onTrack)
+        #expect(window.paceLabel(at: now) == "Lasts to reset")
+    }
+
+    @Test func runOutExactlyAtResetLastsToReset() throws {
+        let window = session(utilization: 50, elapsed: 0.5)
+        let runOut = try #require(window.projectedRunOut(at: now))
+        #expect(abs(runOut.timeIntervalSince(window.resetsAt)) < 0.001)
+        #expect(window.pace(at: now) == .onTrack)
+    }
+
+    @Test func nothingUsedHasNoRunOut() {
+        let window = session(utilization: 0, elapsed: 0.5)
+        #expect(window.projectedRunOut(at: now) == nil)
+        #expect(window.pace(at: now) == .onTrack)
+    }
+
+    // MARK: Minimum elapsed floor
+
+    @Test func cursorEarlyInTheMonthIsTooEarlyToEstimate() {
+        // The spec's Cursor mock: 45% used, 19% of the month elapsed.
+        let month: TimeInterval = 30 * day
+        let window = UsageWindow(
+            utilization: 45,
+            resetsAt: now.addingTimeInterval(month * 0.81),
+            windowID: "cursor-monthly",
+            displayName: "Month",
+            totalDuration: month
+        )
+        #expect(window.projectedRunOut(at: now) == nil)
+        #expect(window.pace(at: now) == .onTrack)
+        #expect(window.paceLabel(at: now) == "Too early to estimate")
+    }
+
+    @Test func projectionStartsAtTheFloor() {
+        #expect(session(utilization: 90, elapsed: 0.24).pace(at: now) == .onTrack)
+        #expect(session(utilization: 90, elapsed: 0.25).pace(at: now) == .runsOutEarly)
+    }
+
+    // MARK: Limit reached
+
+    @Test func limitReachedAtOneHundredPercentEvenEarly() {
+        let window = session(utilization: 100, elapsed: 0.05)
+        #expect(window.pace(at: now) == .limitReached)
+        #expect(window.paceLabel(at: now) == "Limit reached")
+        #expect(session(utilization: 115, elapsed: 0.9).pace(at: now) == .limitReached)
+    }
+
+    @Test func limitReachedWhenLocked() {
+        let window = session(utilization: 20, elapsed: 0.5, lockedReason: "weekly_limit")
+        #expect(window.pace(at: now) == .limitReached)
+    }
+
+    // MARK: Reset clock text
+
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        calendar.locale = Locale(identifier: "en_GB")
+        return calendar
+    }
+
+    private let locale = Locale(identifier: "en_GB")
+
+    /// 2026-12-08 (a Tuesday) at `hour`:`minute` UTC.
+    private func date(day: Int = 8, month: Int = 12, year: Int = 2026, hour: Int, minute: Int = 0) -> Date {
+        calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute))!
+    }
+
+    private func window(resettingAt resetsAt: Date, isOneTime: Bool = false) -> UsageWindow {
+        UsageWindow(
+            utilization: 10,
+            resetsAt: resetsAt,
+            windowID: "session",
+            displayName: "Current session",
+            totalDuration: 5 * 60 * 60,
+            isOneTime: isOneTime
+        )
+    }
+
+    @Test func resetTextSameDayShowsTheTime() {
+        let text = window(resettingAt: date(hour: 16, minute: 52))
+            .resetClockText(at: date(hour: 10), calendar: calendar, locale: locale)
+        #expect(text == "Resets 16:52")
+    }
+
+    @Test func resetTextAnotherWeekdayShowsTheDayAndTime() {
+        let text = window(resettingAt: date(day: 10, hour: 9))
+            .resetClockText(at: date(hour: 10), calendar: calendar, locale: locale)
+        #expect(text == "Resets Thu 09:00")
+    }
+
+    @Test func resetTextAWeekOrMoreOutShowsTheDate() {
+        let text = window(resettingAt: date(day: 1, month: 1, year: 2027, hour: 0))
+            .resetClockText(at: date(hour: 10), calendar: calendar, locale: locale)
+        #expect(text == "Resets 1 Jan")
+        let sameWeekdayNextWeek = window(resettingAt: date(day: 15, hour: 9))
+            .resetClockText(at: date(hour: 10), calendar: calendar, locale: locale)
+        #expect(sameWeekdayNextWeek == "Resets 15 Dec")
+    }
+
+    @Test func resetTextVerbsForOneTimePastAndMissingDates() {
+        let now = date(hour: 10)
+        #expect(window(resettingAt: date(hour: 16, minute: 52), isOneTime: true)
+            .resetClockText(at: now, calendar: calendar, locale: locale) == "Expires 16:52")
+        let earlier = date(hour: 9)
+        let clock = UsageWindow.resetClockLabel(for: earlier, now: now, calendar: calendar, locale: locale)
+        #expect(window(resettingAt: earlier)
+            .resetClockText(at: now, calendar: calendar, locale: locale) == "Reset at \(clock)")
+        #expect(window(resettingAt: .distantFuture).resetClockText(at: now) == "No reset date")
+    }
+
+    @Test func countdownOnlyUnderADay() {
+        let now = date(hour: 10)
+        #expect(window(resettingAt: now.addingTimeInterval(2 * 60 * 60)).showsResetCountdown(at: now))
+        #expect(!window(resettingAt: now.addingTimeInterval(day)).showsResetCountdown(at: now))
+        #expect(!window(resettingAt: now.addingTimeInterval(-60)).showsResetCountdown(at: now))
+        #expect(!window(resettingAt: .distantFuture).showsResetCountdown(at: now))
+    }
+}
