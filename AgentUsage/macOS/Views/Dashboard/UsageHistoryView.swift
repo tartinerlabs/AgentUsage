@@ -12,8 +12,8 @@ import AgentUsageKit
 
 /// Daily peak utilization over time, for every provider or one at a time.
 ///
-/// Designed to sit inside the dashboard's section chrome, so it draws no card
-/// background of its own.
+/// Designed to sit inside the History destination's form section, so it draws
+/// no card background of its own.
 struct UsageHistoryView: View {
     let history: ProviderUsageHistory
 

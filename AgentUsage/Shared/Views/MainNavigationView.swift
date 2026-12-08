@@ -38,6 +38,9 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     case dashboard
     /// Token cost at list prices, by period and provider.
     case spend
+    /// Daily peak utilization per provider window. Mac only: the history is
+    /// recorded locally and never synced, so iOS falls back to the dashboard.
+    case history
     /// Year in review. No longer a tab: it lives at the bottom of Spend. Kept so a
     /// stored "wrapped" selection still decodes and lands on Spend.
     case wrapped
@@ -52,6 +55,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .dashboard: "Dashboard"
         case .spend: "Spend"
+        case .history: "History"
         case .wrapped: "Wrapped"
         case .providers: "Providers"
         case .settings: "Settings"
@@ -69,6 +73,8 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
             #endif
         case .spend:
             return "dollarsign.circle"
+        case .history:
+            return "chart.bar"
         case .wrapped:
             return "gift"
         case .providers:
@@ -152,6 +158,10 @@ struct MainNavigationView: View {
                     return .section(.dashboard)
                 case .section(.wrapped):
                     return .section(.spend)
+                #if os(iOS)
+                case .section(.history):
+                    return .section(.dashboard)
+                #endif
                 default:
                     return selection
                 }
@@ -220,6 +230,18 @@ struct MainNavigationView: View {
                     SpendView()
                 }
             }
+
+            #if os(macOS)
+            Tab(
+                AppSection.history.title,
+                systemImage: AppSection.history.systemImage,
+                value: NavigationTarget.section(.history)
+            ) {
+                NavigationStack {
+                    historyContent
+                }
+            }
+            #endif
 
             if showsProvidersInSidebar {
                 TabSection(AppSection.providers.title) {
@@ -293,6 +315,22 @@ struct MainNavigationView: View {
         DashboardView()
         #endif
     }
+
+    #if os(macOS)
+    /// Hosts the existing trends chart, which carries its own provider and
+    /// period pickers and its own empty state.
+    private var historyContent: some View {
+        Form {
+            Section {
+                UsageHistoryView(history: viewModel.usageHistory)
+            } footer: {
+                Text("Peak use each day, recorded on this Mac.")
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle(AppSection.history.title)
+    }
+    #endif
 
     @ViewBuilder
     private var settingsContent: some View {
