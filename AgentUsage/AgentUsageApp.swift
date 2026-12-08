@@ -226,9 +226,9 @@ struct AgentUsageApp: App {
         Settings {
             SettingsTabView()
                 .environment(viewModel)
-                .frame(minWidth: 640, idealWidth: 824, minHeight: 480, idealHeight: 720)
         }
-        .windowResizability(.contentMinSize)
+        // Each pane fixes its own size, so the window follows the selected pane.
+        .windowResizability(.contentSize)
 
         // Menu bar popover
         MenuBarExtra {
