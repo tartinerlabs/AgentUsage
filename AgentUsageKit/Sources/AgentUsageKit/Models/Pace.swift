@@ -1,0 +1,176 @@
+//
+//  Pace.swift
+//  AgentUsageKit
+//
+//  Whether a rate window's allowance lasts until it resets, projected from the
+//  usage so far. Visual surfaces show this; notifications keep `UsageStatus`.
+//
+
+import Foundation
+import SwiftUI
+
+// MARK: - Pace
+
+public enum Pace: String, Sendable, Equatable {
+    /// At the current rate, the allowance lasts until the window resets.
+    case onTrack
+    /// At the current rate, the allowance runs out before the window resets.
+    case runsOutEarly
+    /// The window is at or past its limit, or the provider has locked it.
+    case limitReached
+
+    /// System status colours. Always pair them with `symbol` and words.
+    public var tint: Color {
+        switch self {
+        case .onTrack: .green
+        case .runsOutEarly: .orange
+        case .limitReached: .red
+        }
+    }
+
+    public var symbol: String {
+        switch self {
+        case .onTrack: "checkmark.circle.fill"
+        case .runsOutEarly: "exclamationmark.triangle.fill"
+        case .limitReached: "xmark.octagon.fill"
+        }
+    }
+
+    public var label: String {
+        switch self {
+        case .onTrack: "Lasts to reset"
+        case .runsOutEarly: "Runs out early"
+        case .limitReached: "Limit reached"
+        }
+    }
+}
+
+// MARK: - UsageWindow pace
+
+extension UsageWindow {
+    /// The share of the window that must have elapsed before a run-out is projected.
+    /// Earlier than this, a few minutes of heavy use would extrapolate to a false alarm.
+    public static let minimumElapsedFractionForEstimate = 0.25
+
+    /// Words shown with a green pace before `minimumElapsedFractionForEstimate`.
+    public static let tooEarlyToEstimateLabel = "Too early to estimate"
+
+    /// Words shown with a green pace for a window that can never be projected:
+    /// no window length, no reset date, or a one-time allowance.
+    public static let noEstimateLabel = "No estimate"
+
+    /// How much of the window has elapsed at `now`, 0-1.
+    ///
+    /// nil when the window has no length (`totalDuration <= 0`), no reset date,
+    /// is a one-time allowance, or has already reset. Decided by `totalDuration`
+    /// rather than `windowType`, because Cursor and Grok `.custom` windows carry
+    /// real durations.
+    public func elapsedFraction(at now: Date) -> Double? {
+        guard totalDuration > 0, hasResetDate, !isOneTime, !isExpired(from: now) else {
+            return nil
+        }
+        let elapsed = totalDuration - resetsAt.timeIntervalSince(now)
+        return min(max(elapsed / totalDuration, 0), 1)
+    }
+
+    /// When the allowance runs out at the average rate so far: a straight line from
+    /// the window's start through the current utilization.
+    ///
+    /// nil when there is no elapsed fraction, less than
+    /// `minimumElapsedFractionForEstimate` has elapsed, or nothing has been used.
+    public func projectedRunOut(at now: Date) -> Date? {
+        guard let fraction = elapsedFraction(at: now),
+              fraction >= Self.minimumElapsedFractionForEstimate,
+              utilization > 0 else {
+            return nil
+        }
+        let start = resetsAt.addingTimeInterval(-totalDuration)
+        let elapsed = now.timeIntervalSince(start)
+        return start.addingTimeInterval(elapsed * 100 / utilization)
+    }
+
+    /// Pace as of an explicit moment. Widgets pass their entry date; see `status(from:)`.
+    ///
+    /// nil once the window's reset date has passed: a recurring window has rolled
+    /// over (`hasRolledOver(from:)`) and its usage belongs to the previous period,
+    /// and a one-time allowance has expired. Surfaces show a neutral state rather
+    /// than a pace colour. Otherwise
+    /// `limitReached` applies at any time, and the window runs out early only when
+    /// the projected run-out falls strictly before `resetsAt`; with no projection
+    /// yet it stays `onTrack`.
+    public func pace(at now: Date) -> Pace? {
+        if isExpired(from: now) { return nil }
+        if isAtLimit || lockedReason != nil { return .limitReached }
+        if let runOut = projectedRunOut(at: now), runOut < resetsAt { return .runsOutEarly }
+        return .onTrack
+    }
+
+    /// Status words for the pace: `Pace.label`, except that a green window makes
+    /// no "lasts" claim without a projection. It reads "No estimate" when it has
+    /// no elapsed fraction at all, and "Too early to estimate" before
+    /// `minimumElapsedFractionForEstimate`. nil when `pace(at:)` is nil.
+    public func paceLabel(at now: Date) -> String? {
+        guard let pace = pace(at: now) else { return nil }
+        guard pace == .onTrack else { return pace.label }
+        guard let fraction = elapsedFraction(at: now) else { return Self.noEstimateLabel }
+        if fraction < Self.minimumElapsedFractionForEstimate {
+            return Self.tooEarlyToEstimateLabel
+        }
+        return pace.label
+    }
+
+    // MARK: Reset clock text
+
+    /// Absolute reset phrase: "Resets 4:52 pm", "Resets Thu 9 am", "Resets 1 Jan".
+    /// One-time allowances say "Expires". A time that has passed reads
+    /// "Reset at 4:52 pm" ("Expired at" for one-time allowances).
+    public func resetClockText(
+        at now: Date,
+        calendar: Calendar = .current,
+        locale: Locale = .current
+    ) -> String {
+        if !hasResetDate { return isOneTime ? "No expiry" : "No reset date" }
+        let clock = Self.resetClockLabel(for: resetsAt, now: now, calendar: calendar, locale: locale)
+        if resetsAt <= now {
+            return isOneTime ? "Expired at \(clock)" : "Reset at \(clock)"
+        }
+        return isOneTime ? "Expires \(clock)" : "Resets \(clock)"
+    }
+
+    /// Whether a countdown accompanies the clock time: only for a reset under 24
+    /// hours away, so weekly and monthly rows stay short. Views render the
+    /// countdown with the system relative date style.
+    public func showsResetCountdown(at now: Date) -> Bool {
+        guard hasResetDate else { return false }
+        let remaining = resetsAt.timeIntervalSince(now)
+        return remaining > 0 && remaining < 24 * 60 * 60
+    }
+
+    /// Clock time of a reset without a verb: the time alone today, the weekday and
+    /// time within the coming week, and the date alone from the same weekday next
+    /// week onward (where a weekday would be ambiguous).
+    public static func resetClockLabel(
+        for resetsAt: Date,
+        now: Date,
+        calendar: Calendar = .current,
+        locale: Locale = .current
+    ) -> String {
+        var style: Date.FormatStyle
+        let days = calendar.dateComponents(
+            [.day],
+            from: calendar.startOfDay(for: now),
+            to: calendar.startOfDay(for: resetsAt)
+        ).day ?? 0
+        if days == 0 {
+            style = Date.FormatStyle(date: .omitted, time: .shortened)
+        } else if abs(days) < 7 {
+            style = Date.FormatStyle().weekday(.abbreviated).hour().minute()
+        } else {
+            style = Date.FormatStyle().day().month(.abbreviated)
+        }
+        style.calendar = calendar
+        style.timeZone = calendar.timeZone
+        style.locale = locale
+        return resetsAt.formatted(style)
+    }
+}

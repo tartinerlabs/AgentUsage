@@ -141,7 +141,7 @@ private struct BannerResetView: View {
                     .monospacedDigit()
                     .multilineTextAlignment(.trailing)
                     .frame(maxWidth: 110, alignment: .trailing)
-                Text("at \(state.resetClockLabel(for: resetsAt))")
+                Text("at \(UsageWindow.resetClockLabel(for: resetsAt, now: .now))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
@@ -285,7 +285,7 @@ private struct ResetCountdownView: View {
         Group {
             if let resetsAt = state.resetsAt {
                 Text("Resets in ") + Text(resetsAt, style: .timer)
-                    + Text(" · \(state.resetClockLabel(for: resetsAt))")
+                    + Text(" · \(UsageWindow.resetClockLabel(for: resetsAt, now: .now))")
             } else if state.timeUntilReset == "now" {
                 Text("Resets now")
             } else {
@@ -421,17 +421,9 @@ private extension AgentUsageLiveActivityAttributes.ContentState {
         }
     }
 
-    /// Clock time of the reset, prefixed with the weekday when it isn't today.
-    func resetClockLabel(for resetsAt: Date) -> String {
-        if Calendar.current.isDateInToday(resetsAt) {
-            return resetsAt.formatted(date: .omitted, time: .shortened)
-        }
-        return resetsAt.formatted(.dateTime.weekday(.abbreviated).hour().minute())
-    }
-
     var resetAccessibilityDescription: String {
         if let resetsAt {
-            return "resets at \(resetClockLabel(for: resetsAt))"
+            return "resets at \(UsageWindow.resetClockLabel(for: resetsAt, now: .now))"
         }
         if timeUntilReset == "now" {
             return "resets now"
