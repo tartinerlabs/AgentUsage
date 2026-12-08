@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Add a Spend screen with cost by period and by provider, the "Usage from" picker, and a Year in review link to Wrapped at the bottom
+- Move usage trends from the Mac dashboard to a History section in the sidebar, after Spend
+- Redesign the Usage screen around a one-line verdict on which limit, if any, runs out before it resets
+- Redesign provider detail as a grouped form with status, limits, spend, models and effort sections
+- Simplify navigation to Usage, Spend and History, and fold Wrapped into Spend instead of its own tab
+- Pin a limit to the Lock Screen from the iPhone toolbar, move "Pin at Limit" to Settings, and show About in iPhone and iPad Settings
+- Redesign the menu bar popover as a list of providers with pace bars, opening the provider that needs attention first
+- Open Settings in its own Mac window with separate panes for General, Menu Bar, Providers, Notifications, Sync and Data Access
+- Use the standard About panel on the Mac, opened from the app menu or "About Agent Usage" in the menu bar icon's right-click menu, and rename "Open Dashboard" to "Open Window"
+- Show pace bars and pace words in widgets and the Live Activity
+- Update the onboarding brand mark to the new app icon
+- Show Cursor plan spend in dollars, such as "$112 of $250"
+
 - Show usage limits as pace bars that mark how much of the window has passed, say whether each limit lasts to its reset or runs out early, and give the reset clock time instead of Low, Moderate and High
 - Hide the Claude "Current session" bar for accounts that no longer have a 5-hour limit, such as verified Ultra, instead of showing it at 0%
 - Share Wrapped as a story-sized image with a monthly chart, model breakdown, active-days ring and highlights
