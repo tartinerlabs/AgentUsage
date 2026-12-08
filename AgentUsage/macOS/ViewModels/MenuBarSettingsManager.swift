@@ -94,7 +94,7 @@ final class MenuBarSettingsManager {
         pinned: [UsageWindowID]
     ) -> [MenuBarWindowOption] {
         var options = (snapshot?.windows ?? []).map {
-            MenuBarWindowOption(id: $0.windowID, displayName: $0.displayName)
+            MenuBarWindowOption(id: $0.windowID, displayName: $0.limitName)
         }
         for id in pinned where !options.contains(where: { $0.id == id }) {
             options.append(MenuBarWindowOption(

@@ -83,9 +83,9 @@ struct LiveActivityPinMenu: View {
                     activate(selection)
                 } label: {
                     if manager.activeSelection == selection {
-                        Label(window.displayName, systemImage: "checkmark")
+                        Label(window.limitName, systemImage: "checkmark")
                     } else {
-                        Text(window.displayName)
+                        Text(window.limitName)
                     }
                     Text(subtitle(for: window))
                 }

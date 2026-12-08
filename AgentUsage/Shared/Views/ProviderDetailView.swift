@@ -92,7 +92,7 @@ struct ProviderDetailView: View {
             Section {
                 ForEach(usage.windows) { window in
                     UsageRowView(
-                        title: window.displayName,
+                        title: window.limitName,
                         usage: window,
                         now: now,
                         showExtraUsage: showExtra

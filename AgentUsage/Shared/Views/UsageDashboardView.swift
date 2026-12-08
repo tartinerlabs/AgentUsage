@@ -232,7 +232,7 @@ struct UsageDashboardView: View {
     private func limitRows(_ snapshot: ProviderUsageSnapshot, now: Date) -> some View {
         ForEach(snapshot.windows) { window in
             UsageRowView(
-                title: window.displayName,
+                title: window.limitName,
                 usage: window,
                 now: now,
                 showExtraUsage: viewModel.showExtraUsageIndicators

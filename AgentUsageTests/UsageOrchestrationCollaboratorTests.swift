@@ -94,7 +94,7 @@ struct MenuBarSettingsManagerTests {
         let options = MenuBarSettingsManager.windowOptions(snapshot: snapshot, pinned: ["grok.legacy"])
 
         #expect(options.map(\.id) == ["grok.monthly", "grok.legacy"])
-        #expect(options.map(\.displayName) == ["Monthly", "grok.legacy"])
+        #expect(options.map(\.displayName) == ["Month", "grok.legacy"])
         #expect(MenuBarSettingsManager.windowOptions(snapshot: nil, pinned: []).isEmpty)
     }
 

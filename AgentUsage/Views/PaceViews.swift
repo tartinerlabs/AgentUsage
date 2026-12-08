@@ -66,11 +66,11 @@ struct VerdictView: View {
         case .allClear:
             "At the current pace."
         case let .runsOutEarly(_, window, _):
-            "\(window.displayName), at this pace. \(window.resetClockText(at: now))."
+            "\(window.limitName), at this pace. \(window.resetClockText(at: now))."
         case let .limitReached(_, window) where showExtraUsage && window.isUsingExtraUsage && window.hasResetDate:
             "Extra usage is billing until it resets at \(UsageWindow.resetClockLabel(for: window.resetsAt, now: now))."
         case let .limitReached(_, window):
-            "\(window.displayName). \(window.resetClockText(at: now))."
+            "\(window.limitName). \(window.resetClockText(at: now))."
         }
     }
 }

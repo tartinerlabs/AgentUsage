@@ -263,6 +263,37 @@ public struct UsageWindow: Sendable, Codable, Identifiable {
         try container.encodeIfPresent(lockedReason, forKey: .lockedReason)
     }
 
+    /// Display-only name in the redesign's terms ("Session", "Week, all models",
+    /// "5 hours", "Week", "Month"), worked out from the window type, ID and
+    /// length. `displayName` stays as the provider published it.
+    public var limitName: String {
+        switch windowType {
+        case .session: return "Session"
+        case .opus: return "Week, all models"
+        case .sonnet, .design, .fable: return "Week, \(displayName)"
+        case .codexFiveHour, .openCodeGoFiveHour: return "5 hours"
+        case .codexWeekly, .openCodeGoWeekly, .grokWeekly: return "Week"
+        case .openCodeGoMonthly: return "Month"
+        case .custom: break
+        }
+        if windowID.rawValue == "grok.monthly" { return "Month" }
+        if let model = scope?.model, let period = Self.periodName(for: totalDuration) {
+            return "\(period), \(model)"
+        }
+        return displayName
+    }
+
+    /// The spec name for a standard window length, within 5%.
+    private static func periodName(for duration: TimeInterval) -> String? {
+        let hour: TimeInterval = 60 * 60
+        let periods: [(length: TimeInterval, name: String)] = [
+            (5 * hour, "5 hours"),
+            (7 * 24 * hour, "Week"),
+            (30 * 24 * hour, "Month"),
+        ]
+        return periods.first { abs(duration - $0.length) <= $0.length * 0.05 }?.name
+    }
+
     public var percentUsed: Int {
         Int(utilization)
     }

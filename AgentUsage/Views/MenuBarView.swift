@@ -409,7 +409,7 @@ private struct MenuBarProviderGroupBody: View {
             }
 
             ForEach(snapshot?.windows ?? []) { window in
-                UsageRowView(title: window.displayName, usage: window, now: now, showExtraUsage: showExtraUsage)
+                UsageRowView(title: window.limitName, usage: window, now: now, showExtraUsage: showExtraUsage)
             }
 
             if showExtraUsage, let extraUsage = snapshot?.extraUsage {

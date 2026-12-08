@@ -1708,3 +1708,41 @@ struct UsageVerdictTests {
         #expect(UsageCalculations.tightestWindow(in: snapshot(.codex, []), asOf: now) == nil)
     }
 }
+
+@Suite("UsageWindow.limitName")
+struct UsageWindowLimitNameTests {
+    private func window(_ type: UsageWindowType) -> UsageWindow {
+        UsageWindow(utilization: 10, resetsAt: Date(), windowType: type)
+    }
+
+    @Test func knownTypesUseSpecNames() {
+        #expect(window(.session).limitName == "Session")
+        #expect(window(.opus).limitName == "Week, all models")
+        #expect(window(.sonnet).limitName == "Week, Sonnet")
+        #expect(window(.codexFiveHour).limitName == "5 hours")
+        #expect(window(.codexWeekly).limitName == "Week")
+        #expect(window(.grokWeekly).limitName == "Week")
+        // The published name is unchanged.
+        #expect(window(.session).displayName == "Current session")
+    }
+
+    @Test func customWindowsMapFromIDAndLength() {
+        let grokMonthly = UsageWindow(
+            utilization: 45, resetsAt: Date(), windowID: "grok.monthly",
+            displayName: "Monthly limit", totalDuration: 31 * 24 * 60 * 60
+        )
+        #expect(grokMonthly.limitName == "Month")
+
+        let scopedWeek = UsageWindow(
+            utilization: 5, resetsAt: Date(), windowID: "claude.limit.weekly_scoped.opus",
+            displayName: "Opus", totalDuration: 7 * 24 * 60 * 60, scope: UsageWindowScope(model: "Opus")
+        )
+        #expect(scopedWeek.limitName == "Week, Opus")
+
+        let unknown = UsageWindow(
+            utilization: 5, resetsAt: Date(), windowID: "cursor.total",
+            displayName: "Total usage", totalDuration: 0
+        )
+        #expect(unknown.limitName == "Total usage")
+    }
+}

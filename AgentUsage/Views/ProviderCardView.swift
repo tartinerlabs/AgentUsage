@@ -76,7 +76,7 @@ struct ProviderCardView: View {
                 VStack(spacing: compact ? 10 : 14) {
                     ForEach(windows) { window in
                         UsageRowView(
-                            title: window.displayName,
+                            title: window.limitName,
                             usage: window,
                             now: now,
                             showExtraUsage: showExtraUsage
