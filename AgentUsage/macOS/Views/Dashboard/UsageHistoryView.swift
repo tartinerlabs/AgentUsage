@@ -129,7 +129,7 @@ struct UsageHistoryView: View {
             }
 
             RuleMark(y: .value("Warning", ProviderUsageHistory.warningThreshold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.secondary)
                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 5]))
                 .annotation(position: .top, alignment: .trailing) {
                     Text("\(Int(ProviderUsageHistory.warningThreshold))%")
@@ -138,7 +138,7 @@ struct UsageHistoryView: View {
                 }
 
             RuleMark(y: .value("Critical", ProviderUsageHistory.criticalThreshold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.secondary)
                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 5]))
                 .annotation(position: .top, alignment: .trailing) {
                     Text("\(Int(ProviderUsageHistory.criticalThreshold))%")
