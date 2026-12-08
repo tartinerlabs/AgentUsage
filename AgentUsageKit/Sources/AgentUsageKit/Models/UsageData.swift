@@ -475,23 +475,25 @@ public struct ExtraUsageCost: Sendable, Codable {
         min(max(percentUsed / 100.0, 0), 1)
     }
 
-    /// Formatted used amount (e.g., "$1.23")
+    /// Formatted used amount (e.g., "$1.23", or "$112" when whole)
     public var formattedUsed: String {
         Self.formatCurrency(used, code: currencyCode)
     }
 
-    /// Formatted limit amount (e.g., "$50.00")
+    /// Formatted limit amount (e.g., "$50")
     public var formattedLimit: String {
         Self.formatCurrency(limit, code: currencyCode)
     }
 
+    /// One currency style everywhere: the narrow symbol ("$12.40", never "US$12.40"),
+    /// with cents dropped when the amount is whole ("$50").
     private static func formatCurrency(_ amount: Double, code: String) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .currency
-        formatter.currencyCode = code
-        formatter.maximumFractionDigits = 2
-        formatter.minimumFractionDigits = 2
-        return formatter.string(from: NSNumber(value: amount)) ?? String(format: "$%.2f", amount)
+        let style = FloatingPointFormatStyle<Double>.Currency(code: code).presentation(.narrow)
+        let cents = (amount * 100).rounded()
+        if cents.truncatingRemainder(dividingBy: 100) == 0 {
+            return amount.formatted(style.precision(.fractionLength(0)))
+        }
+        return amount.formatted(style.precision(.fractionLength(2)))
     }
 }
 

@@ -116,6 +116,46 @@ struct CursorUsageServiceTests {
         )
     }
 
+    @Test func totalWindowCarriesPlanSpendInDollars() throws {
+        let base: [String: Any] = [
+            "billingCycleStart": (now.timeIntervalSince1970 - 1_000) * 1_000,
+            "billingCycleEnd": (now.timeIntervalSince1970 + 1_000) * 1_000,
+        ]
+
+        var fromSpend = base
+        fromSpend["planUsage"] = [
+            "totalPercentUsed": 44.8,
+            "limit": 25_000,
+            "totalSpend": 11_200,
+            "autoPercentUsed": 20,
+        ]
+        let snapshot = try #require(
+            CursorUsageService.mapPrimaryUsage(fromSpend, planName: nil, now: now)
+        )
+        let budget = try #require(snapshot.windows.first?.budget)
+        #expect(snapshot.windows.first?.windowID.rawValue == "cursor.total")
+        #expect(budget.used == 112)
+        #expect(budget.limit == 250)
+        #expect(budget.currencyCode == "USD")
+        #expect(snapshot.windows.dropFirst().allSatisfy { $0.budget == nil })
+
+        var fromRemaining = base
+        fromRemaining["planUsage"] = ["limit": 25_000, "remaining": 13_800]
+        let remainingBudget = try #require(
+            CursorUsageService.mapPrimaryUsage(fromRemaining, planName: nil, now: now)?
+                .windows.first?.budget
+        )
+        #expect(remainingBudget.used == 112)
+        #expect(remainingBudget.limit == 250)
+
+        var percentOnly = base
+        percentOnly["planUsage"] = ["totalPercentUsed": 42]
+        #expect(
+            CursorUsageService.mapPrimaryUsage(percentOnly, planName: nil, now: now)?
+                .windows.first?.budget == nil
+        )
+    }
+
     @Test func onDemandNeverMixesSpendScopes() throws {
         let usage: [String: Any] = [
             "billingCycleStart": (now.timeIntervalSince1970 - 1_000) * 1_000,

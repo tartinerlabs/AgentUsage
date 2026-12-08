@@ -599,7 +599,7 @@ actor CursorUsageService: ProviderUsageServiceProtocol {
                 id: "cursor.total",
                 displayName: "Total usage",
                 cycle: cycle
-            ))
+            ).with(budget: primaryPlanBudget(planUsage)))
         }
         if let auto = number(planUsage["autoPercentUsed"]) {
             windows.append(window(
@@ -714,6 +714,26 @@ actor CursorUsageService: ProviderUsageServiceProtocol {
             used = nil
         }
         return used.map { clampedPercent($0 / limit * 100) }
+    }
+
+    /// Included plan spend behind the total window. Like `spendLimitUsage`,
+    /// `planUsage` reports cents, so a $250 plan arrives as `limit: 25000`.
+    private nonisolated static func primaryPlanBudget(
+        _ planUsage: [String: Any]
+    ) -> ExtraUsageCost? {
+        guard let meter = coherentMeter(
+            planUsage,
+            limitKey: "limit",
+            usedKey: "totalSpend",
+            remainingKey: "remaining"
+        ) else {
+            return nil
+        }
+        return ExtraUsageCost(
+            used: meter.used / 100,
+            limit: meter.limit / 100,
+            currencyCode: "USD"
+        )
     }
 
     private nonisolated static func summaryTotalPercent(

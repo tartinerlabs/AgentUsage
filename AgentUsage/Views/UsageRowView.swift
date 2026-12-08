@@ -194,6 +194,12 @@ struct UsageRowView: View {
         UsageRowView(title: "Session", usage: window(112, resetIn: 52 * 60, .session), now: now)
         UsageRowView(title: "Week, Opus", usage: window(0, resetIn: 86400 * 3, .opus, lockedReason: "not_in_plan"), now: now)
         UsageRowView(title: "Session", usage: window(60, resetIn: -600, .session), now: now)
+        UsageRowView(
+            title: "Plan spend",
+            usage: window(44.8, resetIn: 86400 * 18, .opus)
+                .with(budget: ExtraUsageCost(used: 112, limit: 250, currencyCode: "USD")),
+            now: now
+        )
     }
     .padding()
     .frame(width: 340)
