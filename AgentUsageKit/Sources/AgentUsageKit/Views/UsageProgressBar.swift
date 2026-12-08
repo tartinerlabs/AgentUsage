@@ -77,6 +77,95 @@ public struct UsageBarGaugeStyle: GaugeStyle {
     }
 }
 
+/// A usage window's pace bar: the fill is what has been used, in the pace colour,
+/// over a lighter region and a tick showing how far through the window you are.
+///
+/// A window with no elapsed value (no reset date, one-time credit) draws a plain
+/// fill with no tick. A window past its reset date (rolled over, or an expired
+/// one-time allowance) draws an empty neutral track.
+public struct PaceBar: View {
+    let progress: Double
+    let elapsed: Double?
+    let tint: Color
+
+    public init(usage: UsageWindow, now: Date) {
+        if let pace = usage.pace(at: now) {
+            progress = usage.normalized
+            elapsed = usage.elapsedFraction(at: now)
+            tint = pace.tint
+        } else {
+            progress = 0
+            elapsed = nil
+            tint = .secondary
+        }
+    }
+
+    public var body: some View {
+        Gauge(value: progress) {
+            Text("Usage")
+        }
+        .gaugeStyle(PaceBarGaugeStyle(elapsed: elapsed, tint: tint))
+    }
+}
+
+/// The pace bar's look: an 8-point track, the elapsed region at `tint` 30%
+/// opacity, the used fill in `tint`, and a 2-point elapsed tick in the primary
+/// colour that stays visible once the fill has passed it. Shapes only, as in
+/// `UsageBarGaugeStyle`.
+public struct PaceBarGaugeStyle: GaugeStyle {
+    /// How far through the window you are, `0...1`, or nil for no elapsed region or tick.
+    let elapsed: Double?
+    let tint: Color
+
+    public init(elapsed: Double?, tint: Color) {
+        self.elapsed = elapsed.map { $0.isFinite ? min(max($0, 0), 1) : 0 }
+        self.tint = tint
+    }
+
+    public func makeBody(configuration: Configuration) -> some View {
+        ZStack {
+            ZStack {
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(Color.secondary.opacity(0.18))
+
+                if let elapsed {
+                    UsageBarFill(fraction: elapsed)
+                        .fill(tint.opacity(0.3))
+                }
+
+                UsageBarFill(fraction: configuration.value)
+                    .fill(tint)
+            }
+            .frame(height: 8)
+            .clipShape(RoundedRectangle(cornerRadius: 4))
+
+            if let elapsed {
+                ElapsedTick(fraction: elapsed)
+                    .fill(Color.primary)
+            }
+        }
+        .frame(height: 14)
+    }
+}
+
+/// A 2-point line, the full height of the gauge, at `fraction` of its width.
+/// Hidden at 0 and 1, where it would sit on the track's ends.
+struct ElapsedTick: Shape {
+    var fraction: Double
+
+    var animatableData: Double {
+        get { fraction }
+        set { fraction = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let clamped = fraction.isFinite ? min(max(fraction, 0), 1) : 0
+        guard rect.width.isFinite, clamped > 0, clamped < 1 else { return Path() }
+        let x = min(max(rect.minX + rect.width * clamped - 1, rect.minX), rect.maxX - 2)
+        return Path(roundedRect: CGRect(x: x, y: rect.minY, width: 2, height: rect.height), cornerRadius: 1)
+    }
+}
+
 /// The leading `fraction` of the track, keeping the track's 4-point corners.
 private struct UsageBarFill: Shape {
     var fraction: Double
@@ -105,4 +194,29 @@ private struct UsageBarTicks: Shape {
         }
         return path
     }
+}
+
+#Preview("Pace bars") {
+    let now = Date()
+    let hour: TimeInterval = 60 * 60
+    func window(_ utilization: Double, elapsed: Double, lockedReason: String? = nil) -> UsageWindow {
+        UsageWindow(
+            utilization: utilization,
+            resetsAt: now.addingTimeInterval(5 * hour * (1 - elapsed)),
+            windowID: "session",
+            displayName: "Current session",
+            totalDuration: 5 * hour,
+            lockedReason: lockedReason
+        )
+    }
+    return VStack(alignment: .leading, spacing: 12) {
+        PaceBar(usage: window(30, elapsed: 0.6), now: now)
+        PaceBar(usage: window(45, elapsed: 0.19), now: now)
+        PaceBar(usage: window(82, elapsed: 0.5), now: now)
+        PaceBar(usage: window(100, elapsed: 0.7), now: now)
+        PaceBar(usage: UsageWindow(utilization: 40, resetsAt: .distantFuture, windowType: .session), now: now)
+        PaceBar(usage: window(60, elapsed: 0.5), now: now.addingTimeInterval(4 * hour))
+    }
+    .padding()
+    .frame(width: 280)
 }

@@ -148,6 +148,76 @@ struct UsageProgressBarTests {
     }
 }
 
+@Suite("PaceBar")
+struct PaceBarTests {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private let rect = CGRect(x: 0, y: 0, width: 200, height: 14)
+
+    @Test @MainActor func elapsedIsClampedAndNonFiniteBecomesZero() {
+        #expect(PaceBarGaugeStyle(elapsed: -0.2, tint: .green).elapsed == 0)
+        #expect(PaceBarGaugeStyle(elapsed: 0.4, tint: .green).elapsed == 0.4)
+        #expect(PaceBarGaugeStyle(elapsed: 1.3, tint: .green).elapsed == 1)
+        #expect(PaceBarGaugeStyle(elapsed: .nan, tint: .green).elapsed == 0)
+        #expect(PaceBarGaugeStyle(elapsed: .infinity, tint: .green).elapsed == 0)
+        #expect(PaceBarGaugeStyle(elapsed: nil, tint: .green).elapsed == nil)
+    }
+
+    @Test @MainActor func tickIsHiddenAtTheEndsAndForNonFiniteInput() {
+        for fraction in [0.0, 1.0, -0.5, 1.5, .nan, .infinity] {
+            #expect(ElapsedTick(fraction: fraction).path(in: rect).isEmpty)
+        }
+        let infiniteRect = CGRect(x: 0, y: 0, width: CGFloat.infinity, height: 14)
+        #expect(ElapsedTick(fraction: 0.5).path(in: infiniteRect).isEmpty)
+    }
+
+    @Test @MainActor func tickIsTwoPointsWideAtTheElapsedFraction() {
+        let bounds = ElapsedTick(fraction: 0.25).path(in: rect).boundingRect
+        #expect(bounds.width == 2)
+        #expect(bounds.height == rect.height)
+        #expect(bounds.midX == 50)
+        // Near the ends the tick stays inside the track.
+        #expect(ElapsedTick(fraction: 0.001).path(in: rect).boundingRect.minX == 0)
+        #expect(ElapsedTick(fraction: 0.999).path(in: rect).boundingRect.maxX == rect.width)
+    }
+
+    @Test @MainActor func barUsesPaceTintAndElapsedFraction() {
+        let duration: TimeInterval = 5 * 60 * 60
+        let usage = UsageWindow(
+            utilization: 82,
+            resetsAt: now.addingTimeInterval(duration / 2),
+            windowID: "session",
+            displayName: "Current session",
+            totalDuration: duration
+        )
+        let bar = PaceBar(usage: usage, now: now)
+        #expect(bar.progress == 0.82)
+        #expect(bar.elapsed == 0.5)
+        #expect(bar.tint == Pace.runsOutEarly.tint)
+    }
+
+    @Test @MainActor func barWithoutElapsedValueHasNoTick() {
+        let usage = UsageWindow(utilization: 40, resetsAt: .distantFuture, windowType: .session)
+        let bar = PaceBar(usage: usage, now: now)
+        #expect(bar.elapsed == nil)
+        #expect(bar.progress == 0.4)
+        #expect(bar.tint == Pace.onTrack.tint)
+    }
+
+    @Test @MainActor func rolledOverWindowIsAnEmptyNeutralTrack() {
+        let usage = UsageWindow(
+            utilization: 60,
+            resetsAt: now.addingTimeInterval(-60),
+            windowID: "session",
+            displayName: "Current session",
+            totalDuration: 5 * 60 * 60
+        )
+        let bar = PaceBar(usage: usage, now: now)
+        #expect(bar.progress == 0)
+        #expect(bar.elapsed == nil)
+        #expect(bar.tint == Color.secondary)
+    }
+}
+
 // MARK: - UsageStatus Tests
 
 @Suite("UsageStatus")
