@@ -14,7 +14,6 @@ struct UsageDashboardView: View {
     @Environment(UsageViewModel.self) private var viewModel
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @State private var isShowingLiveActivity = false
     #endif
 
     /// Below this width, two cards no longer fit a row's name, value and reset
@@ -33,9 +32,6 @@ struct UsageDashboardView: View {
         }
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $isShowingLiveActivity) {
-            liveActivitySheet
-        }
         #endif
     }
 
@@ -303,46 +299,18 @@ struct UsageDashboardView: View {
             .help("Refresh usage data")
         }
         #else
-        // Keeps the Live Activity controls one tap away until they move into a
-        // toolbar menu of their own.
         ToolbarItem(placement: .topBarTrailing) {
-            Button {
-                isShowingLiveActivity = true
-            } label: {
-                Label(
-                    "Pin to Lock Screen",
-                    systemImage: viewModel.liveActivityManager.isRunning ? "pin.fill" : "pin"
+            // The subtitles carry pace words, which change by the minute.
+            TimelineView(.periodic(from: .now, by: 60)) { context in
+                LiveActivityPinMenu(
+                    manager: viewModel.liveActivityManager,
+                    snapshots: viewModel.availableProviderSnapshots,
+                    now: context.date
                 )
             }
         }
         #endif
     }
-
-    #if os(iOS)
-    private var liveActivitySheet: some View {
-        NavigationStack {
-            ScrollView {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    LiveActivityControlCard(
-                        manager: viewModel.liveActivityManager,
-                        snapshots: viewModel.availableProviderSnapshots,
-                        now: context.date
-                    )
-                }
-                .padding()
-            }
-            .background(Color(.systemGroupedBackground))
-            .navigationTitle("Live Activity")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { isShowingLiveActivity = false }
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
-    }
-    #endif
 
     // MARK: - Offline banner (before iOS 26)
 

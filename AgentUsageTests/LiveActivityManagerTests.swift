@@ -521,6 +521,43 @@ struct LiveActivityManagerTests {
         #expect(manager.activeSelection == nil)
     }
 
+    @Test func pinMenuOffersOnlyWindowsThatHaveNotReset() {
+        let live = makeSnapshot(provider: .claude, windowID: "session")
+        let expired = makeSnapshot(
+            provider: .codex,
+            windowID: "codex-weekly",
+            resetsAt: referenceDate.addingTimeInterval(-1)
+        )
+        let mixed = ProviderUsageSnapshot(
+            provider: .grok,
+            windows: [
+                UsageWindow(
+                    utilization: 40,
+                    resetsAt: referenceDate.addingTimeInterval(-60),
+                    windowID: "grok-old",
+                    displayName: "Old",
+                    totalDuration: 3_600
+                ),
+                UsageWindow(
+                    utilization: 10,
+                    resetsAt: referenceDate.addingTimeInterval(3_600),
+                    windowID: "grok-new",
+                    displayName: "New",
+                    totalDuration: 3_600
+                ),
+            ],
+            fetchedAt: referenceDate
+        )
+
+        let eligible = LiveActivityPinMenu.eligibleSnapshots(in: [live, expired, mixed], now: referenceDate)
+
+        #expect(eligible.map(\.provider) == [.claude, .grok])
+        #expect(
+            LiveActivityPinMenu.eligibleWindows(in: mixed, now: referenceDate).map(\.windowID)
+                == ["grok-new"]
+        )
+    }
+
     private func makeWaitingRoomSnapshot(
         provider: Provider = .claude,
         windowID: UsageWindowID = "session",
