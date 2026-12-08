@@ -562,7 +562,7 @@ nonisolated enum MenuBarPopoverLayout {
 
 #Preview {
     MenuBarView()
-        .environment(UsageViewModel(credentialProvider: MacOSCredentialService()))
+        .environment(UsageViewModel(credentialProvider: PreviewCredentialProvider()))
         // .environmentObject(UpdaterController())
 }
 

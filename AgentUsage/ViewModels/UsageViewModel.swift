@@ -996,6 +996,10 @@ extension UsageViewModel {
 
     @discardableResult
     func refresh(force: Bool = false) async -> ClaudeRefreshOutcome {
+        #if DEBUG
+        // Previews show sample data; never spend real provider quota on them.
+        if ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1" { return .skipped }
+        #endif
         // Rate limit auto-refresh; a forced refresh (manual) always proceeds.
         if !force,
            let lastRefresh = lastRefreshTime,

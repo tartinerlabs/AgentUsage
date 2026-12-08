@@ -475,7 +475,7 @@ func usageDashboardPreviewModel() -> UsageViewModel {
         fetchedAt: now
     )
     #if os(macOS)
-    return UsageViewModel(credentialProvider: MacOSCredentialService(), defaults: defaults)
+    return UsageViewModel(credentialProvider: PreviewCredentialProvider(), defaults: defaults)
     #else
     return UsageViewModel(defaults: defaults)
     #endif

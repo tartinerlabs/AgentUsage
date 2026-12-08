@@ -187,31 +187,31 @@ private struct DebugSettingsPane: View {
 
 #Preview("Settings · General") {
     SettingsTabView()
-        .environment(UsageViewModel(credentialProvider: MacOSCredentialService()))
+        .environment(UsageViewModel(credentialProvider: PreviewCredentialProvider()))
 }
 
 #Preview("Settings · Menu Bar") {
     SettingsTabView(selection: .menuBar)
-        .environment(UsageViewModel(credentialProvider: MacOSCredentialService()))
+        .environment(UsageViewModel(credentialProvider: PreviewCredentialProvider()))
 }
 
 #Preview("Settings · Providers") {
     SettingsTabView(selection: .providers)
-        .environment(UsageViewModel(credentialProvider: MacOSCredentialService()))
+        .environment(UsageViewModel(credentialProvider: PreviewCredentialProvider()))
 }
 
 #Preview("Settings · Notifications") {
     SettingsTabView(selection: .notifications)
-        .environment(UsageViewModel(credentialProvider: MacOSCredentialService()))
+        .environment(UsageViewModel(credentialProvider: PreviewCredentialProvider()))
 }
 
 #Preview("Settings · Sync") {
     SettingsTabView(selection: .sync)
-        .environment(UsageViewModel(credentialProvider: MacOSCredentialService()))
+        .environment(UsageViewModel(credentialProvider: PreviewCredentialProvider()))
 }
 
 #Preview("Settings · Data Access") {
     SettingsTabView(selection: .dataAccess)
-        .environment(UsageViewModel(credentialProvider: MacOSCredentialService()))
+        .environment(UsageViewModel(credentialProvider: PreviewCredentialProvider()))
 }
 #endif

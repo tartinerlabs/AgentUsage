@@ -405,7 +405,7 @@ extension View {
 #if DEBUG && os(macOS)
 @MainActor
 private func spendPreviewModel(_ costs: [Provider: Double]) -> UsageViewModel {
-    let viewModel = UsageViewModel(credentialProvider: MacOSCredentialService())
+    let viewModel = UsageViewModel(credentialProvider: PreviewCredentialProvider())
     for (provider, scale) in costs {
         let daily = (0..<30).map { scale * Double(4 + (($0 * 37) % 23)) }
         let tokens = TokenCount(inputTokens: Int(scale * 4_000_000), outputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0)

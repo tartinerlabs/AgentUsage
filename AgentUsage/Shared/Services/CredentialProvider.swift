@@ -47,3 +47,11 @@ enum CredentialError: LocalizedError {
         }
     }
 }
+
+/// Credentials for SwiftUI previews: always missing, so a preview never reads the
+/// Keychain token or spends real Claude quota.
+actor PreviewCredentialProvider: CredentialProvider {
+    func loadCredentials() async throws -> ClaudeOAuthCredentials {
+        throw CredentialError.missingOAuth
+    }
+}
