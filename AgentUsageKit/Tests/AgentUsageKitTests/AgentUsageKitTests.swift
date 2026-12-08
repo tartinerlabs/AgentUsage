@@ -1553,3 +1553,147 @@ struct PaceTests {
         #expect(!window(resettingAt: .distantFuture).showsResetCountdown(at: now))
     }
 }
+
+@Suite("UsageVerdict")
+struct UsageVerdictTests {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private let hours: TimeInterval = 60 * 60
+
+    /// A window (five hours unless given) with `elapsed` (0-1) of it gone.
+    private func window(
+        _ id: String,
+        utilization: Double,
+        elapsed: Double,
+        duration: TimeInterval = 5 * 60 * 60,
+        lockedReason: String? = nil
+    ) -> UsageWindow {
+        UsageWindow(
+            utilization: utilization,
+            resetsAt: now.addingTimeInterval(duration * (1 - elapsed)),
+            windowID: UsageWindowID(rawValue: id),
+            displayName: id,
+            totalDuration: duration,
+            lockedReason: lockedReason
+        )
+    }
+
+    private func snapshot(_ provider: Provider, _ windows: [UsageWindow]) -> ProviderUsageSnapshot {
+        ProviderUsageSnapshot(provider: provider, windows: windows, fetchedAt: now)
+    }
+
+    @Test func noSnapshotsIsNoData() {
+        let verdict = UsageCalculations.verdict(for: [], asOf: now)
+        guard case .noData = verdict else { Issue.record("Expected noData, got \(verdict)"); return }
+        #expect(verdict.pace == nil)
+    }
+
+    @Test func onlyResetWindowsIsNoData() {
+        let expired = UsageWindow(
+            utilization: 90,
+            resetsAt: now.addingTimeInterval(-60),
+            windowID: "session",
+            displayName: "Current session",
+            totalDuration: 5 * hours
+        )
+        let verdict = UsageCalculations.verdict(for: [snapshot(.claude, [expired])], asOf: now)
+        guard case .noData = verdict else { Issue.record("Expected noData, got \(verdict)"); return }
+    }
+
+    @Test func allOnTrackIsAllClear() {
+        let verdict = UsageCalculations.verdict(for: [
+            snapshot(.claude, [window("session", utilization: 20, elapsed: 0.5)]),
+            snapshot(.codex, [window("weekly", utilization: 10, elapsed: 0.6)]),
+            // 45% used with 19% elapsed: too early to estimate, so still green.
+            snapshot(.cursor, [window("month", utilization: 45, elapsed: 0.19, duration: 30 * 24 * hours)]),
+        ], asOf: now)
+        guard case .allClear = verdict else { Issue.record("Expected allClear, got \(verdict)"); return }
+        #expect(verdict.pace == .onTrack)
+    }
+
+    @Test func earliestRunOutWins() throws {
+        // Codex: 80% at half time runs out at 62.5% of five hours from its start.
+        // Claude: 60% at half time runs out at 83% of five hours, so later.
+        let verdict = UsageCalculations.verdict(for: [
+            snapshot(.claude, [window("session", utilization: 60, elapsed: 0.5)]),
+            snapshot(.codex, [window("five-hour", utilization: 80, elapsed: 0.5)]),
+        ], asOf: now)
+        guard case let .runsOutEarly(provider, window, runOut) = verdict else {
+            Issue.record("Expected runsOutEarly, got \(verdict)"); return
+        }
+        #expect(provider == .codex)
+        #expect(window.windowID == "five-hour")
+        #expect(runOut == window.projectedRunOut(at: now))
+        #expect(runOut < window.resetsAt)
+        #expect(verdict.pace == .runsOutEarly)
+    }
+
+    @Test func limitReachedOutranksRunOut() {
+        let verdict = UsageCalculations.verdict(for: [
+            snapshot(.claude, [window("session", utilization: 90, elapsed: 0.3)]),
+            snapshot(.grok, [window("weekly", utilization: 100, elapsed: 0.7)]),
+        ], asOf: now)
+        guard case let .limitReached(provider, window) = verdict else {
+            Issue.record("Expected limitReached, got \(verdict)"); return
+        }
+        #expect(provider == .grok)
+        #expect(window.windowID == "weekly")
+        #expect(verdict.pace == .limitReached)
+    }
+
+    @Test func lockedWindowIsLimitReached() {
+        let verdict = UsageCalculations.verdict(for: [
+            snapshot(.claude, [window("session", utilization: 10, elapsed: 0.5, lockedReason: "overage")]),
+        ], asOf: now)
+        guard case .limitReached(.claude, _) = verdict else {
+            Issue.record("Expected limitReached, got \(verdict)"); return
+        }
+    }
+
+    private var usedUpCredit: UsageWindow {
+        UsageWindow(
+            utilization: 100,
+            resetsAt: now.addingTimeInterval(90 * 24 * hours),
+            windowID: "cinder_cove",
+            displayName: "Claude Code and Cowork credit",
+            totalDuration: 0,
+            isOneTime: true
+        )
+    }
+
+    @Test func usedUpOneTimeCreditIsNotLimitReached() {
+        let verdict = UsageCalculations.verdict(for: [
+            snapshot(.claude, [window("session", utilization: 20, elapsed: 0.5), usedUpCredit]),
+        ], asOf: now)
+        guard case .allClear = verdict else { Issue.record("Expected allClear, got \(verdict)"); return }
+    }
+
+    @Test func tightestWindowRanksOneTimeCreditLast() throws {
+        let tightest = try #require(UsageCalculations.tightestWindow(
+            in: snapshot(.claude, [usedUpCredit, window("session", utilization: 20, elapsed: 0.5)]),
+            asOf: now
+        ))
+        #expect(tightest.windowID == "session")
+    }
+
+    @Test func tightestWindowPrefersPaceSeverityOverUtilization() throws {
+        let busyButFine = window("weekly", utilization: 70, elapsed: 0.9, duration: 7 * 24 * hours)
+        let runningOut = window("session", utilization: 60, elapsed: 0.4)
+        let tightest = try #require(UsageCalculations.tightestWindow(
+            in: snapshot(.claude, [busyButFine, runningOut]),
+            asOf: now
+        ))
+        #expect(tightest.windowID == "session")
+    }
+
+    @Test func tightestWindowFallsBackToUtilization() throws {
+        let tightest = try #require(UsageCalculations.tightestWindow(
+            in: snapshot(.codex, [
+                window("five-hour", utilization: 10, elapsed: 0.5),
+                window("weekly", utilization: 30, elapsed: 0.5, duration: 7 * 24 * hours),
+            ]),
+            asOf: now
+        ))
+        #expect(tightest.windowID == "weekly")
+        #expect(UsageCalculations.tightestWindow(in: snapshot(.codex, []), asOf: now) == nil)
+    }
+}

@@ -59,3 +59,103 @@ public enum UsageCalculations {
         return overallStatus(from: windows, asOf: now)
     }
 }
+
+// MARK: - Verdict
+
+/// The headline answer to "will my limits last until they reset?" across every
+/// provider, picked by `UsageCalculations.verdict(for:asOf:)`.
+public enum UsageVerdict: Sendable {
+    /// No live window to judge: nothing fetched yet, or every window has reset.
+    case noData
+    /// Every live window lasts to its reset at the current pace.
+    case allClear
+    /// The live window whose allowance runs out first, and when.
+    case runsOutEarly(provider: Provider, window: UsageWindow, runOut: Date)
+    /// A live window at its limit or locked by the provider.
+    case limitReached(provider: Provider, window: UsageWindow)
+
+    /// The pace the verdict is led by; nil without data.
+    public var pace: Pace? {
+        switch self {
+        case .noData: nil
+        case .allClear: .onTrack
+        case .runsOutEarly: .runsOutEarly
+        case .limitReached: .limitReached
+        }
+    }
+}
+
+extension UsageCalculations {
+    /// Picks the verdict from every provider's live windows.
+    ///
+    /// One-time credits count as live but are never ranked.
+    /// A reached limit outranks everything; among several, the one that resets
+    /// last wins, since it blocks longest. Otherwise the earliest projected
+    /// run-out wins. Canonical `Provider` order, then the snapshot's window order,
+    /// breaks ties. Deliberately not `UsageActivitySelection.mostUrgent`, which
+    /// ranks by the threshold-based `UsageStatus`.
+    public static func verdict(
+        for snapshots: [ProviderUsageSnapshot],
+        asOf now: Date = Date()
+    ) -> UsageVerdict {
+        let ordered = snapshots.sorted { $0.provider.sortIndex < $1.provider.sortIndex }
+        var hasLiveWindow = false
+        var limit: (provider: Provider, window: UsageWindow)?
+        var earliest: (provider: Provider, window: UsageWindow, runOut: Date)?
+
+        for snapshot in ordered {
+            for window in snapshot.liveWindows(now: now) {
+                hasLiveWindow = true
+                // A one-time credit running dry blocks nothing and never runs out
+                // early; ranking it would pin the headline red until it expires.
+                guard !window.isOneTime else { continue }
+                switch window.pace(at: now) {
+                case .limitReached:
+                    if window.resetsAt > (limit?.window.resetsAt ?? .distantPast) {
+                        limit = (snapshot.provider, window)
+                    }
+                case .runsOutEarly:
+                    guard let runOut = window.projectedRunOut(at: now) else { continue }
+                    if runOut < (earliest?.runOut ?? .distantFuture) {
+                        earliest = (snapshot.provider, window, runOut)
+                    }
+                case .onTrack, nil:
+                    continue
+                }
+            }
+        }
+
+        if let limit { return .limitReached(provider: limit.provider, window: limit.window) }
+        if let earliest {
+            return .runsOutEarly(provider: earliest.provider, window: earliest.window, runOut: earliest.runOut)
+        }
+        return hasLiveWindow ? .allClear : .noData
+    }
+
+    /// The live window a one-line provider summary shows: the most severe pace
+    /// (limit reached, then runs out early, then on track), then the highest
+    /// utilization, then the sooner reset. One-time credits rank below every
+    /// recurring window. nil when no window is live.
+    public static func tightestWindow(
+        in snapshot: ProviderUsageSnapshot,
+        asOf now: Date = Date()
+    ) -> UsageWindow? {
+        snapshot.liveWindows(now: now).max { lhs, rhs in
+            if lhs.isOneTime != rhs.isOneTime { return lhs.isOneTime }
+            let lhsSeverity = paceSeverity(lhs.pace(at: now))
+            let rhsSeverity = paceSeverity(rhs.pace(at: now))
+            if lhsSeverity != rhsSeverity { return lhsSeverity < rhsSeverity }
+            if lhs.utilization != rhs.utilization { return lhs.utilization < rhs.utilization }
+            return lhs.resetsAt > rhs.resetsAt
+        }
+    }
+
+    private static func paceSeverity(_ pace: Pace?) -> Int {
+        switch pace {
+        case .limitReached: 3
+        case .runsOutEarly: 2
+        case .onTrack: 1
+        case nil: 0
+        }
+    }
+}
