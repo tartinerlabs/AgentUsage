@@ -129,27 +129,21 @@ struct UsageHistoryView: View {
             }
 
             RuleMark(y: .value("Warning", ProviderUsageHistory.warningThreshold))
-                .foregroundStyle(UsageStatus.warning.color.opacity(0.5))
+                .foregroundStyle(.secondary)
                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 5]))
                 .annotation(position: .top, alignment: .trailing) {
-                    Label(
-                        "Warning \(Int(ProviderUsageHistory.warningThreshold))%",
-                        systemImage: UsageStatus.warning.icon
-                    )
+                    Text("\(Int(ProviderUsageHistory.warningThreshold))%")
                         .font(.caption2)
-                        .foregroundStyle(UsageStatus.warning.color)
+                        .foregroundStyle(.secondary)
                 }
 
             RuleMark(y: .value("Critical", ProviderUsageHistory.criticalThreshold))
-                .foregroundStyle(UsageStatus.critical.color.opacity(0.5))
+                .foregroundStyle(.secondary)
                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 5]))
                 .annotation(position: .top, alignment: .trailing) {
-                    Label(
-                        "Critical \(Int(ProviderUsageHistory.criticalThreshold))%",
-                        systemImage: UsageStatus.critical.icon
-                    )
+                    Text("\(Int(ProviderUsageHistory.criticalThreshold))%")
                         .font(.caption2)
-                        .foregroundStyle(UsageStatus.critical.color)
+                        .foregroundStyle(.secondary)
                 }
         }
         .chartYScale(domain: 0...100)
@@ -210,7 +204,7 @@ struct UsageHistoryView: View {
                 .frame(height: 40)
 
             statItem(
-                title: "Critical Days",
+                title: "Days over \(Int(ProviderUsageHistory.criticalThreshold))%",
                 value: "\(stats.criticalDays)",
                 trend: nil
             )
@@ -237,7 +231,7 @@ struct UsageHistoryView: View {
                 if let trend {
                     Image(systemName: trend.icon)
                         .font(.caption)
-                        .foregroundStyle(trendColor(trend))
+                        .foregroundStyle(.secondary)
                         .accessibilityLabel(trend.accessibilityLabel)
                 }
             }
@@ -245,13 +239,6 @@ struct UsageHistoryView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func trendColor(_ trend: UsageTrend) -> Color {
-        switch trend {
-        case .increasing: return .orange
-        case .decreasing: return .green
-        case .stable: return .secondary
-        }
-    }
 
     private var emptyState: some View {
         VStack(spacing: 8) {
