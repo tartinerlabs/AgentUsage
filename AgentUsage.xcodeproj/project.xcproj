@@ -143,6 +143,7 @@
         "INFOPLIST_KEY_LSUIElement[config=DebugCloud][sdk=macosx*]": "NO",
         "INFOPLIST_KEY_LSUIElement[config=Debug][sdk=macosx*]": "NO",
         "INFOPLIST_KEY_LSUIElement[config=Release][sdk=macosx*]": "YES",
+        "INFOPLIST_KEY_NSHumanReadableCopyright": "© 2025 Ru Chern Chong. All rights reserved.",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]": "YES",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]": "YES",
         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]": "YES",

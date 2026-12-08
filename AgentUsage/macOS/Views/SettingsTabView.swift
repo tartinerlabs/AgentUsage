@@ -8,206 +8,85 @@ import AgentUsageKit
 import AppKit
 import SwiftUI
 
-/// Settings content for the main window tab
+/// The Settings scene's panes, in toolbar order. Debug exists in DEBUG builds only.
+enum SettingsPane: String, Identifiable {
+    case general, menuBar, providers, notifications, sync, dataAccess
+    #if DEBUG
+    case debug
+    #endif
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .general: "General"
+        case .menuBar: "Menu Bar"
+        case .providers: "Providers"
+        case .notifications: "Notifications"
+        case .sync: "Sync"
+        case .dataAccess: "Data Access"
+        #if DEBUG
+        case .debug: "Debug"
+        #endif
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .general: "gearshape"
+        case .menuBar: "menubar.rectangle"
+        case .providers: "switch.2"
+        case .notifications: "bell.badge"
+        case .sync: "laptopcomputer.and.iphone"
+        case .dataAccess: "lock.shield"
+        #if DEBUG
+        case .debug: "ladybug"
+        #endif
+        }
+    }
+}
+
+/// The Settings scene: a `TabView` of grouped `Form` panes.
 struct SettingsTabView: View {
     @Environment(UsageViewModel.self) private var viewModel
     // Direct-distribution updater support is dormant while releases use App Store/TestFlight.
     // @EnvironmentObject private var updaterController: UpdaterController
 
-    private let contentWidth: CGFloat = 760
+    @State var selection: SettingsPane = .general
 
     var body: some View {
-        @Bindable var viewModel = viewModel
-
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                settingsHeader
-
-                ContinuitySettingsCard()
-
-                GeneralSettingsCard()
-
-                ProviderSettingsCard()
-
-                LocalDataAccessCard()
-
-                NotificationSettingsCard()
-
-                settingsCard(title: "Version", systemImage: "info.circle") {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Current Version")
-                                .font(.body)
-                            Text("Installed app version and build")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Text(Bundle.main.appVersion)
-                            .font(.body.monospaced())
-                            .textSelection(.enabled)
-                    }
-                }
-
-                #if DEBUG
-                // Debug Section (only in debug builds)
-                settingsCard(title: "Debug", systemImage: "ladybug") {
-                    VStack(spacing: 12) {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Simulate 100% Usage")
-                                    .font(.body)
-                                Text("Show countdown in menu bar as if at limit")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Toggle("", isOn: $viewModel.debugSimulate100Percent)
-                                .tint(Constants.controlTint)
-                                .labelsHidden()
-                        }
-
-                        if viewModel.debugSimulate100Percent {
-                            Divider()
-
-                            HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text("Test Reset Notification")
-                                        .font(.body)
-                                    Text("Simulate a usage window reset")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Button("Send") {
-                                    Task { await NotificationService.shared.sendTestResetNotification() }
-                                }
-                            }
-                        }
-
-                        // Restore with the updater integration for a future direct-distribution build.
-                        /*
-                        Divider()
-
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Force Background Check")
-                                    .font(.body)
-                                Text("Trigger a silent update check")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Button("Check") {
-                                updaterController.checkForUpdatesInBackground()
-                            }
-                        }
-                        */
-                    }
-                }
-                #endif
-
-                // App Store and TestFlight own update discovery and installation. Restore this
-                // card only if a separate direct-distribution build brings Sparkle back.
-                /*
-                if !Bundle.main.isAppStoreBuild {
-                    settingsCard(title: "Updates", systemImage: "arrow.down.circle") {
-                        VStack(spacing: 12) {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text("Current Version")
-                                        .font(.body)
-                                    Text("Installed app version")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Text(Bundle.main.appVersion)
-                                    .font(.body.monospaced())
-                                    .foregroundStyle(.secondary)
-                            }
-
-                            Divider()
-
-                            HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text("Automatic Updates")
-                                        .font(.body)
-                                    Text("Check for updates automatically")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Toggle("", isOn: Binding(
-                                    get: { updaterController.automaticallyChecksForUpdates },
-                                    set: { updaterController.automaticallyChecksForUpdates = $0 }
-                                ))
-                                .labelsHidden()
-                            }
-
-                            Divider()
-
-                            HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text("Check for Updates")
-                                        .font(.body)
-                                    Text("Download and install the latest version")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-
-                                if let result = updaterController.lastCheckResult {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: result.systemImage)
-                                            .foregroundStyle(resultColor(for: result))
-                                        Text(result.message)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(1)
-                                    }
-                                }
-
-                                if updaterController.isChecking {
-                                    ProgressView()
-                                        .controlSize(.small)
-                                } else {
-                                    Button("Check Now") {
-                                        updaterController.checkForUpdates()
-                                    }
-                                    .disabled(!updaterController.canCheckForUpdates)
-                                }
-                            }
-
-                            Divider()
-
-                            HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text("Last Checked")
-                                        .font(.body)
-                                    Text("Most recent update check")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Text(updaterController.lastCheckDescription)
-                                    .font(.body)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-                */
-
-                Spacer(minLength: 0)
+        TabView(selection: $selection) {
+            Tab(SettingsPane.general.title, systemImage: SettingsPane.general.systemImage, value: .general) {
+                GeneralSettingsPane()
             }
-            .frame(maxWidth: contentWidth, alignment: .leading)
-            .padding(.horizontal, 32)
-            .padding(.vertical, 28)
-            .frame(maxWidth: .infinity, alignment: .top)
+            Tab(SettingsPane.menuBar.title, systemImage: SettingsPane.menuBar.systemImage, value: .menuBar) {
+                MenuBarSettingsPane()
+            }
+            Tab(SettingsPane.providers.title, systemImage: SettingsPane.providers.systemImage, value: .providers) {
+                ProviderSettingsPane()
+            }
+            Tab(
+                SettingsPane.notifications.title,
+                systemImage: SettingsPane.notifications.systemImage,
+                value: .notifications
+            ) {
+                NotificationSettingsPane()
+            }
+            Tab(SettingsPane.sync.title, systemImage: SettingsPane.sync.systemImage, value: .sync) {
+                SyncSettingsPane()
+            }
+            Tab(SettingsPane.dataAccess.title, systemImage: SettingsPane.dataAccess.systemImage, value: .dataAccess) {
+                DataAccessSettingsPane()
+            }
+            #if DEBUG
+            Tab(SettingsPane.debug.title, systemImage: SettingsPane.debug.systemImage, value: .debug) {
+                DebugSettingsPane()
+            }
+            #endif
         }
-        .background(Color(NSColor.windowBackgroundColor))
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .scrollContentBackground(.hidden)
+        // Settings windows on macOS are a fixed width; each pane sizes its height.
+        .frame(width: 600)
         .task {
             while !Task.isCancelled {
                 await viewModel.refreshContinuityReceipts()
@@ -220,8 +99,42 @@ struct SettingsTabView: View {
         }
     }
 
-    // Used by the dormant direct-distribution Updates card above.
+    // App Store and TestFlight own update discovery and installation. Restore this
+    // section (in the General pane) only if a separate direct-distribution build
+    // brings Sparkle back.
     /*
+    if !Bundle.main.isAppStoreBuild {
+        Section("Updates") {
+            Toggle("Automatic Updates", isOn: Binding(
+                get: { updaterController.automaticallyChecksForUpdates },
+                set: { updaterController.automaticallyChecksForUpdates = $0 }
+            ))
+
+            LabeledContent("Check for Updates") {
+                HStack(spacing: 8) {
+                    if let result = updaterController.lastCheckResult {
+                        Label(result.message, systemImage: result.systemImage)
+                            .font(.caption)
+                            .foregroundStyle(resultColor(for: result))
+                            .lineLimit(1)
+                    }
+
+                    if updaterController.isChecking {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Button("Check Now") {
+                            updaterController.checkForUpdates()
+                        }
+                        .disabled(!updaterController.canCheckForUpdates)
+                    }
+                }
+            }
+
+            LabeledContent("Last Checked", value: updaterController.lastCheckDescription)
+        }
+    }
+
     private func resultColor(for result: UpdateCheckResult) -> Color {
         switch result {
         case .upToDate:
@@ -233,58 +146,67 @@ struct SettingsTabView: View {
         }
     }
     */
-
-    private var settingsHeader: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Settings")
-                .font(.title2.weight(.semibold))
-            // Text("Control refresh cadence, notifications, syncing, and updates.")
-            Text("Choose providers and control refresh cadence, notifications, and syncing.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
 }
 
-extension View {
-    func settingsCard<Content: View>(
-        title: String,
-        systemImage: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
-                Image(systemName: systemImage)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Constants.brandPrimary)
-                    .frame(width: 20)
-                Text(title)
-                    .font(.headline)
-                Spacer()
-            }
+#if DEBUG
+/// Debug-only switches. Not compiled into Release builds.
+private struct DebugSettingsPane: View {
+    @Environment(UsageViewModel.self) private var viewModel
 
-            VStack(alignment: .leading, spacing: 0) {
-                content()
+    var body: some View {
+        @Bindable var viewModel = viewModel
+
+        Form {
+            Section {
+                Toggle("Simulate 100% Usage", isOn: $viewModel.debugSimulate100Percent)
+                LabeledContent("Reset Notification") {
+                    Button("Send") {
+                        Task { await NotificationService.shared.sendTestResetNotification() }
+                    }
+                }
+                .disabled(!viewModel.debugSimulate100Percent)
+
+                // Restore with the updater integration for a future direct-distribution build.
+                /*
+                LabeledContent("Force Background Check") {
+                    Button("Check") {
+                        updaterController.checkForUpdatesInBackground()
+                    }
+                }
+                */
+            } footer: {
+                Text("Shows the countdown in the menu bar as if a limit were reached. Only in Debug builds.")
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(.regularMaterial)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(Color.secondary.opacity(0.12), lineWidth: 1)
-            )
         }
+        .formStyle(.grouped)
+        .scrollDisabled(true)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
+#endif
 
-#Preview {
+#Preview("Settings · General") {
     SettingsTabView()
         .environment(UsageViewModel(credentialProvider: MacOSCredentialService()))
-        // .environmentObject(UpdaterController())
-        .frame(width: 500, height: 400)
+}
+
+#Preview("Settings · Menu Bar") {
+    SettingsTabView(selection: .menuBar)
+        .environment(UsageViewModel(credentialProvider: MacOSCredentialService()))
+}
+
+#Preview("Settings · Notifications") {
+    SettingsTabView(selection: .notifications)
+        .environment(UsageViewModel(credentialProvider: MacOSCredentialService()))
+}
+
+#Preview("Settings · Sync") {
+    SettingsTabView(selection: .sync)
+        .environment(UsageViewModel(credentialProvider: MacOSCredentialService()))
+}
+
+#Preview("Settings · Data Access") {
+    SettingsTabView(selection: .dataAccess)
+        .environment(UsageViewModel(credentialProvider: MacOSCredentialService()))
 }
 #endif
