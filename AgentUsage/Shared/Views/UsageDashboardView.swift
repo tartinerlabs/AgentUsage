@@ -169,7 +169,7 @@ struct UsageDashboardView: View {
 
             Section {
                 NavigationLink {
-                    ProviderSectionView(provider: expanded.provider)
+                    ProviderDetailView(provider: expanded.provider)
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         ProviderPaceHeader(provider: expanded.provider, planName: expanded.planName)
@@ -193,7 +193,7 @@ struct UsageDashboardView: View {
                 Section {
                     ForEach(others) { snapshot in
                         NavigationLink {
-                            ProviderSectionView(provider: snapshot.provider)
+                            ProviderDetailView(provider: snapshot.provider)
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 ProviderPaceSummary(snapshot: snapshot, now: now)
@@ -459,7 +459,7 @@ struct ProviderFreshnessCaption: View {
     var body: some View {
         // An HStack, not a Label, so a List row does not indent it as a row icon.
         HStack(spacing: 4) {
-            Image(systemName: symbol)
+            Image(systemName: status.freshnessSymbolName)
             Text(text)
         }
         .font(.caption)
@@ -474,11 +474,13 @@ struct ProviderFreshnessCaption: View {
         guard let fetchedAt else { return status.title }
         return "\(status.title), updated \(DateFormatters.relativeDescription(from: fetchedAt, to: now))"
     }
+}
 
+extension ProviderStatus {
     /// Outline symbols that don't read as pace: the triangle and the filled
     /// cross belong to "Runs out early" and "Limit reached".
-    private var symbol: String {
-        switch status {
+    var freshnessSymbolName: String {
+        switch self {
         case .fresh: "checkmark.circle"
         case .cached: "clock.arrow.circlepath"
         case .offline: "wifi.slash"

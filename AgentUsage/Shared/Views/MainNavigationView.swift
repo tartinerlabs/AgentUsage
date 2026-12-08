@@ -248,7 +248,7 @@ struct MainNavigationView: View {
                     ForEach(viewModel.availableProviders) { provider in
                         Tab(value: NavigationTarget.provider(provider)) {
                             NavigationStack {
-                                ProviderSectionView(provider: provider)
+                                ProviderDetailView(provider: provider)
                             }
                         } label: {
                             Label(provider)
@@ -428,7 +428,7 @@ private struct ProviderListView: View {
         }
         .navigationTitle(AppSection.providers.title)
         .navigationDestination(for: Provider.self) { provider in
-            ProviderSectionView(provider: provider)
+            ProviderDetailView(provider: provider)
         }
         .overlay {
             if viewModel.availableProviders.isEmpty {
@@ -462,49 +462,5 @@ private struct ProviderRow: View {
             }
         }
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// One provider's usage: a sidebar destination on Mac and regular-width iPad, a
-/// pushed detail from `ProviderListView` on iPhone.
-struct ProviderSectionView: View {
-    let provider: Provider
-
-    @Environment(UsageViewModel.self) private var viewModel
-
-    var body: some View {
-        ScrollView {
-            // Reset countdowns are minute-granularity, so a periodic timeline is
-            // enough to keep them honest — and it keeps Combine out of this file,
-            // which the module's mixed `internal import Combine` would otherwise
-            // make ambiguous.
-            TimelineView(.periodic(from: .now, by: 60)) { context in
-                ProviderCardView(
-                    provider: provider,
-                    planName: usage?.planName,
-                    windows: usage?.windows ?? [],
-                    extraUsage: usage?.extraUsage,
-                    now: context.date,
-                    showExtraUsage: viewModel.showExtraUsageIndicators,
-                    status: viewModel.status(for: provider, now: context.date),
-                    fetchedAt: usage?.fetchedAt,
-                    rateLimitResetCredits: usage?.rateLimitResetCredits,
-                    creditBalance: usage?.creditBalance,
-                    density: .detail,
-                    detail: viewModel.providerDetail(for: provider),
-                    effortSummaries: viewModel.effortSummaries(for: provider),
-                    effortPeriod: viewModel.selectedTokenPeriod.effortPeriod,
-                    usageBreakdown: usage?.usageBreakdown ?? []
-                )
-            }
-            .frame(maxWidth: 760)
-            .padding()
-            .frame(maxWidth: .infinity, alignment: .top)
-        }
-        .navigationTitle(provider.displayName)
-    }
-
-    private var usage: ProviderUsageSnapshot? {
-        viewModel.usageSnapshot(for: provider)
     }
 }
