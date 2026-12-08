@@ -258,7 +258,8 @@ struct MainNavigationView: View {
             #endif
 
             TabSection(AppSection.providers.title) {
-                ForEach(viewModel.availableProviders) { provider in
+                // Fixed order, so rows don't move under the pointer between refreshes.
+                ForEach(Provider.allCases.filter(viewModel.availableProviders.contains)) { provider in
                     Tab(value: NavigationTarget.provider(provider)) {
                         NavigationStack {
                             ProviderDetailView(provider: provider)
