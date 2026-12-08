@@ -22,6 +22,7 @@ struct AgentUsageApp: App {
     @AppStorage("selectedMainWindowTab") private var selectedTab: NavigationTarget = .section(.dashboard)
     @AppStorage(Constants.commandQClosesWindowKey) private var commandQClosesWindow = false
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     @Environment(\.dismissWindow) private var dismissWindow
     @State private var onboardingStore = OnboardingStore(platform: .mac)
 
@@ -141,6 +142,24 @@ struct AgentUsageApp: App {
         openWindow(id: Constants.mainWindowID)
         NSApp.activate(ignoringOtherApps: true)
     }
+
+    /// Opens the Settings window and brings it to the front. A Release build runs
+    /// as an `LSUIElement` agent, so the app must be activated explicitly or the
+    /// window opens behind the frontmost app.
+    private func showSettingsWindow() {
+        NSApp.activate(ignoringOtherApps: true)
+        openSettings()
+        // `openSettings()` creates the window asynchronously; order it front once it exists.
+        DispatchQueue.main.async {
+            NSApp.activate(ignoringOtherApps: true)
+            NSApp.windows
+                .first { $0.identifier?.rawValue == Self.settingsWindowIdentifier }?
+                .makeKeyAndOrderFront(nil)
+        }
+    }
+
+    /// The identifier SwiftUI gives the window of the `Settings` scene.
+    private static let settingsWindowIdentifier = "com_apple_SwiftUI_Settings_window"
     #endif
 
     @SceneBuilder
@@ -162,13 +181,6 @@ struct AgentUsageApp: App {
         .defaultPosition(.center)
         .defaultLaunchBehavior(.suppressed)
         .commands {
-            CommandGroup(replacing: .appSettings) {
-                Button("Settings...") {
-                    openMainWindow(to: .section(.settings))
-                }
-                .keyboardShortcut(",", modifiers: .command)
-            }
-
             if commandQClosesWindow {
                 CommandGroup(replacing: .appTermination) {
                     Button("Close Window") {
@@ -209,6 +221,14 @@ struct AgentUsageApp: App {
         // `.presented` is not honoured alongside a MenuBarExtra, so launch
         // presentation is driven explicitly from the menu bar label's task.
         .defaultLaunchBehavior(.suppressed)
+
+        // Settings window. Provides the app menu's Settings… item (⌘,).
+        Settings {
+            SettingsTabView()
+                .environment(viewModel)
+                .frame(minWidth: 640, idealWidth: 824, minHeight: 480, idealHeight: 720)
+        }
+        .windowResizability(.contentMinSize)
 
         // Menu bar popover
         MenuBarExtra {
@@ -256,7 +276,7 @@ struct AgentUsageApp: App {
                 .task {
                     // Status item right-click menu: Settings….
                     for await _ in NotificationCenter.default.notifications(named: .showSettings) {
-                        openMainWindow(to: .section(.settings))
+                        showSettingsWindow()
                     }
                 }
         }
