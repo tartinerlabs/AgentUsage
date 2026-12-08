@@ -127,7 +127,14 @@ struct UsageDashboardView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.top, 4)
                         } label: {
-                            ProviderPaceHeader(provider: provider)
+                            VStack(alignment: .leading, spacing: 2) {
+                                ProviderPaceHeader(provider: provider)
+                                let status = viewModel.status(for: provider, now: now)
+                                if status != .fresh {
+                                    ProviderFreshnessCaption(status: status, fetchedAt: nil, now: now)
+                                        .padding(.leading, 28)
+                                }
+                            }
                         }
                         .accessibilityElement(children: .contain)
                     }
