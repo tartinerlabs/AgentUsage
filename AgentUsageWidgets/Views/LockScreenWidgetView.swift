@@ -38,7 +38,7 @@ struct LockScreenWidgetView: View {
     // MARK: - Circular
 
     private func circularView(for usage: UsageWindow) -> some View {
-        let status = usage.status(from: entry.date)
+        let pace = WidgetPace(usage: usage, now: entry.date)
         let provider = entry.provider
 
         return Gauge(value: usage.normalized) {
@@ -54,16 +54,16 @@ struct LockScreenWidgetView: View {
             VStack(spacing: 0) {
                 Text("\(usage.percentUsed)")
                     .font(.system(.body, design: .rounded, weight: .bold))
-                Image(systemName: status.icon)
+                Image(systemName: pace.symbol)
                     .font(.system(size: 7, weight: .semibold))
             }
         }
         .gaugeStyle(.accessoryCircular)
-        .tint(status.color)
+        .tint(pace.tint)
         .widgetAccentable()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel(for: usage, provider: provider))
-        .accessibilityValue(accessibilityValue(for: usage, status: status))
+        .accessibilityValue(accessibilityValue(for: usage, pace: pace))
         .accessibilityHint(accessibilityHint(for: usage))
     }
 
@@ -72,7 +72,7 @@ struct LockScreenWidgetView: View {
     private func rectangularView(for usage: UsageWindow) -> some View {
         // Derived from the entry's date, not `Date()` — WidgetKit renders every
         // entry of a timeline up front.
-        let status = usage.status(from: entry.date)
+        let pace = WidgetPace(usage: usage, now: entry.date)
         let resetText = usage.resetDescription(from: entry.date)
         let provider = entry.provider
 
@@ -101,44 +101,62 @@ struct LockScreenWidgetView: View {
                 EmptyView()
             }
             .gaugeStyle(.accessoryLinear)
-            .tint(status.color)
+            .tint(pace.tint)
 
-            HStack(spacing: 4) {
-                Label(status.label, systemImage: status.icon)
-                    .foregroundStyle(status.color)
-                if usage.isUsingExtraUsage {
-                    Text("+\(usage.extraUsagePercent)% extra")
-                        .foregroundStyle(AgentUsageColors.extraUsageAccent)
+            // Pace words come first; the reset text drops out when both do not fit.
+            // It stays in the accessibility hint.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) {
+                    rectangularPaceLabel(pace: pace, usage: usage)
+                    Spacer(minLength: 4)
+                    Text(entry.isStale ? "Updated \(entry.lastUpdatedDescription)" : resetText)
+                        .foregroundStyle(.secondary)
                 }
-                Spacer(minLength: 4)
-                Text(entry.isStale ? "Updated \(entry.lastUpdatedDescription)" : resetText)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                HStack(spacing: 4) {
+                    rectangularPaceLabel(pace: pace, usage: usage)
+                    Spacer(minLength: 0)
+                }
+                Label(pace.words, systemImage: pace.symbol)
+                    .foregroundStyle(pace.tint)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .font(.caption2)
+            .lineLimit(1)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel(for: usage, provider: provider))
-        .accessibilityValue(accessibilityValue(for: usage, status: status))
+        .accessibilityValue(accessibilityValue(for: usage, pace: pace))
         .accessibilityHint(accessibilityHint(for: usage))
+    }
+
+    @ViewBuilder
+    private func rectangularPaceLabel(pace: WidgetPace, usage: UsageWindow) -> some View {
+        Label(pace.words, systemImage: pace.symbol)
+            .foregroundStyle(pace.tint)
+            .fixedSize()
+        if usage.isUsingExtraUsage {
+            Text("+\(usage.extraUsagePercent)% extra")
+                .foregroundStyle(AgentUsageColors.extraUsageAccent)
+                .fixedSize()
+        }
     }
 
     // MARK: - Inline (Single line text)
 
     private func inlineView(for usage: UsageWindow) -> some View {
-        let status = usage.status(from: entry.date)
+        let pace = WidgetPace(usage: usage, now: entry.date)
         let provider = entry.provider
 
         return Group {
             if let provider {
-                Text("\(provider.markImage) \(provider.displayName) \(usage.percentUsed)% \(Image(systemName: status.icon))")
+                Text("\(provider.markImage) \(provider.displayName) \(usage.percentUsed)% \(Image(systemName: pace.symbol))")
             } else {
-                Text("\(usage.percentUsed)% \(Image(systemName: status.icon))")
+                Text("\(usage.percentUsed)% \(Image(systemName: pace.symbol))")
             }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel(for: usage, provider: provider))
-        .accessibilityValue(accessibilityValue(for: usage, status: status))
+        .accessibilityValue(accessibilityValue(for: usage, pace: pace))
         .accessibilityHint(accessibilityHint(for: usage))
     }
 
@@ -149,8 +167,8 @@ struct LockScreenWidgetView: View {
         return "\(usage.displayName) usage"
     }
 
-    private func accessibilityValue(for usage: UsageWindow, status: UsageStatus) -> String {
-        var parts = ["\(usage.percentUsed) percent used", status.label]
+    private func accessibilityValue(for usage: UsageWindow, pace: WidgetPace) -> String {
+        var parts = ["\(usage.percentUsed) percent used", pace.words]
         if usage.isUsingExtraUsage {
             parts.append("\(usage.extraUsagePercent) percent extra usage")
         }

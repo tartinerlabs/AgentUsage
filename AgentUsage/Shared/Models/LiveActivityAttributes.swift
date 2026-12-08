@@ -35,6 +35,8 @@ nonisolated struct AgentUsageLiveActivityAttributes: ActivityAttributes {
     public struct ContentState: Codable, Hashable {
         var percentUsed: Int
         var timeUntilReset: String
+        /// Threshold status, still written so older builds can decode the state.
+        /// The views show pace from `paceWindow` instead.
         var statusRaw: String  // "onTrack", "warning", "critical"
 
         /// Provider-neutral fields added after the initial Claude-only schema.
@@ -44,9 +46,28 @@ nonisolated struct AgentUsageLiveActivityAttributes: ActivityAttributes {
         var resetsAt: Date?
         var fetchedAt: Date?
         var availabilityRaw: String?
+        /// The window's length, so the views can project pace and draw the
+        /// elapsed region. 0 for a one-time allowance. Optional so states written
+        /// before pace decode; without it the pace has no estimate.
+        var totalDuration: TimeInterval?
+        /// Whether the provider has locked the window. Optional for the same reason.
+        var isLocked: Bool?
 
         var status: UsageStatus {
             UsageStatus(rawValue: statusRaw) ?? .onTrack
+        }
+
+        /// The pinned window rebuilt from the state, for `pace(at:)`, `paceLabel(at:)`
+        /// and `PaceBar`. A state with no reset date reads as having none.
+        var paceWindow: UsageWindow {
+            UsageWindow(
+                utilization: Double(percentUsed),
+                resetsAt: resetsAt ?? .distantFuture,
+                windowID: selection?.windowID ?? UsageWindowID(rawValue: UsageWindowType.custom.rawValue),
+                displayName: windowDisplayName ?? "",
+                totalDuration: totalDuration ?? 0,
+                lockedReason: isLocked == true ? "locked" : nil
+            )
         }
 
         var availability: UsageActivityAvailability {
@@ -74,6 +95,8 @@ nonisolated struct AgentUsageLiveActivityAttributes: ActivityAttributes {
             self.resetsAt = nil
             self.fetchedAt = nil
             self.availabilityRaw = nil
+            self.totalDuration = nil
+            self.isLocked = nil
         }
 
         init(
@@ -84,7 +107,9 @@ nonisolated struct AgentUsageLiveActivityAttributes: ActivityAttributes {
             windowDisplayName: String? = nil,
             resetsAt: Date? = nil,
             fetchedAt: Date? = nil,
-            availabilityRaw: String? = nil
+            availabilityRaw: String? = nil,
+            totalDuration: TimeInterval? = nil,
+            isLocked: Bool? = nil
         ) {
             self.percentUsed = percentUsed
             self.timeUntilReset = timeUntilReset
@@ -94,6 +119,8 @@ nonisolated struct AgentUsageLiveActivityAttributes: ActivityAttributes {
             self.resetsAt = resetsAt
             self.fetchedAt = fetchedAt
             self.availabilityRaw = availabilityRaw
+            self.totalDuration = totalDuration
+            self.isLocked = isLocked
         }
 
         init(
@@ -110,7 +137,9 @@ nonisolated struct AgentUsageLiveActivityAttributes: ActivityAttributes {
                 windowDisplayName: window.displayName,
                 resetsAt: window.resetsAt,
                 fetchedAt: fetchedAt,
-                availabilityRaw: availability.rawValue
+                availabilityRaw: availability.rawValue,
+                totalDuration: window.isOneTime ? 0 : window.totalDuration,
+                isLocked: window.lockedReason != nil
             )
         }
     }

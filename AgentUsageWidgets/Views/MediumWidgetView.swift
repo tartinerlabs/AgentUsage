@@ -83,7 +83,7 @@ struct MediumWidgetView: View {
     }
 
     private func windowGlance(_ usage: UsageWindow) -> some View {
-        let status = usage.status(from: entry.date)
+        let pace = WidgetPace(usage: usage, now: entry.date)
 
         return VStack(alignment: .leading, spacing: 4) {
             Text(usage.displayName)
@@ -97,9 +97,9 @@ struct MediumWidgetView: View {
                     .font(.system(size: 28, weight: .bold, design: .rounded))
                     .minimumScaleFactor(0.7)
                     .lineLimit(1)
-                Image(systemName: status.icon)
+                Image(systemName: pace.symbol)
                     .font(.title3)
-                    .foregroundStyle(status.color)
+                    .foregroundStyle(pace.tint)
                     .accessibilityHidden(true)
                 if usage.isUsingExtraUsage {
                     Text("+\(usage.extraUsagePercent)%")
@@ -109,7 +109,7 @@ struct MediumWidgetView: View {
                 }
             }
 
-            WidgetRedactableProgressBar(usage: usage, now: entry.date)
+            WidgetRedactablePaceBar(usage: usage, now: entry.date)
                 .accessibilityHidden(true)
 
             WidgetResetLabel(usage: usage, now: entry.date)
@@ -119,12 +119,12 @@ struct MediumWidgetView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(usage.displayName) usage")
-        .accessibilityValue(accessibilityValue(for: usage, status: status))
+        .accessibilityValue(accessibilityValue(for: usage, pace: pace))
         .accessibilityHint(usage.resetDescription(from: entry.date))
     }
 
-    private func accessibilityValue(for usage: UsageWindow, status: UsageStatus) -> String {
-        var parts = ["\(usage.percentUsed) percent used", status.label]
+    private func accessibilityValue(for usage: UsageWindow, pace: WidgetPace) -> String {
+        var parts = ["\(usage.percentUsed) percent used", pace.words]
         if usage.isUsingExtraUsage {
             parts.append("\(usage.extraUsagePercent) percent extra usage")
         }

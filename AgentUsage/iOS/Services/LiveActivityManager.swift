@@ -448,7 +448,9 @@ final class LiveActivityManager: ObservableObject {
             windowDisplayName: window.displayName,
             resetsAt: window.resetsAt,
             fetchedAt: providerSnapshot.fetchedAt,
-            availabilityRaw: availability.rawValue
+            availabilityRaw: availability.rawValue,
+            totalDuration: window.isOneTime ? 0 : window.totalDuration,
+            isLocked: window.lockedReason != nil
         )
         let freshnessDeadline = providerSnapshot.fetchedAt.addingTimeInterval(
             Constants.syncFallbackThreshold
