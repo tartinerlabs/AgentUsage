@@ -210,8 +210,7 @@ struct SettingsView: View {
     /// The same not-affiliated disclaimer as the Mac's About panel, then the
     /// copyright from the generated Info.plist.
     private var aboutFooter: String {
-        let disclaimer = "Claude belongs to Anthropic PBC, Codex to OpenAI, Cursor to Anysphere, and Grok to xAI. "
-            + "\(Constants.appDisplayName) is not affiliated with or endorsed by any of them."
+        let disclaimer = Constants.notAffiliatedDisclaimer
         guard let copyright = Bundle.main.object(forInfoDictionaryKey: "NSHumanReadableCopyright") as? String,
               !copyright.isEmpty else { return disclaimer }
         return "\(disclaimer)\n\n\(copyright)"

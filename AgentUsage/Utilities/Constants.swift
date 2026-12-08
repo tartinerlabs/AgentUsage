@@ -36,6 +36,13 @@ nonisolated enum Constants {
     /// drives the OS-level name under the app icon and cannot reference this constant.
     static let appDisplayName = "Agent Usage"
 
+    /// Not-affiliated disclaimer shared by the Mac About panel and iOS Settings.
+    /// Covers every shipped provider; the wording still needs legal sign-off.
+    static let notAffiliatedDisclaimer =
+        "Claude belongs to Anthropic PBC, Codex to OpenAI, Cursor to Anysphere, Grok to xAI, "
+            + "and Gemini CLI and Antigravity to Google. "
+            + "\(appDisplayName) is not affiliated with or endorsed by any of them."
+
     // MARK: - Window IDs
     static let mainWindowID = "main-window"
     static let onboardingWindowID = "onboarding-window"

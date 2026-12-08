@@ -301,11 +301,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         credits.append(text("   "))
         credits.append(link("Report an Issue", to: issuesURL))
         credits.append(text("\n"))
-        credits.append(text(
-            "Claude belongs to Anthropic PBC, Codex to OpenAI, Cursor to Anysphere, and Grok to xAI. "
-                + "\(Constants.appDisplayName) is not affiliated with or endorsed by any of them.",
-            color: .secondaryLabelColor
-        ))
+        credits.append(text(Constants.notAffiliatedDisclaimer, color: .secondaryLabelColor))
         return credits
     }
 }
