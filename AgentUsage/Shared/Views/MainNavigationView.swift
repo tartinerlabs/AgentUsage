@@ -15,8 +15,8 @@
 //    row under a "Providers" section. Sidebars scroll, so this holds up at any
 //    provider count and keeps every provider one click away.
 //  - In compact width (iPhone) a single "Providers" tab holds a list that pushes
-//    to the same detail view. The tab bar therefore stays at four tabs no matter
-//    how many providers exist — stuffing providers into the tab bar itself would
+//    to the same detail view. The tab bar therefore keeps a fixed set of tabs no
+//    matter how many providers exist — stuffing providers into the tab bar itself would
 //    break as soon as more than a couple were connected.
 //
 //  `Tab(value:)`, `TabSection`, and `.sidebarAdaptable` all ship in iOS 18 /
@@ -36,7 +36,10 @@ import SwiftUI
 /// one silently resets the tab people last had open.
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
     case dashboard
-    /// Year in review. On iPhone and iPad the tab appears once a Mac has shared one.
+    /// Token cost at list prices, by period and provider.
+    case spend
+    /// Year in review. No longer a tab: it lives at the bottom of Spend. Kept so a
+    /// stored "wrapped" selection still decodes and lands on Spend.
     case wrapped
     /// The compact-width stand-in for the sidebar's per-provider rows.
     case providers
@@ -48,6 +51,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     var title: String {
         switch self {
         case .dashboard: "Dashboard"
+        case .spend: "Spend"
         case .wrapped: "Wrapped"
         case .providers: "Providers"
         case .settings: "Settings"
@@ -63,6 +67,8 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
             #else
             return "chart.bar"
             #endif
+        case .spend:
+            return "dollarsign.circle"
         case .wrapped:
             return "gift"
         case .providers:
@@ -132,16 +138,6 @@ struct MainNavigationView: View {
         #endif
     }
 
-    /// The Mac aggregates its own history, so it always has the tab. iPhone and
-    /// iPad only have what a Mac shared, and get no tab until one has.
-    private var showsWrapped: Bool {
-        #if os(macOS)
-        return true
-        #else
-        return viewModel.syncedWrapped != nil
-        #endif
-    }
-
     /// `TabView` needs a selection that always matches a visible tab, and which
     /// tabs exist varies with width and platform. Resolving on read rather than
     /// rewriting `selection` means a provider stays selected in storage while the
@@ -154,8 +150,8 @@ struct MainNavigationView: View {
                     return .section(.providers)
                 case .section(.providers) where showsProvidersInSidebar:
                     return .section(.dashboard)
-                case .section(.wrapped) where !showsWrapped:
-                    return .section(.dashboard)
+                case .section(.wrapped):
+                    return .section(.spend)
                 default:
                     return selection
                 }
@@ -215,15 +211,13 @@ struct MainNavigationView: View {
                 }
             }
 
-            if showsWrapped {
-                Tab(
-                    AppSection.wrapped.title,
-                    systemImage: AppSection.wrapped.systemImage,
-                    value: NavigationTarget.section(.wrapped)
-                ) {
-                    NavigationStack {
-                        wrappedContent
-                    }
+            Tab(
+                AppSection.spend.title,
+                systemImage: AppSection.spend.systemImage,
+                value: NavigationTarget.section(.spend)
+            ) {
+                NavigationStack {
+                    SpendView()
                 }
             }
 
@@ -297,17 +291,6 @@ struct MainNavigationView: View {
             .navigationTitle(AppSection.dashboard.title)
         #else
         DashboardView()
-        #endif
-    }
-
-    @ViewBuilder
-    private var wrappedContent: some View {
-        #if os(macOS)
-        WrappedSectionView()
-        #else
-        if let wrapped = viewModel.syncedWrapped {
-            ClaudeWrappedView(summary: wrapped.summary, sourceName: wrapped.deviceName)
-        }
         #endif
     }
 

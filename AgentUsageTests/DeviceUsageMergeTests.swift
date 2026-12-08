@@ -240,3 +240,102 @@ struct DeviceUsageMergeTests {
         TokenUsageSummary(tokens: tokens, costUSD: cost, period: period)
     }
 }
+
+@Suite("Spend series")
+struct SpendSeriesTests {
+    private static let calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        calendar.firstWeekday = 2
+        return calendar
+    }()
+
+    /// Wednesday 11 March 2026, midday UTC.
+    private static let now = calendar.date(from: DateComponents(year: 2026, month: 3, day: 11, hour: 12))!
+
+    private static func day(_ month: Int, _ day: Int) -> Date {
+        calendar.date(from: DateComponents(year: 2026, month: month, day: day))!
+    }
+
+    private static func detail(dailyCosts: [Double]) -> ProviderDetail {
+        let zero = TokenUsageSummary(tokens: .zero, costUSD: 0, period: .today)
+        return ProviderDetail(
+            today: zero,
+            yesterday: zero,
+            last30Days: TokenUsageSummary(tokens: .zero, costUSD: 0, period: .last30Days),
+            byModel: [:],
+            dailyCosts: dailyCosts
+        )
+    }
+
+    @Test func datedDailyCostsEndToday() {
+        let costs = (1...30).map(Double.init)
+        let points = Self.detail(dailyCosts: costs).datedDailyCosts(now: Self.now, calendar: Self.calendar)
+
+        #expect(points.count == 30)
+        #expect(points.last?.date == Self.day(3, 11))
+        #expect(points.last?.costUSD == 30)
+        // Index i is today minus (29 - i) days.
+        #expect(points[0].date == Self.day(2, 10))
+        #expect(points[0].costUSD == 1)
+        #expect(points[28].date == Self.day(3, 10))
+    }
+
+    @Test func sevenDaySumCountsTheLastSevenDays() {
+        let costs = (1...30).map(Double.init)
+        #expect(Self.detail(dailyCosts: costs).last7DaysCost == 24 + 25 + 26 + 27 + 28 + 29 + 30)
+        #expect(Self.detail(dailyCosts: [2, 3]).last7DaysCost == 5)
+        #expect(Self.detail(dailyCosts: []).last7DaysCost == 0)
+    }
+
+    @Test func dailyBucketsKeepEveryDay() {
+        let points = (0..<3).map { offset in
+            DailyTokenPoint(date: Self.day(3, 9 + offset), costUSD: Double(offset + 1), tokens: 0)
+        }
+
+        let buckets = SpendBucket.buckets(from: points, unit: .day, calendar: Self.calendar)
+
+        #expect(buckets.map(\.costUSD) == [1, 2, 3])
+        #expect(buckets.map(\.isPartial) == [false, false, false])
+    }
+
+    @Test func weeklyBucketsDropThePartialFirstWeekAndFlagTheCurrentOne() {
+        // Thursday 26 February through Wednesday 11 March: the first week
+        // started on Monday 23 February, before the first point.
+        let points = (0..<14).map { offset in
+            DailyTokenPoint(
+                date: Self.calendar.date(byAdding: .day, value: offset, to: Self.day(2, 26))!,
+                costUSD: 1,
+                tokens: 0
+            )
+        }
+
+        let buckets = SpendBucket.buckets(from: points, unit: .weekOfYear, calendar: Self.calendar)
+
+        #expect(buckets.map(\.start) == [Self.day(3, 2), Self.day(3, 9)])
+        #expect(buckets.map(\.costUSD) == [7, 3])
+        #expect(buckets.map(\.isPartial) == [false, true])
+    }
+
+    @Test func monthlyBucketsKeepAWholeFirstMonth() {
+        let points = [
+            DailyTokenPoint(date: Self.day(1, 1), costUSD: 4, tokens: 0),
+            DailyTokenPoint(date: Self.day(1, 31), costUSD: 1, tokens: 0),
+            DailyTokenPoint(date: Self.day(2, 14), costUSD: 2, tokens: 0),
+        ]
+
+        let buckets = SpendBucket.buckets(from: points, unit: .month, calendar: Self.calendar)
+
+        #expect(buckets.map(\.costUSD) == [5, 2])
+        #expect(buckets.map(\.isPartial) == [false, true])
+    }
+
+    @Test func spendPeriodsPickTheirBars() {
+        #expect(UsagePeriod.last30Days.spendBarUnit == .day)
+        #expect(UsagePeriod.last180Days.spendBarUnit == .weekOfYear)
+        #expect(UsagePeriod.lastYear.spendBarUnit == .month)
+        #expect(UsagePeriod.lastYear.spendTitle == "12 Months")
+        #expect(!UsagePeriod.last30Days.isThisMacOnly)
+        #expect(UsagePeriod.last90Days.isThisMacOnly)
+    }
+}

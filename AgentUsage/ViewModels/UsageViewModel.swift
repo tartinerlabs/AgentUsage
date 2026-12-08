@@ -116,6 +116,9 @@ final class UsageViewModel {
     #endif
     var tokenUsageError: TokenUsageError?
     var isLoadingTokenUsage = false
+    /// Claude's daily cost on this Mac beyond 30 days, oldest first, for Spend.
+    /// Only Claude's logs are kept past 30 days, in the local SwiftData store.
+    private(set) var localSpendHistory: [DailyTokenPoint] = []
     #endif
     /// Local token and cost ledgers published by every Mac, this one included.
     private(set) var deviceLedgers: [DeviceUsageLedger] = []
@@ -1312,6 +1315,76 @@ extension UsageViewModel {
         #endif
         return deviceLedgers.contains { $0.deviceID == id } ? usageSource : .allMacs
     }
+
+    // MARK: - Spend
+
+    /// Providers on the Spend screen: those that report token cost and have
+    /// local usage for the Macs `usageSource` selects. Cursor has no token cost.
+    var spendProviders: [Provider] {
+        Provider.allCases.filter { provider in
+            provider.supports(.tokenCost) && providerDetail(for: provider)?.hasTokenUsage == true
+        }
+    }
+
+    /// One provider's token cost over `period`, from the selected Macs' 30 days.
+    /// Nil for longer periods, which only this Mac's own history covers.
+    func spendCost(for provider: Provider, period: UsagePeriod) -> Double? {
+        guard let detail = providerDetail(for: provider), detail.hasTokenUsage else { return nil }
+        switch period {
+        case .today: return detail.today.costUSD
+        case .last7Days: return detail.last7DaysCost
+        case .last30Days: return detail.last30Days.costUSD
+        case .last90Days, .last180Days, .lastYear: return nil
+        }
+    }
+
+    /// One provider's token count over `period`. Ledgers carry no seven-day
+    /// token totals, so that period and the long ones are nil.
+    func spendTokens(for provider: Provider, period: UsagePeriod) -> Int? {
+        guard let detail = providerDetail(for: provider), detail.hasTokenUsage else { return nil }
+        switch period {
+        case .today: return detail.today.tokens.totalTokens
+        case .last30Days: return detail.last30Days.tokens.totalTokens
+        case .last7Days, .last90Days, .last180Days, .lastYear: return nil
+        }
+    }
+
+    /// Token cost across every Spend provider over `period` (30 days at most).
+    func totalSpend(for period: UsagePeriod) -> Double {
+        spendProviders.compactMap { spendCost(for: $0, period: period) }.reduce(0, +)
+    }
+
+    /// Daily token cost across every Spend provider, oldest first, for the last
+    /// `period.days` days (30 at most), dated so the last point is today.
+    func spendSeries(for period: UsagePeriod, now: Date = Date(), calendar: Calendar = .current) -> [DailyTokenPoint] {
+        let days = min(period.days, DeviceUsageMerge.dailyCostDays)
+        let todayStart = calendar.startOfDay(for: now)
+        var costByDay: [Date: Double] = [:]
+        for provider in spendProviders {
+            for point in providerDetail(for: provider)?.datedDailyCosts(now: now, calendar: calendar) ?? [] {
+                costByDay[point.date, default: 0] += point.costUSD
+            }
+        }
+        return (0..<days).reversed().map { offset in
+            let day = calendar.date(byAdding: .day, value: -offset, to: todayStart) ?? todayStart
+            return DailyTokenPoint(date: day, costUSD: costByDay[day] ?? 0, tokens: 0)
+        }
+    }
+
+    #if os(macOS)
+    /// Load `localSpendHistory` for the last `days` days.
+    func loadLocalSpendHistory(days: Int) async {
+        guard isProviderEnabled(.claude) else {
+            localSpendHistory = []
+            return
+        }
+        do {
+            localSpendHistory = try await tokenUsageCoordinator.dailyTokenPoints(days: days)
+        } catch {
+            Logger.tokenUsage.error("Failed to fetch spend history: \(error)")
+        }
+    }
+    #endif
 
     #if os(macOS)
     /// Extra-provider arm: local token usage then Codex/OpenCode rate windows.

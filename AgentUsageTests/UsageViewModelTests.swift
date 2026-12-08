@@ -1360,6 +1360,63 @@ struct UsageViewModelVerifiedContinuitySyncTests {
         #expect(viewModel.providerDetail(for: .claude)?.today.costUSD == 2)
     }
 
+    @Test @MainActor func spendTotalsFollowTheUsageSource() async {
+        let syncService = MockUsageSyncService()
+        await syncService.configureLedgers([
+            Self.remoteLedger(deviceID: "other", name: "Studio", todayCost: 3, monthCost: 5),
+        ])
+        let viewModel = makeViewModel(syncService: syncService)
+        viewModel.snapshot = Self.snapshot()
+        viewModel.providerDetails[.claude] = Self.detail(todayCost: 2, monthCost: 10)
+        viewModel.providerDetails[.codex] = Self.detail(todayCost: 1, monthCost: 4)
+        // Cursor reports no token cost, so even a detail for it stays off Spend.
+        viewModel.providerDetails[.cursor] = Self.detail(todayCost: 100, monthCost: 100)
+
+        await viewModel.refreshContinuitySync()
+
+        #expect(viewModel.spendProviders == [.claude, .codex])
+        #expect(viewModel.totalSpend(for: .today) == 6)
+        #expect(viewModel.totalSpend(for: .last30Days) == 19)
+        #expect(viewModel.totalSpend(for: .last7Days) == 6)
+        #expect(viewModel.spendTokens(for: .claude, period: .last7Days) == nil)
+        #expect(viewModel.spendCost(for: .claude, period: .last90Days) == nil)
+
+        viewModel.usageSource = .mac(id: viewModel.localDeviceID)
+        #expect(viewModel.totalSpend(for: .today) == 3)
+        #expect(viewModel.totalSpend(for: .last30Days) == 14)
+
+        viewModel.usageSource = .mac(id: "other")
+        #expect(viewModel.spendProviders == [.claude])
+        #expect(viewModel.totalSpend(for: .today) == 3)
+        #expect(viewModel.totalSpend(for: .last30Days) == 5)
+    }
+
+    @Test @MainActor func spendSeriesIsDatedAndSummedAcrossProviders() {
+        let viewModel = makeViewModel(syncService: MockUsageSyncService())
+        let tokens = TokenCount(inputTokens: 1, outputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0)
+        func detail(_ dailyCosts: [Double]) -> ProviderDetail {
+            ProviderDetail(
+                today: TokenUsageSummary(tokens: tokens, costUSD: dailyCosts.last ?? 0, period: .today),
+                yesterday: TokenUsageSummary(tokens: .zero, costUSD: 0, period: .today),
+                last30Days: TokenUsageSummary(tokens: tokens, costUSD: dailyCosts.reduce(0, +), period: .last30Days),
+                byModel: [:],
+                dailyCosts: dailyCosts
+            )
+        }
+        viewModel.providerDetails[.claude] = detail([1, 2, 3])
+        viewModel.providerDetails[.codex] = detail([10, 20])
+        let now = Date()
+        let calendar = Calendar.current
+
+        let series = viewModel.spendSeries(for: .last7Days, now: now, calendar: calendar)
+
+        #expect(series.count == 7)
+        #expect(series.last?.date == calendar.startOfDay(for: now))
+        #expect(series.suffix(3).map(\.costUSD) == [1, 12, 23])
+        #expect(series.prefix(4).allSatisfy { $0.costUSD == 0 })
+        #expect(viewModel.spendSeries(for: .lastYear, now: now, calendar: calendar).count == 30)
+    }
+
     private static func detail(todayCost: Double, monthCost: Double, highSessions: Int = 0) -> ProviderDetail {
         let tokens = TokenCount(inputTokens: 100, outputTokens: 10, cacheCreationTokens: 0, cacheReadTokens: 0)
         let effort = highSessions > 0
