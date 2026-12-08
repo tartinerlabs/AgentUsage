@@ -2061,3 +2061,12 @@ extension UsageViewModel {
         refreshScheduler.stopAutoRefresh()
     }
 }
+
+#if DEBUG
+extension UsageViewModel {
+    /// Seeds the Macs' shared ledgers so previews of Spend can show synced usage.
+    func seedDeviceLedgersForPreview(_ ledgers: [DeviceUsageLedger]) {
+        deviceLedgers = ledgers
+    }
+}
+#endif

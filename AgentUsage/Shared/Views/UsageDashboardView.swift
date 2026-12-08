@@ -421,7 +421,7 @@ struct UsageDashboardView: View {
 /// A view model loaded from a throwaway defaults suite holding cached snapshots,
 /// so the preview shows cards instead of the loading state.
 @MainActor
-private func usageDashboardPreviewModel() -> UsageViewModel {
+func usageDashboardPreviewModel() -> UsageViewModel {
     let defaults = UserDefaults(suiteName: "UsageDashboardViewPreview")!
     let now = Date()
     func window(_ id: UsageWindowID, _ name: String, _ utilization: Double, elapsed: Double, hours: Double) -> UsageWindow {

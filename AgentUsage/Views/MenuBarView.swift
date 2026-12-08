@@ -563,6 +563,13 @@ nonisolated enum MenuBarPopoverLayout {
         // .environmentObject(UpdaterController())
 }
 
+#if DEBUG
+#Preview("Popover · sample data") {
+    MenuBarView()
+        .environment(usageDashboardPreviewModel())
+}
+#endif
+
 #Preview("Provider group") {
     let now = Date()
     let session = UsageWindow(

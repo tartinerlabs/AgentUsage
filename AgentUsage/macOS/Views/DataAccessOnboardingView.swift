@@ -244,4 +244,10 @@ struct DataAccessOnboardingView: View {
         }
     }
 }
+
+#if DEBUG
+#Preview("Data access onboarding") {
+    DataAccessOnboardingView(onComplete: {}, onSkip: {}, detectsExistingAccess: false)
+}
+#endif
 #endif

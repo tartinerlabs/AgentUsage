@@ -187,4 +187,11 @@ struct ContinuityOnboardingView: View {
         }
     }
 }
+
+#if DEBUG
+#Preview("Continuity onboarding") {
+    ContinuityOnboardingView(onComplete: {}, onSkip: {})
+        .environment(UsageViewModel(defaults: UserDefaults(suiteName: "ContinuityOnboardingPreview")!))
+}
+#endif
 #endif

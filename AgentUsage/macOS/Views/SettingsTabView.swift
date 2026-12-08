@@ -195,6 +195,11 @@ private struct DebugSettingsPane: View {
         .environment(UsageViewModel(credentialProvider: MacOSCredentialService()))
 }
 
+#Preview("Settings · Providers") {
+    SettingsTabView(selection: .providers)
+        .environment(UsageViewModel(credentialProvider: MacOSCredentialService()))
+}
+
 #Preview("Settings · Notifications") {
     SettingsTabView(selection: .notifications)
         .environment(UsageViewModel(credentialProvider: MacOSCredentialService()))

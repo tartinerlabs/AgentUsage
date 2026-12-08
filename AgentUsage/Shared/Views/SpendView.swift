@@ -417,3 +417,49 @@ private func spendPreviewModel(_ costs: [Provider: Double]) -> UsageViewModel {
         .frame(width: 760, height: 560)
 }
 #endif
+
+#if DEBUG && os(iOS)
+/// Two Macs' ledgers, one with a year in review, as iPhone and iPad receive them.
+@MainActor
+private func spendPreviewModelForPhone() -> UsageViewModel {
+    let now = Date()
+    func ledger(_ provider: Provider, scale: Double) -> ProviderLedger {
+        let daily = (0..<30).map { scale * Double(4 + (($0 * 37) % 23)) }
+        let tokens = LedgerTokens(input: Int(scale * 4_000_000))
+        return ProviderLedger(
+            provider: provider,
+            today: LedgerTotals(tokens: tokens, costUSD: daily.last ?? 0),
+            yesterday: LedgerTotals(tokens: tokens, costUSD: daily[28]),
+            last30Days: LedgerTotals(tokens: tokens, costUSD: daily.reduce(0, +)),
+            byModel: [:],
+            dailyCosts: daily,
+            lastUsedAt: now
+        )
+    }
+    let viewModel = UsageViewModel(defaults: UserDefaults(suiteName: "SpendViewPhonePreview")!)
+    viewModel.seedDeviceLedgersForPreview([
+        DeviceUsageLedger(
+            deviceID: "studio",
+            deviceName: "Studio",
+            anchorDay: DeviceUsageLedger.dayKey(for: now),
+            publishedAt: now,
+            providers: [ledger(.claude, scale: 1), ledger(.codex, scale: 0.25)],
+            wrapped: .mock
+        ),
+        DeviceUsageLedger(
+            deviceID: "macbook",
+            deviceName: "MacBook Air",
+            anchorDay: DeviceUsageLedger.dayKey(for: now),
+            publishedAt: now.addingTimeInterval(-3_600),
+            providers: [ledger(.claude, scale: 0.3), ledger(.grok, scale: 0.05)]
+        ),
+    ])
+    return viewModel
+}
+
+#Preview("Spend · iPhone and iPad") {
+    NavigationStack { SpendView() }
+        .environment(spendPreviewModelForPhone())
+        .tint(Constants.controlTint)
+}
+#endif

@@ -361,3 +361,14 @@ private struct LiquidGlassTabBarBehaviour: ViewModifier {
         #endif
     }
 }
+
+#if DEBUG
+#Preview("Navigation root") {
+    #if os(iOS)
+    // Past first-run onboarding, so the preview shows the tabs.
+    let _ = OnboardingStore(platform: .mobile).complete()
+    #endif
+    MainNavigationView()
+        .environment(usageDashboardPreviewModel())
+}
+#endif
