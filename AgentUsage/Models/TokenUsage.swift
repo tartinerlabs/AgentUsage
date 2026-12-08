@@ -745,6 +745,61 @@ nonisolated struct DailyTokenPoint: Sendable {
     let tokens: Int
 }
 
+/// One bar of the Spend chart: a day, week or month of cost.
+nonisolated struct SpendBucket: Identifiable, Sendable, Equatable {
+    let start: Date
+    let costUSD: Double
+    /// The current week or month, still filling up. Days are never partial.
+    let isPartial: Bool
+
+    var id: Date { start }
+
+    /// Groups `points` (oldest first) into `unit` buckets. For weeks and months a
+    /// first bucket that starts before the first point is left out, so every
+    /// bar but the current one covers a whole week or month.
+    static func buckets(
+        from points: [DailyTokenPoint],
+        unit: Calendar.Component,
+        calendar: Calendar = .current
+    ) -> [SpendBucket] {
+        let grouped = Dictionary(grouping: points) { point in
+            calendar.dateInterval(of: unit, for: point.date)?.start ?? calendar.startOfDay(for: point.date)
+        }
+        var starts = grouped.keys.sorted()
+        if unit != .day, let first = starts.first, let firstDay = points.first?.date,
+           calendar.startOfDay(for: firstDay) > first {
+            starts.removeFirst()
+        }
+        return starts.map { start in
+            SpendBucket(
+                start: start,
+                costUSD: grouped[start, default: []].reduce(0) { $0 + $1.costUSD },
+                isPartial: unit != .day && start == starts.last
+            )
+        }
+    }
+}
+
+nonisolated extension UsagePeriod {
+    /// The Spend screen's name for the period.
+    var spendTitle: String {
+        self == .lastYear ? "12 Months" : rawValue
+    }
+
+    /// Spend bars: daily to 30 days, weekly to 180 days, monthly for a year.
+    var spendBarUnit: Calendar.Component {
+        switch self {
+        case .today, .last7Days, .last30Days: .day
+        case .last90Days, .last180Days: .weekOfYear
+        case .lastYear: .month
+        }
+    }
+
+    /// Other Macs share 30 days in their ledgers, so longer periods read only
+    /// this Mac's own history.
+    var isThisMacOnly: Bool { days > DeviceUsageMerge.dailyCostDays }
+}
+
 /// Full per-provider detail for the detail page.
 nonisolated struct ProviderDetail: Sendable {
     let today: TokenUsageSummary
@@ -785,6 +840,22 @@ nonisolated struct ProviderDetail: Sendable {
 
     func effortSummary(for period: EffortPeriod) -> EffortPeriodSummary? {
         effortSummaries.first { $0.period == period }
+    }
+
+    /// `dailyCosts` with dates: the last entry is the day containing `now`, and
+    /// index i is that day minus (count − 1 − i) days.
+    func datedDailyCosts(now: Date = Date(), calendar: Calendar = .current) -> [DailyTokenPoint] {
+        let todayStart = calendar.startOfDay(for: now)
+        let count = dailyCosts.count
+        return dailyCosts.enumerated().map { index, cost in
+            let day = calendar.date(byAdding: .day, value: -(count - 1 - index), to: todayStart) ?? todayStart
+            return DailyTokenPoint(date: day, costUSD: cost, tokens: 0)
+        }
+    }
+
+    /// Cost of the last seven days, today included, from `dailyCosts`.
+    var last7DaysCost: Double {
+        dailyCosts.suffix(7).reduce(0, +)
     }
 
     /// Models sorted by total tokens, descending, with share of the 30-day total.

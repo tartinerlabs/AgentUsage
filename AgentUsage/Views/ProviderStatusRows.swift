@@ -49,6 +49,7 @@ struct ProviderFreshnessCaption: View {
         .foregroundStyle(.secondary)
         .help(status.detail(fetchedAt: fetchedAt, now: now))
         .accessibilityElement(children: .combine)
+        .accessibilityHint(status.detail(fetchedAt: fetchedAt, now: now))
     }
 
     private var text: String {

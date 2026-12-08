@@ -23,20 +23,20 @@ struct SmallWidgetView: View {
     private func content(for usage: UsageWindow, provider: AgentUsageKit.Provider) -> some View {
         // Time-dependent values are derived from the entry's date, not `Date()`:
         // WidgetKit renders every entry of a timeline up front.
-        let status = usage.status(from: entry.date)
+        let pace = WidgetPace(usage: usage, now: entry.date)
         let isStandBy = !showsBackground
 
         return VStack(alignment: .leading, spacing: 8) {
             header(provider: provider, isStandBy: isStandBy)
             Spacer(minLength: 4)
-            hero(for: usage, status: status, showBar: !isStandBy)
+            hero(for: usage, pace: pace, showBar: !isStandBy)
             Spacer(minLength: 4)
             footer(for: usage, isStandBy: isStandBy)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(provider.displayName), \(usage.displayName) usage")
-        .accessibilityValue(accessibilityValue(for: usage, status: status))
+        .accessibilityValue(accessibilityValue(for: usage, pace: pace))
         .accessibilityHint(accessibilityHint(for: usage))
     }
 
@@ -47,7 +47,7 @@ struct SmallWidgetView: View {
             if entry.isStale, !isStandBy {
                 Image(systemName: "clock.arrow.circlepath")
                     .font(.widgetCaption2)
-                    .foregroundStyle(UsageStatus.warning.color)
+                    .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }
         }
@@ -55,7 +55,7 @@ struct SmallWidgetView: View {
 
     private func hero(
         for usage: UsageWindow,
-        status: UsageStatus,
+        pace: WidgetPace,
         showBar: Bool
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -64,9 +64,9 @@ struct SmallWidgetView: View {
                     .font(.system(size: 28, weight: .bold, design: .rounded))
                     .minimumScaleFactor(0.7)
                     .lineLimit(1)
-                Image(systemName: status.icon)
+                Image(systemName: pace.symbol)
                     .font(.title3)
-                    .foregroundStyle(status.color)
+                    .foregroundStyle(pace.tint)
                     .accessibilityHidden(true)
             }
 
@@ -78,7 +78,7 @@ struct SmallWidgetView: View {
             }
 
             if showBar {
-                WidgetRedactableProgressBar(usage: usage, now: entry.date)
+                WidgetRedactablePaceBar(usage: usage, now: entry.date)
                     .accessibilityHidden(true)
             }
         }
@@ -113,13 +113,13 @@ struct SmallWidgetView: View {
             }
         }
         .font(.widgetCaption2)
-        .foregroundStyle(UsageStatus.warning.color)
+        .foregroundStyle(.secondary)
         .lineLimit(1)
         .monospacedDigit()
     }
 
-    private func accessibilityValue(for usage: UsageWindow, status: UsageStatus) -> String {
-        var parts = ["\(usage.percentUsed) percent used", status.label]
+    private func accessibilityValue(for usage: UsageWindow, pace: WidgetPace) -> String {
+        var parts = ["\(usage.percentUsed) percent used", pace.words]
         if usage.isUsingExtraUsage {
             parts.append("\(usage.extraUsagePercent) percent extra usage")
         }

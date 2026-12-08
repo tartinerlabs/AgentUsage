@@ -1,0 +1,419 @@
+//
+//  SpendView.swift
+//  AgentUsage
+//
+//  Token cost at list prices: "Usage from" first (it filters everything
+//  beneath it), then the period, total and chart, each provider's share, and
+//  the year in review when one exists. The Mac adds 90 days, 180 days and
+//  12 months from its own logs; iPhone and iPad stop at the 30 days that
+//  ledgers carry.
+//
+
+import AgentUsageKit
+import Charts
+import SwiftUI
+
+struct SpendView: View {
+    @Environment(UsageViewModel.self) private var viewModel
+    @State private var period: UsagePeriod = .last30Days
+    #if os(macOS)
+    @State private var wrapped: WrappedSummary?
+    #endif
+
+    private static let usd = FloatingPointFormatStyle<Double>.Currency(code: "USD").presentation(.narrow)
+    private static let usdWhole = usd.precision(.fractionLength(0))
+
+    var body: some View {
+        content
+            .navigationTitle("Spend")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #else
+            .task(id: period) {
+                if period.isThisMacOnly {
+                    await viewModel.loadLocalSpendHistory(days: UsagePeriod.lastYear.days)
+                }
+            }
+            .task {
+                wrapped = await viewModel.wrappedSummary(year: Calendar.current.component(.year, from: Date()))
+            }
+            #endif
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        #if os(iOS)
+        if viewModel.deviceLedgers.isEmpty {
+            ContentUnavailableView(
+                "No Spend Yet",
+                systemImage: "dollarsign.circle",
+                description: Text("Token cost appears once your Mac shares its local usage.")
+            )
+        } else {
+            form
+        }
+        #else
+        form
+        #endif
+    }
+
+    private var form: some View {
+        let points = points
+        let buckets = SpendBucket.buckets(from: points, unit: period.spendBarUnit)
+        let rows = providerRows(points: points, buckets: buckets)
+        let total = rows.reduce(0) { $0 + $1.cost }
+        return Form {
+            if viewModel.showsUsageSourcePicker {
+                usageFromSection
+            }
+            Section {
+                Picker("Period", selection: $period) {
+                    ForEach(periods) { Text(title(for: $0)).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(total, format: Self.usd)
+                        .font(.largeTitle)
+                        .bold()
+                        .monospacedDigit()
+                    Text("Token cost at list prices. \(sourceText).")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+                chart(buckets)
+            } footer: {
+                #if os(iOS)
+                Text("90 days, 180 days and 12 months are on the Mac, which keeps the full logs.")
+                #endif
+            }
+            #if os(macOS)
+            if let error = viewModel.tokenUsageError {
+                tokenErrorSection(error)
+            }
+            #endif
+            Section {
+                if rows.isEmpty {
+                    Text("No token cost recorded in this period.")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(rows) { row in
+                    providerRow(row)
+                }
+            } header: {
+                Text("By provider")
+            } footer: {
+                Text(byProviderFooter)
+            }
+            yearInReviewSection
+        }
+        .formStyle(.grouped)
+        .readableFormWidth()
+    }
+
+    // MARK: Usage from
+
+    private var usageFromSection: some View {
+        Section {
+            Picker("Usage from", selection: sourceSelection) {
+                ForEach(viewModel.usageSourceOptions) { option in
+                    Text(option.title).tag(option.selection)
+                }
+            }
+            .pickerStyle(.menu)
+            #if os(macOS)
+            // Beyond 30 days it shows "This Mac", disabled, so the control
+            // agrees with the total it governs.
+            .disabled(period.isThisMacOnly)
+            #endif
+        } footer: {
+            #if os(macOS)
+            if period.isThisMacOnly {
+                Text("Other Macs share their last 30 days, so \(period.spendTitle) covers this Mac only.")
+            } else {
+                Text("Also applies to effort and Year in review. Limits are the same on every Mac.")
+            }
+            #else
+            Text("Also applies to effort and Year in review. Limits are the same on every Mac.")
+            #endif
+        }
+    }
+
+    /// Reads the effective source so a Mac that stopped publishing never leaves
+    /// the picker pointing at a missing tag.
+    private var sourceSelection: Binding<UsageSourceSelection> {
+        Binding(
+            get: {
+                #if os(macOS)
+                if period.isThisMacOnly { return .mac(id: viewModel.localDeviceID) }
+                #endif
+                return viewModel.effectiveUsageSource
+            },
+            set: { viewModel.usageSource = $0 }
+        )
+    }
+
+    private var sourceText: String {
+        #if os(macOS)
+        if period.isThisMacOnly || !viewModel.showsUsageSourcePicker { return "This Mac" }
+        #else
+        if !viewModel.showsUsageSourcePicker { return "Your Mac" }
+        #endif
+        let source = viewModel.effectiveUsageSource
+        return viewModel.usageSourceOptions.first { $0.selection == source }?.title ?? "All Macs"
+    }
+
+    // MARK: Period
+
+    private var periods: [UsagePeriod] {
+        #if os(macOS)
+        UsagePeriod.allCases
+        #else
+        [.today, .last7Days, .last30Days]
+        #endif
+    }
+
+    private func title(for period: UsagePeriod) -> String {
+        #if os(macOS)
+        period.spendTitle
+        #else
+        period == .today ? "Today" : "\(period.days) days"
+        #endif
+    }
+
+    /// Daily cost behind the chart, oldest first.
+    private var points: [DailyTokenPoint] {
+        #if os(macOS)
+        if period.isThisMacOnly {
+            return Array(viewModel.localSpendHistory.suffix(period.days))
+        }
+        #endif
+        return viewModel.spendSeries(for: period)
+    }
+
+    // MARK: Chart
+
+    private func chart(_ buckets: [SpendBucket]) -> some View {
+        Chart(buckets) { bucket in
+            BarMark(
+                x: .value("Date", bucket.start, unit: period.spendBarUnit),
+                y: .value("Cost", bucket.costUSD)
+            )
+            .foregroundStyle(AgentUsageColors.usageProgress.opacity(bucket.isPartial ? 0.4 : 1))
+            .annotation(position: .top) {
+                if bucket.isPartial {
+                    Text("so far")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .chartYAxis {
+            AxisMarks { value in
+                AxisGridLine()
+                AxisValueLabel {
+                    if let cost = value.as(Double.self) {
+                        Text(cost, format: Self.usdWhole)
+                    }
+                }
+            }
+        }
+        .frame(height: 180)
+    }
+
+    // MARK: By provider
+
+    private struct ProviderRow: Identifiable {
+        let provider: Provider
+        let cost: Double
+        let tokens: Int?
+
+        var id: Provider { provider }
+    }
+
+    private func providerRows(points: [DailyTokenPoint], buckets: [SpendBucket]) -> [ProviderRow] {
+        #if os(macOS)
+        if period.isThisMacOnly {
+            // Only Claude's logs are kept past 30 days. Count the days the
+            // chart shows, so the row agrees with its bars.
+            guard let first = buckets.first?.start else { return [] }
+            let shown = points.filter { $0.date >= first }
+            guard shown.contains(where: { $0.costUSD > 0 || $0.tokens > 0 }) else { return [] }
+            return [ProviderRow(
+                provider: .claude,
+                cost: shown.reduce(0) { $0 + $1.costUSD },
+                tokens: shown.reduce(0) { $0 + $1.tokens }
+            )]
+        }
+        #endif
+        return viewModel.spendProviders
+            .compactMap { provider in
+                viewModel.spendCost(for: provider, period: period).map {
+                    ProviderRow(
+                        provider: provider,
+                        cost: $0,
+                        tokens: viewModel.spendTokens(for: provider, period: period)
+                    )
+                }
+            }
+            .sorted { $0.cost > $1.cost }
+    }
+
+    private func providerRow(_ row: ProviderRow) -> some View {
+        HStack(spacing: 8) {
+            ProviderIcon(row.provider, size: 20)
+            Text(row.provider.displayName)
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(row.cost, format: Self.usd)
+                    .monospacedDigit()
+                // Grok Build logs no billable tokens, so its cost is estimated.
+                if row.provider == .grok {
+                    Text("Estimated")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else if let tokens = row.tokens {
+                    Text("\(tokens, format: .number.notation(.compactName)) tokens")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var byProviderFooter: String {
+        #if os(macOS)
+        if period.isThisMacOnly {
+            return "Only Claude's logs are kept beyond 30 days, so \(period.spendTitle) shows Claude on this Mac."
+        }
+        let logs = viewModel.showsUsageSourcePicker ? "each Mac's" : "this Mac's"
+        #else
+        let logs = viewModel.showsUsageSourcePicker ? "each Mac's" : "your Mac's"
+        #endif
+        return "Cost is read from \(logs) local logs. Cursor reports no token cost."
+    }
+
+    #if os(macOS)
+    private func tokenErrorSection(_ error: TokenUsageError) -> some View {
+        Section {
+            HStack(alignment: .top) {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Unable to load token data")
+                        Text(error.errorDescription ?? "Unknown error")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle")
+                }
+                Spacer()
+                Button("Retry") {
+                    Task { await viewModel.refresh(force: true) }
+                }
+                .disabled(viewModel.isLoadingTokenUsage)
+            }
+        }
+    }
+    #endif
+
+    // MARK: Year in review
+
+    @ViewBuilder
+    private var yearInReviewSection: some View {
+        #if os(macOS)
+        if let wrapped {
+            Section {
+                NavigationLink {
+                    ClaudeWrappedView(summary: wrapped)
+                        .navigationTitle("\(String(wrapped.year)) Wrapped")
+                } label: {
+                    Label {
+                        Text("\(String(wrapped.year)) Wrapped")
+                        Text("Your Claude year")
+                    } icon: {
+                        Image(systemName: "gift")
+                    }
+                }
+            } header: {
+                Text("Year in review")
+            }
+        }
+        #else
+        if let wrapped = viewModel.syncedWrapped {
+            Section {
+                NavigationLink {
+                    ClaudeWrappedView(summary: wrapped.summary, sourceName: wrapped.deviceName)
+                        .navigationTitle("\(String(wrapped.summary.year)) Wrapped")
+                } label: {
+                    Label {
+                        Text("\(String(wrapped.summary.year)) Wrapped")
+                        Text("Your Claude year, from \(wrapped.deviceName)")
+                    } icon: {
+                        Image(systemName: "gift")
+                    }
+                }
+            } header: {
+                Text("Year in review")
+            } footer: {
+                Text("Shown once a Mac has shared one.")
+            }
+        }
+        #endif
+    }
+}
+
+extension View {
+    /// Keeps a grouped form to a readable column on a wide iPad, the way
+    /// Settings does. No change on the Mac.
+    @ViewBuilder
+    func readableFormWidth() -> some View {
+        #if os(iOS)
+        frame(maxWidth: 720)
+            .frame(maxWidth: .infinity)
+            .background(Color(uiColor: .systemGroupedBackground))
+        #else
+        self
+        #endif
+    }
+}
+
+#if DEBUG && os(macOS)
+@MainActor
+private func spendPreviewModel(_ costs: [Provider: Double]) -> UsageViewModel {
+    let viewModel = UsageViewModel(credentialProvider: MacOSCredentialService())
+    for (provider, scale) in costs {
+        let daily = (0..<30).map { scale * Double(4 + (($0 * 37) % 23)) }
+        let tokens = TokenCount(inputTokens: Int(scale * 4_000_000), outputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0)
+        viewModel.providerDetails[provider] = ProviderDetail(
+            today: TokenUsageSummary(tokens: tokens, costUSD: daily.last ?? 0, period: .today),
+            yesterday: TokenUsageSummary(tokens: .zero, costUSD: 0, period: .today),
+            last30Days: TokenUsageSummary(tokens: tokens, costUSD: daily.reduce(0, +), period: .last30Days),
+            byModel: [:],
+            dailyCosts: daily
+        )
+    }
+    return viewModel
+}
+
+#Preview("Spend · providers") {
+    NavigationStack { SpendView() }
+        .environment(spendPreviewModel([.claude: 1, .codex: 0.25, .grok: 0.05]))
+        .frame(width: 760, height: 760)
+}
+
+#Preview("Spend · one provider") {
+    NavigationStack { SpendView() }
+        .environment(spendPreviewModel([.claude: 1]))
+        .frame(width: 760, height: 640)
+}
+
+#Preview("Spend · empty") {
+    NavigationStack { SpendView() }
+        .environment(spendPreviewModel([:]))
+        .frame(width: 760, height: 560)
+}
+#endif

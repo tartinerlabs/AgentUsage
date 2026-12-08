@@ -5,6 +5,7 @@
 //  Created by Ru Chern Chong on 31/12/25.
 //
 
+import AgentUsageKit
 import Testing
 import Foundation
 @testable import AgentUsage
@@ -951,3 +952,55 @@ struct SidechainDedupTests {
     }
 }
 #endif
+
+// MARK: - NavigationTarget Tests
+
+@Suite("NavigationTarget")
+@MainActor
+struct NavigationTargetTests {
+
+    @Test func rawValuesRoundTrip() {
+        let targets = AppSection.allCases.map(NavigationTarget.section)
+            + Provider.allCases.map(NavigationTarget.provider)
+        for target in targets {
+            #expect(NavigationTarget(rawValue: target.rawValue) == target)
+        }
+    }
+
+    @Test func storedValuesFromEarlierBuildsStillDecode() {
+        #expect(NavigationTarget(rawValue: "dashboard") == .section(.dashboard))
+        #expect(NavigationTarget(rawValue: "provider.claude") == .provider(.claude))
+        #expect(NavigationTarget(rawValue: "provider.unknown") == nil)
+        #expect(NavigationTarget(rawValue: "") == nil)
+    }
+
+    @Test(arguments: ["settings", "about", "wrapped", "providers"])
+    func removedSectionsFallBackToUsage(rawValue: String) throws {
+        let target = try #require(NavigationTarget(rawValue: rawValue))
+        let expected: NavigationTarget
+        #if os(iOS)
+        // Settings is still a tab on iOS.
+        expected = rawValue == "settings" ? .section(.settings) : .section(.dashboard)
+        #else
+        expected = .section(.dashboard)
+        #endif
+        #expect(target.visibleTab(providersVisible: true) == expected)
+        #expect(target.visibleTab(providersVisible: false) == expected)
+    }
+
+    @Test func tabbedSectionsStaySelected() {
+        #expect(NavigationTarget.section(.dashboard).visibleTab(providersVisible: false) == .section(.dashboard))
+        #expect(NavigationTarget.section(.spend).visibleTab(providersVisible: false) == .section(.spend))
+        #if os(macOS)
+        #expect(NavigationTarget.section(.history).visibleTab(providersVisible: true) == .section(.history))
+        #else
+        #expect(NavigationTarget.section(.history).visibleTab(providersVisible: true) == .section(.dashboard))
+        #endif
+    }
+
+    @Test func providerFallsBackToUsageWhenProvidersAreHidden() {
+        let target = NavigationTarget.provider(.codex)
+        #expect(target.visibleTab(providersVisible: true) == target)
+        #expect(target.visibleTab(providersVisible: false) == .section(.dashboard))
+    }
+}

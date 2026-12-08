@@ -111,32 +111,64 @@ struct WidgetResetLabel: View {
     }
 }
 
-/// `UsageProgressBar` is a custom shape, so `.redacted` never touches it. Blank
-/// the fill while a placeholder or privacy redaction is active.
-struct WidgetRedactableProgressBar: View {
+/// A widget row's pace: the symbol, tint and words shared by every family.
+/// Locked windows and windows past their reset are grey, never a pace colour,
+/// matching `UsageRowView`.
+struct WidgetPace {
+    let symbol: String
+    let tint: Color
+    let words: String
+    /// Locked or past its reset: draw an empty grey bar.
+    let isNeutral: Bool
+
+    init(usage: UsageWindow, now: Date) {
+        if usage.lockedReason != nil {
+            symbol = "lock.fill"
+            tint = .secondary
+            words = "Locked"
+            isNeutral = true
+        } else if let pace = usage.pace(at: now) {
+            symbol = pace.symbol
+            tint = pace.tint
+            words = usage.paceLabel(at: now) ?? pace.label
+            isNeutral = false
+        } else {
+            symbol = "arrow.trianglehead.2.clockwise"
+            tint = .secondary
+            words = "Waiting for update"
+            isNeutral = true
+        }
+    }
+}
+
+/// The pace bar for widget rows. `PaceBarGaugeStyle` draws custom shapes, so
+/// `.redacted` never touches it: blank it while a placeholder or privacy
+/// redaction is active, and for neutral (locked or rolled-over) windows.
+struct WidgetRedactablePaceBar: View {
     @Environment(\.redactionReasons) private var redactionReasons
 
     let usage: UsageWindow
     let now: Date
 
     var body: some View {
-        if redactionReasons.isEmpty {
-            UsageProgressBar(usage: usage, now: now)
+        if redactionReasons.isEmpty, !WidgetPace(usage: usage, now: now).isNeutral {
+            PaceBar(usage: usage, now: now)
         } else {
-            UsageProgressBar(progress: 0)
+            Gauge(value: 0) { Text("Usage") }
+                .gaugeStyle(PaceBarGaugeStyle(elapsed: nil, tint: .secondary))
         }
     }
 }
 
 /// The widget-sized counterpart to `UsageRowView`: same title/reset hierarchy,
-/// status-tinted progress track, rounded usage figure, and semantic status.
+/// pace bar, rounded usage figure, and pace symbol and words.
 struct WidgetUsageRow: View {
     let title: String
     let usage: UsageWindow
     let now: Date
 
-    private var status: UsageStatus {
-        usage.status(from: now)
+    private var pace: WidgetPace {
+        WidgetPace(usage: usage, now: now)
     }
 
     var body: some View {
@@ -152,7 +184,7 @@ struct WidgetUsageRow: View {
                     .foregroundStyle(.secondary)
             }
 
-            WidgetRedactableProgressBar(usage: usage, now: now)
+            WidgetRedactablePaceBar(usage: usage, now: now)
                 .accessibilityHidden(true)
 
             HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -171,9 +203,14 @@ struct WidgetUsageRow: View {
 
                 Spacer(minLength: 4)
 
-                Label(status.label, systemImage: status.icon)
+                Label {
+                    Text(pace.words)
+                } icon: {
+                    Image(systemName: pace.symbol)
+                        .foregroundStyle(pace.tint)
+                }
                     .font(.widgetFootnote)
-                    .foregroundStyle(status.color)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
         }
@@ -184,7 +221,7 @@ struct WidgetUsageRow: View {
     }
 
     private var accessibilityValue: String {
-        var parts = ["\(usage.percentUsed) percent used", status.label]
+        var parts = ["\(usage.percentUsed) percent used", pace.words]
         if usage.isUsingExtraUsage {
             parts.append("\(usage.extraUsagePercent) percent extra usage")
         }
@@ -195,7 +232,7 @@ struct WidgetUsageRow: View {
 /// One provider's glance row for Medium and Large overview widgets.
 struct WidgetProviderGlanceRow: View {
     enum Style {
-        /// Medium density: provider · window, percent, status icon, bar, and compact reset.
+        /// Medium density: provider · window, percent, pace symbol, bar, and compact reset.
         case compact
         /// Large density: provider identity plus the canonical usage row.
         case regular
@@ -206,8 +243,8 @@ struct WidgetProviderGlanceRow: View {
     let now: Date
     var style: Style = .compact
 
-    private var status: UsageStatus {
-        usage.status(from: now)
+    private var pace: WidgetPace {
+        WidgetPace(usage: usage, now: now)
     }
 
     var body: some View {
@@ -243,14 +280,14 @@ struct WidgetProviderGlanceRow: View {
                         .foregroundStyle(AgentUsageColors.extraUsageAccent)
                         .lineLimit(1)
                 }
-                Image(systemName: status.icon)
-                    .foregroundStyle(status.color)
+                Image(systemName: pace.symbol)
+                    .foregroundStyle(pace.tint)
                     .accessibilityHidden(true)
             }
             .font(.widgetCaption)
 
             HStack(spacing: 8) {
-                WidgetRedactableProgressBar(usage: usage, now: now)
+                WidgetRedactablePaceBar(usage: usage, now: now)
                     .accessibilityHidden(true)
                 WidgetResetLabel(usage: usage, now: now, includePrefix: false)
                     .font(.widgetCaption2)
@@ -284,7 +321,7 @@ struct WidgetProviderGlanceRow: View {
                     .layoutPriority(1)
             }
 
-            WidgetRedactableProgressBar(usage: usage, now: now)
+            WidgetRedactablePaceBar(usage: usage, now: now)
                 .accessibilityHidden(true)
 
             HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -298,9 +335,14 @@ struct WidgetProviderGlanceRow: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                Label(status.label, systemImage: status.icon)
+                Label {
+                    Text(pace.words)
+                } icon: {
+                    Image(systemName: pace.symbol)
+                        .foregroundStyle(pace.tint)
+                }
                     .font(.widgetFootnote)
-                    .foregroundStyle(status.color)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
         }
@@ -311,7 +353,7 @@ struct WidgetProviderGlanceRow: View {
     }
 
     private var accessibilityValue: String {
-        var parts = ["\(usage.percentUsed) percent used", status.label]
+        var parts = ["\(usage.percentUsed) percent used", pace.words]
         if usage.isUsingExtraUsage {
             parts.append("\(usage.extraUsagePercent) percent extra usage")
         }
@@ -324,8 +366,8 @@ struct WidgetSecondaryWindowRow: View {
     let usage: UsageWindow
     let now: Date
 
-    private var status: UsageStatus {
-        usage.status(from: now)
+    private var pace: WidgetPace {
+        WidgetPace(usage: usage, now: now)
     }
 
     var body: some View {
@@ -335,22 +377,22 @@ struct WidgetSecondaryWindowRow: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
             Spacer(minLength: 8)
-            WidgetRedactableProgressBar(usage: usage, now: now)
+            WidgetRedactablePaceBar(usage: usage, now: now)
                 .frame(width: 72)
                 .accessibilityHidden(true)
             Text("\(usage.percentUsed)%")
                 .font(.system(.widgetFootnote, design: .rounded, weight: .semibold))
                 .monospacedDigit()
                 .frame(minWidth: 36, alignment: .trailing)
-            Image(systemName: status.icon)
+            Image(systemName: pace.symbol)
                 .font(.widgetFootnote)
-                .foregroundStyle(status.color)
+                .foregroundStyle(pace.tint)
                 .accessibilityHidden(true)
         }
         .padding(.leading, 20)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(usage.displayName) usage")
-        .accessibilityValue("\(usage.percentUsed) percent used, \(status.label)")
+        .accessibilityValue("\(usage.percentUsed) percent used, \(pace.words)")
         .accessibilityHint(usage.resetDescription(from: now))
     }
 }

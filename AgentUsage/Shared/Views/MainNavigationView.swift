@@ -3,26 +3,20 @@
 //  AgentUsage
 //
 //  The app's single top-level navigation container. A `sidebarAdaptable`
-//  `TabView` resolves itself per platform — bottom tab bar on iPhone, adaptable
-//  top bar/sidebar on iPad, sidebar on Mac — so iOS and macOS share one
-//  structure instead of a tab bar plus a hand-rolled NavigationSplitView.
+//  `TabView` resolves itself per platform: a sidebar on the Mac, an adaptable
+//  top bar and sidebar on iPad, and a bottom tab bar on iPhone.
 //
-//  Providers are first-class destinations, but how they're exposed depends on
-//  how much room the platform gives them, because the provider list is expected
-//  to grow well past today's handful:
+//  - Mac: Usage, Spend, History, then one row per provider under "Providers".
+//    Settings is its own scene and About is the standard About panel.
+//  - iPad: Usage, Spend, Settings, plus the Providers section in the sidebar
+//    only (`.tabPlacement(.sidebarOnly)`), hidden in compact width.
+//  - iPhone: Usage, Spend and Settings. Providers are reached from Usage.
 //
-//  - Where a sidebar exists (Mac, regular-width iPad) each provider is its own
-//    row under a "Providers" section. Sidebars scroll, so this holds up at any
-//    provider count and keeps every provider one click away.
-//  - In compact width (iPhone) a single "Providers" tab holds a list that pushes
-//    to the same detail view. The tab bar therefore stays at four tabs no matter
-//    how many providers exist — stuffing providers into the tab bar itself would
-//    break as soon as more than a couple were connected.
-//
-//  `Tab(value:)`, `TabSection`, and `.sidebarAdaptable` all ship in iOS 18 /
-//  macOS 15, so the structure runs at the current deployment targets. Only the
-//  Liquid Glass tab-bar behaviours are iOS 26, and those sit behind an
-//  availability check in `LiquidGlassTabBarBehaviour`.
+//  `Tab(value:)`, `TabSection`, `.tabPlacement`, `.hidden` and
+//  `.sidebarAdaptable` all ship in iOS 18 / macOS 15, so the structure runs at
+//  the current deployment targets. Only the Liquid Glass tab-bar behaviours are
+//  iOS 26, and those sit behind an availability check in
+//  `LiquidGlassTabBarBehaviour`.
 //
 
 import AgentUsageKit
@@ -30,24 +24,37 @@ import SwiftUI
 
 // MARK: - Destinations
 
-/// A fixed top-level destination, present on every platform.
+/// A fixed top-level destination.
 ///
 /// Raw values persist in `UserDefaults` under `selectedMainWindowTab`; renaming
-/// one silently resets the tab people last had open.
+/// one silently resets the tab people last had open. Cases without a tab
+/// (`hasTab == false`) are kept so values written by earlier builds still
+/// decode, and they resolve to Usage.
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
+    /// The Usage screen. The raw value predates the rename and must stay.
     case dashboard
-    /// Year in review. On iPhone and iPad the tab appears once a Mac has shared one.
+    /// Token cost at list prices, by period and provider.
+    case spend
+    /// Daily peak utilization per provider window. Mac only: the history is
+    /// recorded locally and never synced.
+    case history
+    /// Year in review. No longer a tab: it lives at the bottom of Spend.
     case wrapped
-    /// The compact-width stand-in for the sidebar's per-provider rows.
+    /// The old compact-width provider list. No longer a tab.
     case providers
+    /// A tab on iOS only. The Mac uses its own Settings window.
     case settings
+    /// No longer a tab: the Mac uses the standard About panel, and iOS folds
+    /// About into Settings.
     case about
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .dashboard: "Dashboard"
+        case .dashboard: "Usage"
+        case .spend: "Spend"
+        case .history: "History"
         case .wrapped: "Wrapped"
         case .providers: "Providers"
         case .settings: "Settings"
@@ -57,24 +64,35 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
 
     var systemImage: String {
         switch self {
-        case .dashboard:
+        case .dashboard: "gauge.with.dots.needle.50percent"
+        case .spend: "dollarsign.circle"
+        case .history: "chart.bar"
+        case .wrapped: "gift"
+        case .providers: "square.stack.3d.up"
+        case .settings: "gear"
+        case .about: "info.circle"
+        }
+    }
+
+    /// Whether this section is a tab on the current platform.
+    var hasTab: Bool {
+        switch self {
+        case .dashboard, .spend:
+            true
+        case .history:
             #if os(macOS)
-            return "gauge.with.dots.needle.bottom.50percent"
+            true
             #else
-            return "chart.bar"
+            false
             #endif
-        case .wrapped:
-            return "gift"
-        case .providers:
-            return "square.stack.3d.up"
         case .settings:
             #if os(macOS)
-            return "slider.horizontal.3"
+            false
             #else
-            return "gear"
+            true
             #endif
-        case .about:
-            return "info.circle"
+        case .wrapped, .providers, .about:
+            false
         }
     }
 }
@@ -83,7 +101,8 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
 /// provider's usage detail.
 ///
 /// String-backed so `@AppStorage` can persist it, and so the values written by
-/// earlier builds ("dashboard", "settings", "about") still decode.
+/// earlier builds ("dashboard", "settings", "about", "wrapped", "providers")
+/// still decode.
 enum NavigationTarget: Hashable, RawRepresentable {
     case section(AppSection)
     case provider(Provider)
@@ -109,6 +128,18 @@ enum NavigationTarget: Hashable, RawRepresentable {
         case .provider(let provider): Self.providerPrefix + provider.rawValue
         }
     }
+
+    /// The tab to show for this stored selection. A section without a tab, or a
+    /// provider while the Providers section is hidden, falls back to Usage, so
+    /// the content area is never blank.
+    func visibleTab(providersVisible: Bool) -> NavigationTarget {
+        switch self {
+        case .section(let section):
+            section.hasTab ? self : .section(.dashboard)
+        case .provider:
+            providersVisible ? self : .section(.dashboard)
+        }
+    }
 }
 
 // MARK: - Container
@@ -122,9 +153,9 @@ struct MainNavigationView: View {
     @State private var onboardingStore = OnboardingStore(platform: .mobile)
     #endif
 
-    /// Whether there's a sidebar to list providers in. When there isn't, they
-    /// live behind the single `.providers` tab instead.
-    private var showsProvidersInSidebar: Bool {
+    /// Whether the sidebar's Providers section is shown. iPhone and compact
+    /// iPad have no sidebar, so providers are reached from Usage instead.
+    private var showsProviders: Bool {
         #if os(macOS)
         return true
         #else
@@ -132,34 +163,12 @@ struct MainNavigationView: View {
         #endif
     }
 
-    /// The Mac aggregates its own history, so it always has the tab. iPhone and
-    /// iPad only have what a Mac shared, and get no tab until one has.
-    private var showsWrapped: Bool {
-        #if os(macOS)
-        return true
-        #else
-        return viewModel.syncedWrapped != nil
-        #endif
-    }
-
-    /// `TabView` needs a selection that always matches a visible tab, and which
-    /// tabs exist varies with width and platform. Resolving on read rather than
-    /// rewriting `selection` means a provider stays selected in storage while the
-    /// window is narrow, and comes back when it widens again.
+    /// `TabView` needs a selection that always matches a visible tab. Resolving on
+    /// read rather than rewriting `selection` means a provider stays selected in
+    /// storage while the window is narrow, and comes back when it widens again.
     private var tabSelection: Binding<NavigationTarget> {
         Binding(
-            get: {
-                switch selection {
-                case .provider(_) where !showsProvidersInSidebar:
-                    return .section(.providers)
-                case .section(.providers) where showsProvidersInSidebar:
-                    return .section(.dashboard)
-                case .section(.wrapped) where !showsWrapped:
-                    return .section(.dashboard)
-                default:
-                    return selection
-                }
-            },
+            get: { selection.visibleTab(providersVisible: showsProviders) },
             set: { selection = $0 }
         )
     }
@@ -177,16 +186,16 @@ struct MainNavigationView: View {
     }
 
     /// Platform chrome that wraps the shared tab structure: window sizing on the
-    /// Mac, brand tint and first-run onboarding on iOS.
+    /// Mac, the neutral control tint and first-run onboarding on iOS. The Mac keeps
+    /// the system accent colour.
     @ViewBuilder
     private var platformContainer: some View {
         #if os(macOS)
         tabView
-            .tint(Constants.brandPrimary)
             .frame(minWidth: 760, idealWidth: 920, minHeight: 560, idealHeight: 680)
         #else
         tabView
-            .tint(Constants.brandPrimary)
+            .tint(Constants.controlTint)
             .onAppear {
                 presentOnboardingIfNeeded()
             }
@@ -211,65 +220,59 @@ struct MainNavigationView: View {
                 value: NavigationTarget.section(.dashboard)
             ) {
                 NavigationStack {
-                    dashboardContent
+                    UsageDashboardView()
+                        .navigationTitle(AppSection.dashboard.title)
                 }
             }
 
-            if showsWrapped {
-                Tab(
-                    AppSection.wrapped.title,
-                    systemImage: AppSection.wrapped.systemImage,
-                    value: NavigationTarget.section(.wrapped)
-                ) {
-                    NavigationStack {
-                        wrappedContent
-                    }
+            Tab(
+                AppSection.spend.title,
+                systemImage: AppSection.spend.systemImage,
+                value: NavigationTarget.section(.spend)
+            ) {
+                NavigationStack {
+                    SpendView()
                 }
             }
 
-            if showsProvidersInSidebar {
-                TabSection(AppSection.providers.title) {
-                    ForEach(viewModel.availableProviders) { provider in
-                        Tab(value: NavigationTarget.provider(provider)) {
-                            NavigationStack {
-                                ProviderSectionView(provider: provider)
-                            }
-                        } label: {
-                            Label(provider)
-                        }
-                    }
-                }
-            } else {
-                Tab(
-                    AppSection.providers.title,
-                    systemImage: AppSection.providers.systemImage,
-                    value: NavigationTarget.section(.providers)
-                ) {
-                    NavigationStack {
-                        ProviderListView()
-                    }
+            #if os(macOS)
+            Tab(
+                AppSection.history.title,
+                systemImage: AppSection.history.systemImage,
+                value: NavigationTarget.section(.history)
+            ) {
+                NavigationStack {
+                    historyContent
                 }
             }
-
+            #else
             Tab(
                 AppSection.settings.title,
                 systemImage: AppSection.settings.systemImage,
                 value: NavigationTarget.section(.settings)
             ) {
                 NavigationStack {
-                    settingsContent
+                    SettingsView()
                 }
             }
+            #endif
 
-            Tab(
-                AppSection.about.title,
-                systemImage: AppSection.about.systemImage,
-                value: NavigationTarget.section(.about)
-            ) {
-                NavigationStack {
-                    aboutContent
+            TabSection(AppSection.providers.title) {
+                ForEach(viewModel.availableProviders) { provider in
+                    Tab(value: NavigationTarget.provider(provider)) {
+                        NavigationStack {
+                            ProviderDetailView(provider: provider)
+                        }
+                    } label: {
+                        Label(provider)
+                    }
                 }
             }
+            #if os(iOS)
+            // Sidebar only, so iPad's top tab bar shows no "Providers" item.
+            .tabPlacement(.sidebarOnly)
+            #endif
+            .hidden(!showsProviders)
         }
         .tabViewStyle(.sidebarAdaptable)
         .modifier(liquidGlassTabBarBehaviour)
@@ -286,50 +289,22 @@ struct MainNavigationView: View {
     }
 
     // MARK: Section content
-    //
-    // The structure is shared; the leaves stay platform-specific because the Mac
-    // window and the phone present the same data at very different densities.
 
-    @ViewBuilder
-    private var dashboardContent: some View {
-        #if os(macOS)
-        DashboardTabView()
-            .navigationTitle(AppSection.dashboard.title)
-        #else
-        DashboardView()
-        #endif
-    }
-
-    @ViewBuilder
-    private var wrappedContent: some View {
-        #if os(macOS)
-        WrappedSectionView()
-        #else
-        if let wrapped = viewModel.syncedWrapped {
-            ClaudeWrappedView(summary: wrapped.summary, sourceName: wrapped.deviceName)
+    #if os(macOS)
+    /// Hosts the existing trends chart, which carries its own provider and
+    /// period pickers and its own empty state.
+    private var historyContent: some View {
+        Form {
+            Section {
+                UsageHistoryView(history: viewModel.usageHistory)
+            } footer: {
+                Text("Peak use each day, recorded on this Mac.")
+            }
         }
-        #endif
+        .formStyle(.grouped)
+        .navigationTitle(AppSection.history.title)
     }
-
-    @ViewBuilder
-    private var settingsContent: some View {
-        #if os(macOS)
-        SettingsTabView()
-            .navigationTitle(AppSection.settings.title)
-        #else
-        SettingsView()
-        #endif
-    }
-
-    @ViewBuilder
-    private var aboutContent: some View {
-        #if os(macOS)
-        AboutTabView()
-            .navigationTitle(AppSection.about.title)
-        #else
-        AboutView()
-        #endif
-    }
+    #endif
 
     // MARK: Onboarding
 
@@ -384,108 +359,5 @@ private struct LiquidGlassTabBarBehaviour: ViewModifier {
         #else
         content
         #endif
-    }
-}
-
-// MARK: - Provider destinations
-
-/// The compact-width providers destination: every provider in one scrollable list
-/// that pushes to the same detail the sidebar shows directly. This is what keeps
-/// the iPhone tab bar at a fixed four tabs as providers are added.
-///
-/// Intentionally not searchable. Filtering a handful of provider names doesn't
-/// earn a search field, and a search affordance here would imply it searches
-/// usage data, which it wouldn't.
-private struct ProviderListView: View {
-    @Environment(UsageViewModel.self) private var viewModel
-
-    var body: some View {
-        List {
-            ForEach(viewModel.availableProviders) { provider in
-                NavigationLink(value: provider) {
-                    ProviderRow(provider: provider, usage: viewModel.usageSnapshot(for: provider))
-                }
-            }
-        }
-        .navigationTitle(AppSection.providers.title)
-        .navigationDestination(for: Provider.self) { provider in
-            ProviderSectionView(provider: provider)
-        }
-        .overlay {
-            if viewModel.availableProviders.isEmpty {
-                ContentUnavailableView(
-                    "No Providers Yet",
-                    systemImage: "square.stack.3d.up.slash",
-                    description: Text("Providers appear here once usage has been recorded for them.")
-                )
-            }
-        }
-    }
-}
-
-private struct ProviderRow: View {
-    let provider: Provider
-    let usage: ProviderUsageSnapshot?
-
-    var body: some View {
-        HStack(spacing: 12) {
-            ProviderIcon(provider, size: 20)
-                .foregroundStyle(Constants.brandPrimary)
-                .frame(width: 24)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(provider.displayName)
-                if let planName = usage?.planName {
-                    Text(planName)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// One provider's usage: a sidebar destination on Mac and regular-width iPad, a
-/// pushed detail from `ProviderListView` on iPhone.
-struct ProviderSectionView: View {
-    let provider: Provider
-
-    @Environment(UsageViewModel.self) private var viewModel
-
-    var body: some View {
-        ScrollView {
-            // Reset countdowns are minute-granularity, so a periodic timeline is
-            // enough to keep them honest — and it keeps Combine out of this file,
-            // which the module's mixed `internal import Combine` would otherwise
-            // make ambiguous.
-            TimelineView(.periodic(from: .now, by: 60)) { context in
-                ProviderCardView(
-                    provider: provider,
-                    planName: usage?.planName,
-                    windows: usage?.windows ?? [],
-                    extraUsage: usage?.extraUsage,
-                    now: context.date,
-                    showExtraUsage: viewModel.showExtraUsageIndicators,
-                    status: viewModel.status(for: provider, now: context.date),
-                    fetchedAt: usage?.fetchedAt,
-                    rateLimitResetCredits: usage?.rateLimitResetCredits,
-                    creditBalance: usage?.creditBalance,
-                    density: .detail,
-                    detail: viewModel.providerDetail(for: provider),
-                    effortSummaries: viewModel.effortSummaries(for: provider),
-                    effortPeriod: viewModel.selectedTokenPeriod.effortPeriod,
-                    usageBreakdown: usage?.usageBreakdown ?? []
-                )
-            }
-            .frame(maxWidth: 760)
-            .padding()
-            .frame(maxWidth: .infinity, alignment: .top)
-        }
-        .navigationTitle(provider.displayName)
-    }
-
-    private var usage: ProviderUsageSnapshot? {
-        viewModel.usageSnapshot(for: provider)
     }
 }

@@ -19,6 +19,8 @@ struct TokenUsageRefreshUpdate {
 protocol TokenUsageCoordinating {
     func refresh(selectedPeriod: UsagePeriod) async throws -> TokenUsageRefreshUpdate
     func summary(for period: UsagePeriod) async throws -> TokenUsageSummary
+    /// Claude's daily token cost for the last `days` days, oldest first.
+    func dailyTokenPoints(days: Int) async throws -> [DailyTokenPoint]
     func providerDetails(using snapshot: TokenUsageSnapshot?) async -> [Provider: ProviderDetail]
     /// The year in review, or `nil` when there is no store or no usage that year.
     func wrappedSummary(year: Int) async throws -> WrappedSummary?
@@ -90,6 +92,16 @@ final class TokenUsageCoordinator: TokenUsageCoordinating {
 
     func wrappedSummary(year: Int) async throws -> WrappedSummary? {
         try await tokenQuerier?.fetchWrappedSummary(year: year)
+    }
+
+    func dailyTokenPoints(days: Int) async throws -> [DailyTokenPoint] {
+        if let tokenQuerier {
+            return try await tokenQuerier.fetchDailyTokenPoints(days: days)
+        }
+        if let tokenRepository {
+            return try await tokenRepository.fetchDailyTokenPoints(days: days)
+        }
+        throw TokenUsageError.repositoryUnavailable
     }
 
     func providerDetails(using snapshot: TokenUsageSnapshot?) async -> [Provider: ProviderDetail] {

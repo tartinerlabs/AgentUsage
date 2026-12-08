@@ -53,7 +53,7 @@ struct AgentUsageWidgetsLiveActivity: Widget {
             }
             .keylineTint(
                 displayState == .available
-                    ? context.state.status.color
+                    ? context.state.pace.tint
                     : AgentUsageColors.usageProgress
             )
         }
@@ -81,11 +81,6 @@ private struct LockScreenBannerView: View {
                 Text(state.windowName(fallback: context.attributes.selectedMetric))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                Spacer(minLength: 8)
-                if displayState == .available {
-                    Label(state.status.label, systemImage: state.status.icon)
-                        .foregroundStyle(state.status.color)
-                }
             }
             .font(.subheadline)
             .lineLimit(1)
@@ -107,7 +102,12 @@ private struct LockScreenBannerView: View {
                     BannerResetView(state: state)
                 }
 
-                UsageProgressBar(progress: state.normalizedProgress, tint: state.status.color)
+                WidgetRedactablePaceBar(usage: state.paceWindow, now: .now)
+
+                // Own line, as in `UsageRowView`, so long pace words are never cut off.
+                LiveActivityPaceLabel(pace: state.pace)
+                    .font(.footnote)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 NeutralStateLabel(displayState: displayState, fetchedAt: state.fetchedAt)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -207,7 +207,7 @@ private struct CompactValueView: View {
             Text(timerInterval: Date.now...end, countsDown: true)
                 .monospacedDigit()
                 .font(.system(.caption2, design: .rounded, weight: .semibold))
-                .foregroundStyle(state.status.color)
+                .foregroundStyle(state.pace.tint)
                 .multilineTextAlignment(.trailing)
                 .frame(width: 50, alignment: .trailing)
                 .minimumScaleFactor(0.7)
@@ -215,11 +215,11 @@ private struct CompactValueView: View {
                 .accessibilityLabel(state.resetAccessibilityDescription)
         } else if displayState == .available {
             HStack(spacing: 2) {
-                Image(systemName: state.status.icon)
+                Image(systemName: state.pace.symbol)
                 Text(state.percentageLabel)
                     .font(.system(.caption2, design: .rounded, weight: .semibold))
             }
-            .foregroundStyle(state.status.color)
+            .foregroundStyle(state.pace.tint)
             .accessibilityLabel(state.usageAccessibilityDescription)
         } else {
             Image(systemName: displayState.iconName)
@@ -237,12 +237,11 @@ private struct ExpandedDetailView: View {
     var body: some View {
         if displayState == .available {
             VStack(spacing: 8) {
-                UsageProgressBar(progress: state.normalizedProgress, tint: state.status.color)
+                WidgetRedactablePaceBar(usage: state.paceWindow, now: .now)
                     .accessibilityHidden(true)
 
                 HStack {
-                    Label(state.status.label, systemImage: state.status.icon)
-                        .foregroundStyle(state.status.color)
+                    LiveActivityPaceLabel(pace: state.pace)
                     if state.isUsingExtraUsage {
                         Text("+\(state.extraUsagePercent)% extra")
                             .foregroundStyle(AgentUsageColors.extraUsageAccent)
@@ -270,11 +269,27 @@ private struct MinimalActivityGauge: View {
         Gauge(value: displayState == .available ? state.normalizedProgress : 0) {
             ProviderIcon(state.provider, size: 10)
         } currentValueLabel: {
-            Image(systemName: displayState == .available ? state.status.icon : displayState.iconName)
+            Image(systemName: displayState == .available ? state.pace.symbol : displayState.iconName)
                 .font(.system(size: 7, weight: .semibold))
         }
         .gaugeStyle(.accessoryCircular)
-        .tint(displayState == .available ? state.status.color : .secondary)
+        .tint(displayState == .available ? state.pace.tint : .secondary)
+    }
+}
+
+/// The pace symbol in its tint, then the words in secondary grey, as in `UsageRowView`.
+private struct LiveActivityPaceLabel: View {
+    let pace: WidgetPace
+
+    var body: some View {
+        Label {
+            Text(pace.words)
+                .foregroundStyle(.secondary)
+        } icon: {
+            Image(systemName: pace.symbol)
+                .foregroundStyle(pace.tint)
+        }
+        .lineLimit(1)
     }
 }
 
@@ -373,8 +388,13 @@ private extension AgentUsageLiveActivityAttributes.ContentState {
         max(0, percentUsed - 100)
     }
 
+    /// Pace as the view renders, from the rebuilt window.
+    var pace: WidgetPace {
+        WidgetPace(usage: paceWindow, now: .now)
+    }
+
     var usageAccessibilityDescription: String {
-        var parts = ["\(percentageLabel) used", status.label]
+        var parts = ["\(percentageLabel) used", pace.words]
         if isUsingExtraUsage {
             parts.append("\(extraUsagePercent) percent extra usage")
         }
@@ -406,7 +426,7 @@ private extension AgentUsageLiveActivityAttributes.ContentState {
         let prefix = "\(provider.displayName), \(windowName(fallback: fallbackWindowName))"
         switch displayState {
         case .available:
-            var parts = [prefix, "\(percentageLabel) used", status.label]
+            var parts = [prefix, "\(percentageLabel) used", pace.words]
             if isUsingExtraUsage {
                 parts.append("\(extraUsagePercent) percent extra usage")
             }
@@ -442,24 +462,29 @@ private extension AgentUsageLiveActivityAttributes {
 }
 
 private extension AgentUsageLiveActivityAttributes.ContentState {
+    /// `elapsed` is how far through a `hours`-long window the preview sits,
+    /// which drives the pace and the elapsed region of the bar.
     static func preview(
         provider: AgentUsageKit.Provider,
         windowID: UsageWindowID,
         windowName: String,
         percentUsed: Int,
-        status: UsageStatus,
+        elapsed: Double,
+        hours: Double = 5,
         availability: UsageActivityAvailability = .available
     ) -> Self {
-        let resetsAt = Date().addingTimeInterval(2.5 * 60 * 60)
+        let duration = hours * 60 * 60
+        let resetsAt = Date().addingTimeInterval(duration * (1 - elapsed))
         return Self(
             percentUsed: percentUsed,
             timeUntilReset: "2h 30m",
-            statusRaw: status.rawValue,
+            statusRaw: UsageStatus.onTrack.rawValue,
             selection: UsageActivitySelection(provider: provider, windowID: windowID),
             windowDisplayName: windowName,
             resetsAt: resetsAt,
             fetchedAt: Date(),
-            availabilityRaw: availability.rawValue
+            availabilityRaw: availability.rawValue,
+            totalDuration: duration
         )
     }
 
@@ -468,7 +493,7 @@ private extension AgentUsageLiveActivityAttributes.ContentState {
         windowID: "session",
         windowName: "Current session",
         percentUsed: 45,
-        status: .onTrack
+        elapsed: 0.6
     )
 
     static let codexPreview = preview(
@@ -476,7 +501,7 @@ private extension AgentUsageLiveActivityAttributes.ContentState {
         windowID: "codexFiveHour",
         windowName: "5-hour limit",
         percentUsed: 72,
-        status: .warning
+        elapsed: 0.5
     )
 
     static let cursorPreview = preview(
@@ -484,7 +509,8 @@ private extension AgentUsageLiveActivityAttributes.ContentState {
         windowID: "cursor-custom-monthly-requests",
         windowName: "Monthly included agent requests",
         percentUsed: 92,
-        status: .critical
+        elapsed: 0.85,
+        hours: 720
     )
 }
 
@@ -510,7 +536,8 @@ private extension AgentUsageLiveActivityAttributes.ContentState {
         windowID: "cursor-custom-monthly-requests",
         windowName: "Monthly requests",
         percentUsed: 100,
-        status: .critical
+        elapsed: 0.85,
+        hours: 720
     )
 }
 
@@ -522,7 +549,7 @@ private extension AgentUsageLiveActivityAttributes.ContentState {
         windowID: "session",
         windowName: "Current session",
         percentUsed: 0,
-        status: .onTrack
+        elapsed: 0.1
     )
 }
 
@@ -534,7 +561,8 @@ private extension AgentUsageLiveActivityAttributes.ContentState {
         windowID: "codexWeekly",
         windowName: "Weekly limit",
         percentUsed: 80,
-        status: .warning,
+        elapsed: 0.5,
+        hours: 168,
         availability: .awaitingRefresh
     )
     AgentUsageLiveActivityAttributes.ContentState.preview(
@@ -542,7 +570,8 @@ private extension AgentUsageLiveActivityAttributes.ContentState {
         windowID: "cursor-custom-monthly-requests",
         windowName: "Monthly requests",
         percentUsed: 80,
-        status: .warning,
+        elapsed: 0.5,
+        hours: 720,
         availability: .unavailable
     )
 }
@@ -555,21 +584,23 @@ private extension AgentUsageLiveActivityAttributes.ContentState {
         windowID: "session",
         windowName: "Current session",
         percentUsed: 0,
-        status: .onTrack
+        elapsed: 0.1
     )
     AgentUsageLiveActivityAttributes.ContentState.preview(
         provider: .codex,
         windowID: "codexWeekly",
         windowName: "Weekly limit",
         percentUsed: 100,
-        status: .critical
+        elapsed: 0.85,
+        hours: 168
     )
     AgentUsageLiveActivityAttributes.ContentState.preview(
         provider: .cursor,
         windowID: "cursor-custom-monthly-requests",
         windowName: "Monthly included agent requests with a deliberately long provider label",
         percentUsed: 135,
-        status: .critical
+        elapsed: 0.85,
+        hours: 720
     )
 }
 #endif

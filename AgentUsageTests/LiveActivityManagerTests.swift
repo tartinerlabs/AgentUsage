@@ -28,6 +28,43 @@ struct LiveActivityManagerTests {
         #expect(state.resetsAt == nil)
         #expect(state.fetchedAt == nil)
         #expect(state.availability == .available)
+        #expect(state.totalDuration == nil)
+        #expect(state.isLocked == nil)
+        // Without a reset date or duration the pace makes no estimate.
+        #expect(state.paceWindow.pace(at: referenceDate) == .onTrack)
+        #expect(state.paceWindow.paceLabel(at: referenceDate) == UsageWindow.noEstimateLabel)
+    }
+
+    @Test func activityStateCarriesWindowLengthForPace() async throws {
+        let client = FakeLiveActivityClient()
+        let manager = LiveActivityManager(client: client, now: { referenceDate })
+        let selection = UsageActivitySelection(provider: .codex, windowID: "codex-weekly")
+        // 7-day window, one hour left, 25% used: plenty left at this pace.
+        let onTrack = makeSnapshot(provider: .codex, windowID: selection.windowID)
+
+        await manager.activate(selection: selection, from: [onTrack])
+
+        let activity = try #require(client.requestedActivities.first)
+        let state = activity.content.state
+        #expect(state.totalDuration == TimeInterval(7 * 24 * 3_600))
+        #expect(state.isLocked == false)
+        #expect(state.paceWindow.pace(at: referenceDate) == .onTrack)
+        #expect(state.paceWindow.elapsedFraction(at: referenceDate) != nil)
+
+        // Half the week gone and 80% used: runs out before the reset.
+        let early = ProviderUsageSnapshot(
+            provider: .codex,
+            windows: [UsageWindow(
+                utilization: 80,
+                resetsAt: referenceDate.addingTimeInterval(3.5 * 24 * 3_600),
+                windowID: selection.windowID,
+                displayName: "Weekly limit",
+                totalDuration: 7 * 24 * 3_600
+            )],
+            fetchedAt: referenceDate.addingTimeInterval(60)
+        )
+        await manager.refresh(from: [early])
+        #expect(activity.content.state.paceWindow.pace(at: referenceDate) == .runsOutEarly)
     }
 
     @Test func providerSelectionsRoundTripIncludingCursorCustomWindow() throws {
@@ -519,6 +556,43 @@ struct LiveActivityManagerTests {
         #expect(activity.endCount == 1)
         #expect(!manager.isRunning)
         #expect(manager.activeSelection == nil)
+    }
+
+    @Test func pinMenuOffersOnlyWindowsThatHaveNotReset() {
+        let live = makeSnapshot(provider: .claude, windowID: "session")
+        let expired = makeSnapshot(
+            provider: .codex,
+            windowID: "codex-weekly",
+            resetsAt: referenceDate.addingTimeInterval(-1)
+        )
+        let mixed = ProviderUsageSnapshot(
+            provider: .grok,
+            windows: [
+                UsageWindow(
+                    utilization: 40,
+                    resetsAt: referenceDate.addingTimeInterval(-60),
+                    windowID: "grok-old",
+                    displayName: "Old",
+                    totalDuration: 3_600
+                ),
+                UsageWindow(
+                    utilization: 10,
+                    resetsAt: referenceDate.addingTimeInterval(3_600),
+                    windowID: "grok-new",
+                    displayName: "New",
+                    totalDuration: 3_600
+                ),
+            ],
+            fetchedAt: referenceDate
+        )
+
+        let eligible = LiveActivityPinMenu.eligibleSnapshots(in: [live, expired, mixed], now: referenceDate)
+
+        #expect(eligible.map(\.provider) == [.claude, .grok])
+        #expect(
+            LiveActivityPinMenu.eligibleWindows(in: mixed, now: referenceDate).map(\.windowID)
+                == ["grok-new"]
+        )
     }
 
     private func makeWaitingRoomSnapshot(
