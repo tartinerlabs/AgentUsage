@@ -308,12 +308,10 @@ struct MainNavigationView: View {
 
     @ViewBuilder
     private var dashboardContent: some View {
-        #if os(macOS)
-        DashboardTabView()
+        UsageDashboardView()
+            #if os(macOS)
             .navigationTitle(AppSection.dashboard.title)
-        #else
-        DashboardView()
-        #endif
+            #endif
     }
 
     #if os(macOS)
