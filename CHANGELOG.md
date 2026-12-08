@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Show usage limits as pace bars that mark how much of the window has passed, say whether each limit lasts to its reset or runs out early, and give the reset clock time instead of Low, Moderate and High
 - Hide the Claude "Current session" bar for accounts that no longer have a 5-hour limit, such as verified Ultra, instead of showing it at 0%
 - Share Wrapped as a story-sized image with a monthly chart, model breakdown, active-days ring and highlights
 - Show Wrapped on iPhone and iPad once a Mac has shared its year through Continuity Sync

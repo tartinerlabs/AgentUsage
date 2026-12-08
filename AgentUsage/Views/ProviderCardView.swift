@@ -79,8 +79,7 @@ struct ProviderCardView: View {
                             title: window.displayName,
                             usage: window,
                             now: now,
-                            showExtraUsage: showExtraUsage,
-                            showStatusDot: density == .detail
+                            showExtraUsage: showExtraUsage
                         )
                     }
                 }
