@@ -1099,7 +1099,18 @@ struct UsageSnapshotTests {
     @Test func extraUsageCostFormattedAmounts() {
         let cost = ExtraUsageCost(used: 1.50, limit: 50.0, currencyCode: "USD")
         #expect(cost.formattedUsed.contains("1.50"))
-        #expect(cost.formattedLimit.contains("50.00"))
+        #expect(cost.formattedLimit.contains("50"))
+        #expect(!cost.formattedLimit.contains("50.00"))
+        #expect(!cost.formattedUsed.contains("US"))
+        #expect(!cost.formattedLimit.contains("US"))
+    }
+
+    @Test func extraUsageCostDropsCentsOnWholeAmounts() {
+        let cost = ExtraUsageCost(used: 112, limit: 250, currencyCode: "USD")
+        #expect(cost.formattedUsed.contains("112"))
+        #expect(!cost.formattedUsed.contains("."))
+        #expect(!cost.formattedLimit.contains("."))
+        #expect(!cost.formattedUsed.contains("US"))
     }
 
     @Test func extraUsageCostCodable() throws {
