@@ -181,6 +181,13 @@ struct AgentUsageApp: App {
         .defaultPosition(.center)
         .defaultLaunchBehavior(.suppressed)
         .commands {
+            // Standard About panel with the app's credits (also in the status item menu).
+            CommandGroup(replacing: .appInfo) {
+                Button("About \(Constants.appDisplayName)") {
+                    AppDelegate.showAboutPanel()
+                }
+            }
+
             if commandQClosesWindow {
                 CommandGroup(replacing: .appTermination) {
                     Button("Close Window") {
@@ -268,7 +275,7 @@ struct AgentUsageApp: App {
                     }
                 }
                 .task {
-                    // Status item right-click menu: Open Dashboard.
+                    // Status item right-click menu: Open Window.
                     for await _ in NotificationCenter.default.notifications(named: .showDashboard) {
                         openMainWindow(to: .section(.dashboard))
                     }
