@@ -156,6 +156,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         NotificationCenter.default.post(name: .refreshUsageRequested, object: nil)
     }
 
+    @objc func showAboutFromStatusItemMenu(_ sender: Any?) {
+        Self.showAboutPanel()
+    }
+
     @objc func openDashboardFromStatusItemMenu(_ sender: Any?) {
         NotificationCenter.default.post(name: .showDashboard, object: nil)
     }
@@ -198,11 +202,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         NSMenu.popUpContextMenu(Self.makeStatusItemMenu(target: self), with: event, for: view)
     }
 
-    /// Builds the status item's right-click menu. Refresh, Open Dashboard, and
-    /// Settings… dispatch to `target`; Quit goes to `NSApplication` through the
-    /// responder chain, as before.
+    /// Builds the status item's right-click menu. About, Refresh, Open Window,
+    /// and Settings… dispatch to `target`; Quit goes to `NSApplication` through
+    /// the responder chain, as before. About lives here as well as in the app
+    /// menu because the app menu exists only while a window is open.
     static func makeStatusItemMenu(target: AppDelegate?) -> NSMenu {
         let menu = NSMenu()
+
+        let about = NSMenuItem(
+            title: "About \(Constants.appDisplayName)",
+            action: #selector(AppDelegate.showAboutFromStatusItemMenu(_:)),
+            keyEquivalent: ""
+        )
+        about.target = target
+        menu.addItem(about)
+
+        menu.addItem(.separator())
 
         let refresh = NSMenuItem(
             title: "Refresh",
@@ -213,7 +228,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         menu.addItem(refresh)
 
         let dashboard = NSMenuItem(
-            title: "Open Dashboard",
+            title: "Open Window",
             action: #selector(AppDelegate.openDashboardFromStatusItemMenu(_:)),
             keyEquivalent: ""
         )
@@ -238,6 +253,60 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             keyEquivalent: ""
         ))
         return menu
+    }
+
+    // MARK: - About panel
+
+    static let repositoryURL = URL(string: "https://github.com/tartinerlabs/AgentUsage")!
+    static let issuesURL = URL(string: "https://github.com/tartinerlabs/AgentUsage/issues")!
+
+    /// Shows the standard About panel with the app's credits. AppKit supplies the
+    /// icon, name, version and build, and the copyright from
+    /// `NSHumanReadableCopyright`. The app is activated first because a Release
+    /// build runs as an `LSUIElement` agent and the panel would open behind the
+    /// frontmost app.
+    static func showAboutPanel() {
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: aboutPanelCredits()])
+    }
+
+    /// The About panel credits: the tagline, the GitHub Repository and Report an
+    /// Issue links, and the not-affiliated disclaimer, centred in the small
+    /// system font.
+    static func aboutPanelCredits() -> NSAttributedString {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        paragraph.paragraphSpacing = 6
+        let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+
+        func text(_ string: String, color: NSColor = .labelColor) -> NSAttributedString {
+            NSAttributedString(string: string, attributes: [
+                .font: font,
+                .foregroundColor: color,
+                .paragraphStyle: paragraph,
+            ])
+        }
+
+        func link(_ title: String, to url: URL) -> NSAttributedString {
+            NSAttributedString(string: title, attributes: [
+                .font: font,
+                .link: url,
+                .paragraphStyle: paragraph,
+            ])
+        }
+
+        let credits = NSMutableAttributedString()
+        credits.append(text("A local-first usage monitor for AI coding tools.\n"))
+        credits.append(link("GitHub Repository", to: repositoryURL))
+        credits.append(text("   "))
+        credits.append(link("Report an Issue", to: issuesURL))
+        credits.append(text("\n"))
+        credits.append(text(
+            "Claude belongs to Anthropic PBC, Codex to OpenAI, Cursor to Anysphere, and Grok to xAI. "
+                + "\(Constants.appDisplayName) is not affiliated with or endorsed by any of them.",
+            color: .secondaryLabelColor
+        ))
+        return credits
     }
 }
 #endif
