@@ -18,6 +18,7 @@ struct SpendView: View {
     @State private var period: UsagePeriod = .last30Days
     #if os(macOS)
     @State private var wrapped: WrappedSummary?
+    @State private var isLoadingHistory = false
     #endif
 
     private static let usd = FloatingPointFormatStyle<Double>.Currency(code: "USD").presentation(.narrow)
@@ -31,7 +32,9 @@ struct SpendView: View {
             #else
             .task(id: period) {
                 if period.isThisMacOnly {
+                    isLoadingHistory = true
                     await viewModel.loadLocalSpendHistory(days: UsagePeriod.lastYear.days)
+                    isLoadingHistory = false
                 }
             }
             .task {
@@ -62,6 +65,7 @@ struct SpendView: View {
         let buckets = SpendBucket.buckets(from: points, unit: period.spendBarUnit)
         let rows = providerRows(points: points, buckets: buckets)
         let total = rows.reduce(0) { $0 + $1.cost }
+        let isLoading = isLoading(hasRows: !rows.isEmpty)
         return Form {
             if viewModel.showsUsageSourcePicker {
                 usageFromSection
@@ -72,17 +76,22 @@ struct SpendView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(total, format: Self.usd)
-                        .font(.largeTitle)
-                        .bold()
-                        .monospacedDigit()
-                    Text("Token cost at list prices. \(sourceText).")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                if isLoading {
+                    ProgressView("Loading token cost…")
+                        .frame(maxWidth: .infinity, minHeight: 180)
+                } else {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(total, format: Self.usd)
+                            .font(.largeTitle)
+                            .bold()
+                            .monospacedDigit()
+                        Text("Token cost at list prices. \(sourceText).")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    chart(buckets)
                 }
-                .accessibilityElement(children: .combine)
-                chart(buckets)
             } footer: {
                 #if os(iOS)
                 Text("90 days, 180 days and 12 months are on the Mac, which keeps the full logs.")
@@ -94,7 +103,7 @@ struct SpendView: View {
             }
             #endif
             Section {
-                if rows.isEmpty {
+                if rows.isEmpty, !isLoading {
                     Text("No token cost recorded in this period.")
                         .foregroundStyle(.secondary)
                 }
@@ -179,6 +188,18 @@ struct SpendView: View {
         period.spendTitle
         #else
         period == .today ? "Today" : "\(period.days) days"
+        #endif
+    }
+
+    /// True until the first cost data arrives, so an empty period isn't read as $0.
+    private func isLoading(hasRows: Bool) -> Bool {
+        #if os(macOS)
+        guard !hasRows else { return false }
+        if period.isThisMacOnly, isLoadingHistory { return true }
+        return viewModel.isLoadingTokenUsage
+        #else
+        // iOS reads published ledgers; there is nothing to wait for.
+        return false
         #endif
     }
 
