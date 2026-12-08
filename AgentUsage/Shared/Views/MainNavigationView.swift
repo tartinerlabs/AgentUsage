@@ -264,7 +264,17 @@ struct MainNavigationView: View {
                             ProviderDetailView(provider: provider)
                         }
                     } label: {
-                        Label(provider)
+                        // An explicit size, so the sidebar keeps the logo rather
+                        // than ProviderIcon's hidden placeholder symbol.
+                        Label {
+                            Text(provider.displayName)
+                        } icon: {
+                            #if os(macOS)
+                            ProviderIcon(provider, size: 16)
+                            #else
+                            ProviderIcon(provider, size: 18)
+                            #endif
+                        }
                     }
                 }
             }
