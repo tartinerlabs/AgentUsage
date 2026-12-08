@@ -1,94 +1,138 @@
 {
-  "fill" : {
-    "automatic-gradient" : "extended-srgb:0.96078,0.95686,0.94118,1.00000"
+  "fill": {
+    "automatic-gradient": "extended-srgb:0.96078,0.95686,0.94118,1.00000"
   },
-  "fill-specializations" : [
+  "fill-specializations": [
     {
-      "appearance" : "dark",
-      "value" : {
-        "automatic-gradient" : "extended-srgb:0.09020,0.10588,0.12549,1.00000"
+      "appearance": "dark",
+      "value": {
+        "automatic-gradient": "extended-srgb:0.09020,0.10588,0.12549,1.00000"
       }
     }
   ],
-  "groups" : [
+  "groups": [
     {
-      "layers" : [
+      "layers": [
         {
-          "glass" : true,
-          "hidden" : false,
-          "image-name" : "token-spent.svg",
-          "name" : "Spent Token"
+          "glass": true,
+          "hidden": false,
+          "name": "Sparkle",
+          "image-name-specializations": [
+            {
+              "value": "sparkle.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "sparkle-dark.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "sparkle-dark.svg"
+            }
+          ]
         }
       ],
-      "name" : "Spent Token",
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.5
+      "name": "Sparkle",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
       },
-      "translucency" : {
-        "enabled" : false,
-        "value" : 0.0
+      "translucency": {
+        "enabled": false,
+        "value": 0.0
       }
     },
     {
-      "layers" : [
+      "layers": [
         {
-          "glass" : true,
-          "hidden" : false,
-          "image-name-specializations" : [
+          "glass": true,
+          "hidden": false,
+          "name": "Reset",
+          "image-name-specializations": [
             {
-              "value" : "token-middle.svg"
+              "value": "reset.svg"
             },
             {
-              "appearance" : "dark",
-              "value" : "token-middle-dark.svg"
+              "appearance": "dark",
+              "value": "reset-dark.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "reset-dark.svg"
             }
-          ],
-          "name" : "Middle Token"
+          ]
         }
       ],
-      "name" : "Middle Token",
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.4
+      "name": "Reset",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.4
       },
-      "translucency" : {
-        "enabled" : false,
-        "value" : 0.0
+      "translucency": {
+        "enabled": false,
+        "value": 0.0
       }
     },
     {
-      "layers" : [
+      "layers": [
         {
-          "glass" : true,
-          "hidden" : false,
-          "image-name-specializations" : [
+          "glass": true,
+          "hidden": false,
+          "name": "Elapsed Tick",
+          "image-name-specializations": [
             {
-              "value" : "token-base.svg"
+              "value": "tick.svg"
             },
             {
-              "appearance" : "dark",
-              "value" : "token-base-dark.svg"
+              "appearance": "dark",
+              "value": "tick-dark.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "tick-dark.svg"
             }
-          ],
-          "name" : "Base Token"
+          ]
+        },
+        {
+          "glass": true,
+          "hidden": false,
+          "name": "Used",
+          "image-name": "used.svg"
+        },
+        {
+          "glass": true,
+          "hidden": false,
+          "name": "Track",
+          "image-name-specializations": [
+            {
+              "value": "track.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "track-dark.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "track-dark.svg"
+            }
+          ]
         }
       ],
-      "name" : "Base Token",
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.35
+      "name": "Meter",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.35
       },
-      "translucency" : {
-        "enabled" : false,
-        "value" : 0.0
+      "translucency": {
+        "enabled": false,
+        "value": 0.0
       }
     }
   ],
-  "supported-platforms" : {
-    "circles" : [
+  "supported-platforms": {
+    "circles": [
       "watchOS"
     ],
-    "squares" : "shared"
+    "squares": "shared"
   }
 }
