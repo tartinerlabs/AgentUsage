@@ -32,7 +32,7 @@ struct UsageDashboardView: View {
             await viewModel.initializeIfNeeded()
         }
         #if os(iOS)
-        .navigationTitle(Constants.appDisplayName)
+        .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $isShowingLiveActivity) {
             liveActivitySheet
         }

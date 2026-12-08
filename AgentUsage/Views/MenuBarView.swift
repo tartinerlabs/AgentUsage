@@ -124,9 +124,8 @@ struct MenuBarView: View {
                 Task { await viewModel.refresh(force: true) }
             }
             railAction("gear", help: "Settings (⌘,)", key: ",") {
-                selectedTab = .section(.settings)
-                openWindow(id: Constants.mainWindowID)
-                NSApp.activate(ignoringOtherApps: true)
+                // Settings is its own window now, not a main-window tab.
+                NotificationCenter.default.post(name: .showSettings, object: nil)
             }
             railAction(
                 "power",
