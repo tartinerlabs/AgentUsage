@@ -1,11 +1,10 @@
 //
-//  SettingsTabView.swift
+//  SettingsPane.swift
 //  AgentUsage
 //
 
 #if os(macOS)
 import AgentUsageKit
-import AppKit
 import SwiftUI
 
 /// The Settings panes, in sidebar order. They live in the main window's
