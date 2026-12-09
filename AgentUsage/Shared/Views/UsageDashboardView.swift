@@ -3,7 +3,7 @@
 //  AgentUsage
 //
 //  The Usage screen: the verdict on top, then every provider's limits. The Mac
-//  window and iPad show a grid of provider cards; iPhone shows a list with the
+//  window and iPad show a grouped form, one section per provider; iPhone shows a list with the
 //  tightest provider open and the rest as one-line summaries.
 //
 
@@ -15,11 +15,6 @@ struct UsageDashboardView: View {
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
-
-    /// Below this width, two cards no longer fit a row's name, value and reset
-    /// text on one line each, so the grid drops to one column.
-    private let twoColumnWidth: CGFloat = 620
-    @State private var isWide = true
 
     var body: some View {
         // Reset times and countdowns are minute-granularity.
@@ -87,68 +82,63 @@ struct UsageDashboardView: View {
 
     // MARK: - Wide (Mac window, iPad)
 
+    /// A grouped form, like Settings and provider detail: the verdict, then one
+    /// section per provider, with the update footer under the last one.
     private func wide(_ snapshots: [ProviderUsageSnapshot], now: Date) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                #if os(iOS)
-                if showsOfflineBanner {
+        let lastTokenOnly = tokenOnlyProviders.last
+        let lastSnapshot = lastTokenOnly == nil ? snapshots.last?.provider : nil
+
+        return Form {
+            #if os(iOS)
+            if showsOfflineBanner {
+                Section {
                     offlineBanner
                 }
-                #endif
+            }
+            #endif
 
+            Section {
                 verdict(snapshots, now: now)
+            }
 
-                LazyVGrid(
-                    columns: Array(
-                        repeating: GridItem(.flexible(), spacing: 16, alignment: .top),
-                        count: isWide ? 2 : 1
-                    ),
-                    spacing: 16
-                ) {
-                    ForEach(snapshots) { snapshot in
-                        GroupBox {
-                            VStack(alignment: .leading, spacing: 14) {
-                                limitRows(snapshot, now: now)
-                            }
-                            .padding(.top, 4)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                ProviderPaceHeader(provider: snapshot.provider, planName: snapshot.planName)
-                                freshnessCaption(for: snapshot, now: now)
-                            }
-                        }
-                        .accessibilityElement(children: .contain)
+            ForEach(snapshots) { snapshot in
+                Section {
+                    limitRows(snapshot, now: now)
+                } header: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ProviderPaceHeader(provider: snapshot.provider, planName: snapshot.planName)
+                        freshnessCaption(for: snapshot, now: now)
                     }
-                    ForEach(tokenOnlyProviders, id: \.self) { provider in
-                        GroupBox {
-                            Text("No live limits. Token use and cost are on Spend.")
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.top, 4)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                ProviderPaceHeader(provider: provider)
-                                let status = viewModel.status(for: provider, now: now)
-                                if status != .fresh {
-                                    ProviderFreshnessCaption(status: status, fetchedAt: nil, now: now)
-                                        .padding(.leading, 28)
-                                }
-                            }
-                        }
-                        .accessibilityElement(children: .contain)
+                    .textCase(nil)
+                } footer: {
+                    if snapshot.provider == lastSnapshot {
+                        footer(now: now)
                     }
                 }
-
-                footer(now: now)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
-            .padding(24)
+
+            ForEach(tokenOnlyProviders, id: \.self) { provider in
+                Section {
+                    Text("No live limits. Token use and cost are on Spend.")
+                        .foregroundStyle(.secondary)
+                } header: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ProviderPaceHeader(provider: provider)
+                        let status = viewModel.status(for: provider, now: now)
+                        if status != .fresh {
+                            ProviderFreshnessCaption(status: status, fetchedAt: nil, now: now)
+                                .padding(.leading, 28)
+                        }
+                    }
+                    .textCase(nil)
+                } footer: {
+                    if provider == lastTokenOnly {
+                        footer(now: now)
+                    }
+                }
+            }
         }
-        .onGeometryChange(for: Bool.self) { proxy in
-            proxy.size.width >= twoColumnWidth
-        } action: { isWide = $0 }
+        .formStyle(.grouped)
         #if os(iOS)
         .refreshable {
             await viewModel.refresh(force: true)
@@ -323,9 +313,10 @@ struct UsageDashboardView: View {
 
     #if os(iOS)
     /// On iOS 26 the tab-bar sync accessory already says offline, on every tab.
+    /// Regular width uses the sidebar, which has no accessory, so it keeps the banner.
     private var showsOfflineBanner: Bool {
         guard viewModel.isOffline else { return false }
-        if #available(iOS 26, *) { return false }
+        if #available(iOS 26, *), sizeClass == .compact { return false }
         return true
     }
 

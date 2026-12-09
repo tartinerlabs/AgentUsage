@@ -66,8 +66,6 @@ struct DataAccessSettingsPane: View {
             }
         }
         .formStyle(.grouped)
-        .scrollDisabled(true)
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     /// Grantable providers the app ships. Unshipped ones keep their legacy

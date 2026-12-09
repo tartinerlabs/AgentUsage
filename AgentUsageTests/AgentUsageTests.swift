@@ -960,8 +960,11 @@ struct SidechainDedupTests {
 struct NavigationTargetTests {
 
     @Test func rawValuesRoundTrip() {
-        let targets = AppSection.allCases.map(NavigationTarget.section)
+        var targets = AppSection.allCases.map(NavigationTarget.section)
             + Provider.allCases.map(NavigationTarget.provider)
+        #if os(macOS)
+        targets += SettingsPane.allCases.map(NavigationTarget.settings)
+        #endif
         for target in targets {
             #expect(NavigationTarget(rawValue: target.rawValue) == target)
         }
@@ -982,7 +985,8 @@ struct NavigationTargetTests {
         // Settings is still a tab on iOS.
         expected = rawValue == "settings" ? .section(.settings) : .section(.dashboard)
         #else
-        expected = .section(.dashboard)
+        // Settings is a sidebar section on the Mac; the old tab opens General.
+        expected = rawValue == "settings" ? .settings(.general) : .section(.dashboard)
         #endif
         #expect(target.visibleTab(providersVisible: true) == expected)
         #expect(target.visibleTab(providersVisible: false) == expected)

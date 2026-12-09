@@ -8,8 +8,9 @@ import AgentUsageKit
 import AppKit
 import SwiftUI
 
-/// The Settings scene's panes, in toolbar order. Debug exists in DEBUG builds only.
-enum SettingsPane: String, Identifiable {
+/// The Settings panes, in sidebar order. They live in the main window's
+/// sidebar under "Settings". Debug exists in DEBUG builds only.
+enum SettingsPane: String, CaseIterable, Identifiable {
     case general, menuBar, providers, notifications, sync, dataAccess
     #if DEBUG
     case debug
@@ -21,7 +22,8 @@ enum SettingsPane: String, Identifiable {
         switch self {
         case .general: "General"
         case .menuBar: "Menu Bar"
-        case .providers: "Providers"
+        // Not "Providers": the sidebar already has a Providers section of usage screens.
+        case .providers: "Tracking"
         case .notifications: "Notifications"
         case .sync: "Sync"
         case .dataAccess: "Data Access"
@@ -46,63 +48,28 @@ enum SettingsPane: String, Identifiable {
     }
 }
 
-/// The Settings scene: a `TabView` of grouped `Form` panes.
-struct SettingsTabView: View {
-    @Environment(UsageViewModel.self) private var viewModel
-    // Direct-distribution updater support is dormant while releases use App Store/TestFlight.
-    // @EnvironmentObject private var updaterController: UpdaterController
-
-    @State var selection: SettingsPane = .general
-
-    var body: some View {
-        TabView(selection: $selection) {
-            Tab(SettingsPane.general.title, systemImage: SettingsPane.general.systemImage, value: .general) {
-                GeneralSettingsPane()
-            }
-            Tab(SettingsPane.menuBar.title, systemImage: SettingsPane.menuBar.systemImage, value: .menuBar) {
-                MenuBarSettingsPane()
-            }
-            Tab(SettingsPane.providers.title, systemImage: SettingsPane.providers.systemImage, value: .providers) {
-                ProviderSettingsPane()
-            }
-            Tab(
-                SettingsPane.notifications.title,
-                systemImage: SettingsPane.notifications.systemImage,
-                value: .notifications
-            ) {
-                NotificationSettingsPane()
-            }
-            Tab(SettingsPane.sync.title, systemImage: SettingsPane.sync.systemImage, value: .sync) {
-                SyncSettingsPane()
-            }
-            Tab(SettingsPane.dataAccess.title, systemImage: SettingsPane.dataAccess.systemImage, value: .dataAccess) {
-                DataAccessSettingsPane()
-            }
-            #if DEBUG
-            Tab(SettingsPane.debug.title, systemImage: SettingsPane.debug.systemImage, value: .debug) {
-                DebugSettingsPane()
-            }
-            #endif
-        }
-        .scrollContentBackground(.hidden)
-        // Settings windows on macOS are a fixed width; each pane sizes its height.
-        .frame(width: 600)
-        .task {
-            while !Task.isCancelled {
-                await viewModel.refreshContinuityReceipts()
-                do {
-                    try await Task.sleep(for: .seconds(15))
-                } catch {
-                    return
-                }
-            }
+extension SettingsPane {
+    /// The pane's grouped form, shown in the main window's detail column.
+    @ViewBuilder
+    var content: some View {
+        switch self {
+        case .general: GeneralSettingsPane()
+        case .menuBar: MenuBarSettingsPane()
+        case .providers: ProviderSettingsPane()
+        case .notifications: NotificationSettingsPane()
+        case .sync: SyncSettingsPane()
+        case .dataAccess: DataAccessSettingsPane()
+        #if DEBUG
+        case .debug: DebugSettingsPane()
+        #endif
         }
     }
+}
 
-    // App Store and TestFlight own update discovery and installation. Restore this
-    // section (in the General pane) only if a separate direct-distribution build
-    // brings Sparkle back.
-    /*
+// App Store and TestFlight own update discovery and installation. Restore this
+// section (in the General pane) only if a separate direct-distribution build
+// brings Sparkle back.
+/*
     if !Bundle.main.isAppStoreBuild {
         Section("Updates") {
             Toggle("Automatic Updates", isOn: Binding(
@@ -145,12 +112,11 @@ struct SettingsTabView: View {
             return .orange
         }
     }
-    */
-}
+*/
 
 #if DEBUG
 /// Debug-only switches. Not compiled into Release builds.
-private struct DebugSettingsPane: View {
+struct DebugSettingsPane: View {
     @Environment(UsageViewModel.self) private var viewModel
 
     var body: some View {
@@ -179,39 +145,17 @@ private struct DebugSettingsPane: View {
             }
         }
         .formStyle(.grouped)
-        .scrollDisabled(true)
-        .fixedSize(horizontal: false, vertical: true)
     }
 }
 #endif
 
 #Preview("Settings · General") {
-    SettingsTabView()
+    NavigationStack { SettingsPane.general.content }
         .environment(UsageViewModel(credentialProvider: PreviewCredentialProvider()))
 }
 
 #Preview("Settings · Menu Bar") {
-    SettingsTabView(selection: .menuBar)
-        .environment(UsageViewModel(credentialProvider: PreviewCredentialProvider()))
-}
-
-#Preview("Settings · Providers") {
-    SettingsTabView(selection: .providers)
-        .environment(UsageViewModel(credentialProvider: PreviewCredentialProvider()))
-}
-
-#Preview("Settings · Notifications") {
-    SettingsTabView(selection: .notifications)
-        .environment(UsageViewModel(credentialProvider: PreviewCredentialProvider()))
-}
-
-#Preview("Settings · Sync") {
-    SettingsTabView(selection: .sync)
-        .environment(UsageViewModel(credentialProvider: PreviewCredentialProvider()))
-}
-
-#Preview("Settings · Data Access") {
-    SettingsTabView(selection: .dataAccess)
+    NavigationStack { SettingsPane.menuBar.content }
         .environment(UsageViewModel(credentialProvider: PreviewCredentialProvider()))
 }
 #endif

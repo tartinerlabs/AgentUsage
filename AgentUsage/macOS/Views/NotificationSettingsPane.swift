@@ -84,8 +84,6 @@ struct NotificationSettingsPane: View {
             .disabled(denied)
         }
         .formStyle(.grouped)
-        .scrollDisabled(true)
-        .fixedSize(horizontal: false, vertical: true)
         .task {
             await viewModel.refreshNotificationPermissionState()
         }

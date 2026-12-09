@@ -9,12 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Add a Spend screen with cost by period and by provider, the "Usage from" picker, and a Year in review link to Wrapped at the bottom
 - Move usage trends from the Mac dashboard to a History section in the sidebar, after Spend
-- Redesign the Usage screen around a one-line verdict on which limit, if any, runs out before it resets
+- Redesign the Usage screen around a one-line verdict on which limit, if any, runs out before it resets, with each provider as a grouped section
 - Redesign provider detail as a grouped form with status, limits, spend, models and effort sections
 - Simplify navigation to Usage, Spend and History, and fold Wrapped into Spend instead of its own tab
 - Pin a limit to the Lock Screen from the iPhone toolbar, move "Pin at Limit" to Settings, and show About in iPhone and iPad Settings
 - Redesign the menu bar popover as a list of providers with pace bars, opening the provider that needs attention first
-- Open Settings in its own Mac window with separate panes for General, Menu Bar, Providers, Notifications, Sync and Data Access
+- Move Mac Settings into the window's sidebar, with panes for General, Menu Bar, Tracking, Notifications, Sync and Data Access, and open them with ⌘, or Settings… from the menu bar
 - Use the standard About panel on the Mac, opened from the app menu or "About Agent Usage" in the menu bar icon's right-click menu, and rename "Open Dashboard" to "Open Window"
 - Show pace bars and pace words in widgets and the Live Activity
 - Replace the app icon with a blue token stack topped by sparkles and a usage ring, and match the onboarding brand mark to it

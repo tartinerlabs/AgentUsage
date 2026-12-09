@@ -239,7 +239,7 @@ struct MenuBarView: View {
         Task { await viewModel.refresh(force: true) }
     }
 
-    /// The app's Settings scene, through the same route as the status item menu,
+    /// Settings in the main window, through the same route as the status item menu,
     /// which also brings the window in front of other apps.
     private func openSettings() {
         NotificationCenter.default.post(name: .showSettings, object: nil)

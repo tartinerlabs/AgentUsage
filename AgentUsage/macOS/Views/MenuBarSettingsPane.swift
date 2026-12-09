@@ -51,8 +51,6 @@ struct MenuBarSettingsPane: View {
             }
         }
         .formStyle(.grouped)
-        // The pin list grows with providers and windows, so this pane scrolls.
-        .frame(height: 560)
     }
 
     private func pinBinding(_ window: UsageWindowID, provider: Provider) -> Binding<Bool> {

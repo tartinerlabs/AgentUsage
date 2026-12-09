@@ -73,8 +73,17 @@ struct SyncSettingsPane: View {
             }
         }
         .formStyle(.grouped)
-        .scrollDisabled(true)
-        .fixedSize(horizontal: false, vertical: true)
+        // Other Macs' receipts change while the pane is open; poll them here.
+        .task {
+            while !Task.isCancelled {
+                await viewModel.refreshContinuityReceipts()
+                do {
+                    try await Task.sleep(for: .seconds(15))
+                } catch {
+                    return
+                }
+            }
+        }
         .confirmationDialog("Revoke Sync?", isPresented: $showingRevokeSyncConfirmation, titleVisibility: .visible) {
             Button("Revoke Sync", role: .destructive) {
                 Task { await viewModel.revokeAppConnection() }
