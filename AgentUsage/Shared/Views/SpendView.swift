@@ -481,6 +481,5 @@ private func spendPreviewModelForPhone() -> UsageViewModel {
 #Preview("Spend · iPhone and iPad") {
     NavigationStack { SpendView() }
         .environment(spendPreviewModelForPhone())
-        .tint(Constants.controlTint)
 }
 #endif

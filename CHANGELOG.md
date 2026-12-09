@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Show pace bars and pace words in widgets and the Live Activity
 - Replace the app icon with a blue token stack topped by sparkles and a usage ring, and match the onboarding brand mark to it
 - Show Cursor plan spend in dollars, such as "$112 of $250"
+- Use the system colours for toggles and buttons on iPhone and iPad instead of grey, and shorten the iPhone and iPad Settings notes
 
 - Show usage limits as pace bars that mark how much of the window has passed, say whether each limit lasts to its reset or runs out early, and give the reset clock time instead of Low, Moderate and High
 - Hide the Claude "Current session" bar for accounts that no longer have a 5-hour limit, such as verified Ultra, instead of showing it at 0%

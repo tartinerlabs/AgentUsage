@@ -27,8 +27,6 @@ struct SettingsView: View {
                 }
             } header: {
                 Text("Auto Refresh")
-            } footer: {
-                Text("How often to automatically fetch usage data.")
             }
 
             Section {
@@ -40,7 +38,6 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                    .tint(Constants.controlTint)
 
                 if viewModel.notificationPermissionState == .denied {
                     Label("Notifications are disabled in iOS Settings", systemImage: "bell.slash")
@@ -59,7 +56,6 @@ struct SettingsView: View {
                                 Task { await viewModel.setNotifyOnReset(enabled) }
                             }
                         ))
-                            .tint(Constants.controlTint)
 
                         Toggle("Extra Usage Alert", isOn: Binding(
                             get: { notificationSettings.notifyExtraUsage },
@@ -68,7 +64,6 @@ struct SettingsView: View {
                                 notificationSettings.save()
                             }
                         ))
-                            .tint(Constants.controlTint)
                     }
 
                     Button("Send Test Notification") {
@@ -80,27 +75,25 @@ struct SettingsView: View {
             } header: {
                 Text("Notifications")
             } footer: {
-                Text("Threshold alerts fire when this device receives a fresh snapshot from your Mac. Reset alerts are scheduled for each near-limit window's reset time, so they still deliver if the app is closed. Test notifications use synthetic content and do not require synced usage data.")
+                Text("Alerts arrive when your Mac shares new usage.")
             }
 
             // Manual pinning is the pin on the Usage tab; only the standing
             // preference lives here.
             Section {
                 Toggle("Pin at Limit", isOn: autoPinBinding)
-                    .tint(Constants.controlTint)
             } header: {
                 Text("Live Activity")
             } footer: {
-                Text("Pins a 5-hour window to the Lock Screen when it reaches its limit while \(Constants.appDisplayName) is open. To pin a window yourself, use the pin on the Usage tab.")
+                Text("Pins a 5-hour window to the Lock Screen when it reaches its limit.")
             }
 
             Section {
                 Toggle("Show Extra Usage", isOn: $viewModel.showExtraUsageIndicators)
-                    .tint(Constants.controlTint)
             } header: {
                 Text("Display")
             } footer: {
-                Text("Show extra usage badges, bars, and cost sections when a provider reports on-demand spend.")
+                Text("Show on-demand spend when a provider reports it.")
             }
 
             Section("Continuity Sync") {
@@ -135,15 +128,6 @@ struct SettingsView: View {
                 } footer: {
                     Text("Macs sharing token and cost usage. Remove one that no longer runs \(Constants.appDisplayName).")
                 }
-            }
-
-            Section {
-                Label("Mac keeps this device up to date", systemImage: "laptopcomputer.and.iphone")
-                Text("Open \(Constants.appDisplayName) on your Mac to share the latest usage with this device through iCloud.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } header: {
-                Text("Continuity")
             }
 
             Section("Setup") {
@@ -320,7 +304,5 @@ private struct RevokeSyncConfirmationPopover: View {
         SettingsView()
             .environment(UsageViewModel())
     }
-    // Match the app-wide tint MainNavigationView applies.
-    .tint(Constants.controlTint)
 }
 #endif

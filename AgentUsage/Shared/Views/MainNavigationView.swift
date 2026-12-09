@@ -221,7 +221,6 @@ struct MainNavigationView: View {
                 tabView
             }
         }
-        .tint(Constants.controlTint)
         .onAppear {
             presentOnboardingIfNeeded()
         }
