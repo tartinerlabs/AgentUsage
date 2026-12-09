@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Open Settings in its own Mac window with separate panes for General, Menu Bar, Providers, Notifications, Sync and Data Access
 - Use the standard About panel on the Mac, opened from the app menu or "About Agent Usage" in the menu bar icon's right-click menu, and rename "Open Dashboard" to "Open Window"
 - Show pace bars and pace words in widgets and the Live Activity
-- Update the onboarding brand mark to the new app icon
+- Replace the app icon with a blue token stack topped by sparkles and a usage ring, and match the onboarding brand mark to it
 - Show Cursor plan spend in dollars, such as "$112 of $250"
 
 - Show usage limits as pace bars that mark how much of the window has passed, say whether each limit lasts to its reset or runs out early, and give the reset clock time instead of Low, Moderate and High
