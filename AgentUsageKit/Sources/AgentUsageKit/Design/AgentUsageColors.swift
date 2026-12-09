@@ -6,11 +6,6 @@
 //
 
 import SwiftUI
-#if os(macOS)
-import AppKit
-#else
-import UIKit
-#endif
 
 /// Provider-neutral application colors from the AgentUsage design system.
 ///
@@ -35,14 +30,6 @@ public enum AgentUsageColors {
     /// and Increase Contrast, and leaves hue to the status colours alone.
     public static let usageProgress = Color.primary
 
-    /// Fill for switched-on toggles. `usageProgress` is white in dark mode, which
-    /// hides the switch's white knob, so controls get their own neutral: graphite
-    /// in light appearance, mid-grey (`#636366`) in dark.
-    public static let controlTint = Color(
-        light: iconGraphite,
-        dark: Color(red: 99 / 255, green: 99 / 255, blue: 102 / 255)
-    )
-
     /// Pacific Blue (`#7197D4`), retained as an app-icon sample; not used by the UI.
     public static let brandSecondary = Color(red: 113 / 255, green: 151 / 255, blue: 212 / 255)
 
@@ -55,18 +42,3 @@ public enum AgentUsageColors {
 
 /// Compatibility spelling retained for existing widget call sites.
 public let extraUsageAccentColor = AgentUsageColors.extraUsageAccent
-
-extension Color {
-    fileprivate init(light: Color, dark: Color) {
-        #if os(macOS)
-        self.init(nsColor: NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            return NSColor(isDark ? dark : light)
-        })
-        #else
-        self.init(uiColor: UIColor { traits in
-            UIColor(traits.userInterfaceStyle == .dark ? dark : light)
-        })
-        #endif
-    }
-}

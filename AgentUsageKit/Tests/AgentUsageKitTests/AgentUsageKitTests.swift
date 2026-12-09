@@ -113,16 +113,6 @@ struct AgentUsageColorsTests {
         #expect(resolvedRGB(AgentUsageColors.usageProgress, colorScheme: .light).0 < 0.3)
         #expect(resolvedRGB(AgentUsageColors.usageProgress, colorScheme: .dark).0 > 0.7)
     }
-
-    /// Toggle fill stays dark enough in both appearances for the white knob to show.
-    @Test func controlTintKeepsToggleKnobVisible() {
-        expectResolvedColor(AgentUsageColors.controlTint, AgentUsageColors.iconGraphite, colorScheme: .light)
-        expectResolvedColor(
-            AgentUsageColors.controlTint,
-            Color(red: 99 / 255, green: 99 / 255, blue: 102 / 255),
-            colorScheme: .dark
-        )
-    }
 }
 
 @Suite("UsageProgressBar")
