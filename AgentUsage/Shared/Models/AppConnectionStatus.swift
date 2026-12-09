@@ -53,7 +53,7 @@ extension AppConnectionStatus {
             #if os(macOS)
             return "Not sharing yet"
             #else
-            return "Open \(Constants.appDisplayName) on Mac"
+            return "No Mac connected"
             #endif
         }
     }

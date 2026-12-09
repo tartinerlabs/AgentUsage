@@ -181,6 +181,10 @@ struct ContinuityOnboardingView: View {
         case .revoked:
             connectionState = .waiting
             statusMessage = "Continuity Sync is off. Resume it in Settings, then check again."
+        case .checking:
+            // The map already says it's waiting for the Mac.
+            connectionState = .waiting
+            statusMessage = nil
         default:
             connectionState = .waiting
             statusMessage = viewModel.appConnectionStatus.detail

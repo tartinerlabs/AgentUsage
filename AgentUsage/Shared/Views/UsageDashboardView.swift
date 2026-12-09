@@ -315,9 +315,7 @@ struct UsageDashboardView: View {
     /// On iOS 26 the tab-bar sync accessory already says offline, on every tab.
     /// Regular width uses the sidebar, which has no accessory, so it keeps the banner.
     private var showsOfflineBanner: Bool {
-        guard viewModel.isOffline else { return false }
-        if #available(iOS 26, *), sizeClass == .compact { return false }
-        return true
+        viewModel.isOffline && !showsSyncAccessory
     }
 
     private var offlineBanner: some View {
@@ -361,7 +359,10 @@ struct UsageDashboardView: View {
                     ContentUnavailableView {
                         Label("Unable to Load Usage", systemImage: "exclamationmark.triangle.fill")
                     } description: {
-                        Text(error)
+                        // The tab-bar sync accessory already gives the reason.
+                        if !showsSyncAccessory {
+                            Text(error)
+                        }
                     } actions: {
                         Button("Retry") {
                             Task { await viewModel.refresh(force: true) }
@@ -379,6 +380,15 @@ struct UsageDashboardView: View {
             await viewModel.refresh(force: true)
         }
         #endif
+    }
+
+    /// Whether the iOS 26 tab-bar sync accessory is on screen. Regular width uses
+    /// the sidebar, which has no accessory.
+    private var showsSyncAccessory: Bool {
+        #if os(iOS)
+        if #available(iOS 26, *), sizeClass == .compact { return true }
+        #endif
+        return false
     }
 
     private var isLoadingState: Bool {
