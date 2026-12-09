@@ -266,20 +266,23 @@ struct MainNavigationView: View {
                         .tag(NavigationTarget.section(section))
                 }
 
-                Section(AppSection.providers.title) {
-                    ForEach(providers) { provider in
-                        // An explicit size, so the sidebar keeps the logo rather
-                        // than ProviderIcon's hidden placeholder symbol.
-                        Label {
-                            Text(provider.displayName)
-                        } icon: {
-                            #if os(macOS)
-                            ProviderIcon(provider, size: 16)
-                            #else
-                            ProviderIcon(provider, size: 18)
-                            #endif
+                // No heading over an empty list before any usage has arrived.
+                if !providers.isEmpty {
+                    Section(AppSection.providers.title) {
+                        ForEach(providers) { provider in
+                            // An explicit size, so the sidebar keeps the logo rather
+                            // than ProviderIcon's hidden placeholder symbol.
+                            Label {
+                                Text(provider.displayName)
+                            } icon: {
+                                #if os(macOS)
+                                ProviderIcon(provider, size: 16)
+                                #else
+                                ProviderIcon(provider, size: 18)
+                                #endif
+                            }
+                            .tag(NavigationTarget.provider(provider))
                         }
-                        .tag(NavigationTarget.provider(provider))
                     }
                 }
 
