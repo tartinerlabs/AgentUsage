@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Rebuild first-run setup: iPhone and iPad list the steps to take on your Mac and move on by themselves when usage arrives; the Mac lists the folders it reads, asks for the home folder, and ends by pointing to the menu bar
+- Say that Full Disk Access needs Agent Usage to be quit and reopened before it takes effect
 - Add a Spend screen with cost by period and by provider, the "Usage from" picker, and a Year in review link to Wrapped at the bottom
 - Move usage trends from the Mac dashboard to a History section in the sidebar, after Spend
 - Redesign the Usage screen around a one-line verdict on which limit, if any, runs out before it resets, with each provider as a grouped section

@@ -200,6 +200,11 @@ struct AgentUsageApp: App {
                     onboardingStore.complete()
                     dismissWindow(id: Constants.onboardingWindowID)
                 },
+                onOpenDashboard: {
+                    onboardingStore.complete()
+                    dismissWindow(id: Constants.onboardingWindowID)
+                    openMainWindow(to: .section(.dashboard))
+                },
                 onSkip: {
                     onboardingStore.skip()
                     dismissWindow(id: Constants.onboardingWindowID)

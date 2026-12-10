@@ -47,7 +47,8 @@ struct DataAccessSettingsPane: View {
             } footer: {
                 Text(
                     "\(Constants.appDisplayName) runs sandboxed, so macOS blocks reads from the folders where each "
-                        + "tool keeps its logs. Grant your home folder, or use Full Disk Access in Privacy & Security instead."
+                        + "tool keeps its logs. Grant your home folder, or turn on Full Disk Access in Privacy & Security "
+                        + "instead, then quit and reopen \(Constants.appDisplayName)."
                 )
             }
 

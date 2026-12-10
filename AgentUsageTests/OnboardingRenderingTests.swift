@@ -14,12 +14,13 @@ final class OnboardingRenderingTests: XCTestCase {
     func testMacOnboardingReference() throws {
         let view = DataAccessOnboardingView(
             onComplete: {},
+            onOpenDashboard: {},
             onSkip: {},
             detectsExistingAccess: false
         )
             .environment(\.colorScheme, .light)
         let renderer = ImageRenderer(content: view)
-        renderer.proposedSize = ProposedViewSize(width: 920, height: 680)
+        renderer.proposedSize = ProposedViewSize(width: 600, height: nil)
         renderer.scale = 2
 
         let image = try XCTUnwrap(renderer.nsImage)
