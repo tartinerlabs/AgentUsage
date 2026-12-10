@@ -64,12 +64,12 @@ claude auth login
 ```bash
 git clone https://github.com/tartinerlabs/AgentUsage.git
 cd AgentUsage
-open AgentUsage.xcodeproj
+open apps/apple/AgentUsage.xcodeproj
 # Select AgentUsage for macOS/iOS/iPadOS, or AgentUsageWidgetsExtension for widgets
 # Press ⌘B to build, ⌘R to run
 
 # Or via command line:
-xcodebuild -project AgentUsage.xcodeproj -scheme AgentUsage -configuration Release build
+xcodebuild -project apps/apple/AgentUsage.xcodeproj -scheme AgentUsage -configuration Release build
 ```
 
 ## Usage
@@ -127,12 +127,12 @@ MVVM with Swift Actors for thread safety, @Observable for reactive UI, and async
 
 ## Development
 
-**Structure:** AgentUsage/ (multiplatform app), AgentUsageWidgets/ (iOS widgets and Live Activity), AgentUsageTests/ and AgentUsageUITests/ (multiplatform tests), AgentUsageKit/ (shared package)
+**Structure:** a monorepo. The Apple app lives in apps/apple/: AgentUsage/ (multiplatform app), AgentUsageWidgets/ (iOS widgets and Live Activity), AgentUsageTests/ and AgentUsageUITests/ (multiplatform tests), AgentUsageKit/ (shared package)
 
 **Build:**
 ```bash
-xcodebuild -project AgentUsage.xcodeproj -scheme AgentUsage -configuration Release build
-xcodebuild -project AgentUsage.xcodeproj -scheme AgentUsage test
+xcodebuild -project apps/apple/AgentUsage.xcodeproj -scheme AgentUsage -configuration Release build
+xcodebuild -project apps/apple/AgentUsage.xcodeproj -scheme AgentUsage test
 ```
 
 ## Privacy & Security

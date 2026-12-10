@@ -50,7 +50,7 @@
 #
 #           - name: Build macOS app
 #             run: |
-#               xcodebuild -project AgentUsage.xcodeproj \
+#               xcodebuild -project apps/apple/AgentUsage.xcodeproj \
 #                 -scheme AgentUsage \
 #                 -configuration Debug \
 #                 -destination 'platform=macOS' \
@@ -61,7 +61,7 @@
 #
 #       - name: Test macOS app
 #         run: |
-#           xcodebuild -project AgentUsage.xcodeproj \
+#           xcodebuild -project apps/apple/AgentUsage.xcodeproj \
 #             -scheme AgentUsage \
 #             -configuration Debug \
 #             -destination 'platform=macOS' \
@@ -81,13 +81,13 @@
 #       - name: Resolve Swift package dependencies
 #         run: |
 #           xcodebuild -resolvePackageDependencies \
-#             -project AgentUsage.xcodeproj \
+#             -project apps/apple/AgentUsage.xcodeproj \
 #             -clonedSourcePackagesDirPath build/SourcePackages
 #
 #       - parallel:
 #           - name: Build iOS app and test bundles
 #             run: |
-#               xcodebuild -project AgentUsage.xcodeproj \
+#               xcodebuild -project apps/apple/AgentUsage.xcodeproj \
 #                 -scheme AgentUsage \
 #                 -configuration Debug \
 #                 -destination 'generic/platform=iOS Simulator' \
@@ -99,7 +99,7 @@
 #
 #           - name: Build widgets
 #             run: |
-#               xcodebuild -project AgentUsage.xcodeproj \
+#               xcodebuild -project apps/apple/AgentUsage.xcodeproj \
 #                 -scheme AgentUsageWidgetsExtension \
 #                 -configuration Debug \
 #                 -destination 'generic/platform=iOS Simulator' \

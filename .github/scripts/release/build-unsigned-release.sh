@@ -15,7 +15,7 @@ VERIFICATION_DIR="$RUNNER_TEMP/unsigned-archive-verification"
 rm -rf "$ARCHIVE_PATH" "$EXPORT_PATH" "$FINAL_ZIP" "$VERIFICATION_DIR"
 mkdir -p "$EXPORT_PATH" "$VERIFICATION_DIR"
 
-xcodebuild -project "$APP_NAME.xcodeproj" \
+xcodebuild -project "apps/apple/$APP_NAME.xcodeproj" \
   -scheme "$SCHEME" \
   -configuration Release \
   -destination "generic/platform=macOS" \

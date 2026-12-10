@@ -6,6 +6,13 @@ cannot infer by reading the code — everything else, read the code.
 AgentUsage is a multi-platform SwiftUI app (macOS menu bar + iOS/iPadOS
 dashboard + widgets) that monitors usage across several AI coding CLIs.
 
+## Layout
+
+This is a monorepo. The Xcode project and everything it builds (app, widgets,
+tests, `AgentUsageKit`, `Config/`, `Design/`, `.swiftlint.yml`) live in
+`apps/apple/`. Source paths below are relative to `apps/apple/`; the build
+commands run from the repository root.
+
 ## Design system
 
 There is no design document; the code is the source of truth. The palette lives
@@ -18,12 +25,12 @@ in `Utilities/Constants.swift`), not `Assets.xcassets`.
 The simulator destination strings that are actually used:
 
 ```bash
-xcodebuild -project AgentUsage.xcodeproj -scheme AgentUsage -configuration Debug build
-xcodebuild -project AgentUsage.xcodeproj -scheme AgentUsage test
+xcodebuild -project apps/apple/AgentUsage.xcodeproj -scheme AgentUsage -configuration Debug build
+xcodebuild -project apps/apple/AgentUsage.xcodeproj -scheme AgentUsage test
 
-xcodebuild -project AgentUsage.xcodeproj -scheme AgentUsage -configuration Debug \
+xcodebuild -project apps/apple/AgentUsage.xcodeproj -scheme AgentUsage -configuration Debug \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro' build
-xcodebuild -project AgentUsage.xcodeproj -scheme AgentUsage -configuration Debug \
+xcodebuild -project apps/apple/AgentUsage.xcodeproj -scheme AgentUsage -configuration Debug \
   -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M3)' build
 ```
 
@@ -171,5 +178,5 @@ live in `AgentUsageUI.xctestplan` — run them locally (and optionally point the
 iOS Cloud test action at that plan). A menu bar extra is not a reliable Cloud
 macOS UI destination. Much of the unit suite is `#if os(macOS)` (credentials,
 Codex/OpenCode log sources). Still run
-`xcodebuild -project AgentUsage.xcodeproj -scheme AgentUsage test` locally
+`xcodebuild -project apps/apple/AgentUsage.xcodeproj -scheme AgentUsage test` locally
 before merging macOS changes.
