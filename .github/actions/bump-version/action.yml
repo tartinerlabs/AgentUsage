@@ -32,10 +32,10 @@ runs:
         APP_NAME: ${{ inputs.app-name }}
         REPO: ${{ github.repository }}
       run: |
-        sed -i '' "s/^MARKETING_VERSION = .*/MARKETING_VERSION = $VERSION/" Config/Version.xcconfig
-        sed -i '' "s/^CURRENT_PROJECT_VERSION = .*/CURRENT_PROJECT_VERSION = $BUILD/" Config/Version.xcconfig
-        sed -i '' "s/MARKETING_VERSION = .*;/MARKETING_VERSION = $VERSION;/g" "$APP_NAME.xcodeproj/project.pbxproj"
-        sed -i '' "s/CURRENT_PROJECT_VERSION = .*;/CURRENT_PROJECT_VERSION = $BUILD;/g" "$APP_NAME.xcodeproj/project.pbxproj"
+        sed -i '' "s/^MARKETING_VERSION = .*/MARKETING_VERSION = $VERSION/" apps/apple/Config/Version.xcconfig
+        sed -i '' "s/^CURRENT_PROJECT_VERSION = .*/CURRENT_PROJECT_VERSION = $BUILD/" apps/apple/Config/Version.xcconfig
+        sed -i '' "s/MARKETING_VERSION = .*;/MARKETING_VERSION = $VERSION;/g" "apps/apple/$APP_NAME.xcodeproj/project.pbxproj"
+        sed -i '' "s/CURRENT_PROJECT_VERSION = .*;/CURRENT_PROJECT_VERSION = $BUILD;/g" "apps/apple/$APP_NAME.xcodeproj/project.pbxproj"
 
         DATE=$(date +%F)
         awk -v ver="$VERSION" -v date="$DATE" '

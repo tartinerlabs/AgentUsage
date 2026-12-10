@@ -14,12 +14,12 @@ new_repo() {
   local directory="$1"
   local version="$2"
   local build="$3"
-  mkdir -p "$directory/Config"
+  mkdir -p "$directory/apps/apple/Config"
   git -C "$directory" init -q
   git -C "$directory" config user.name "Release Test"
   git -C "$directory" config user.email "release-test@example.com"
-  printf 'MARKETING_VERSION = %s\nCURRENT_PROJECT_VERSION = %s\n' "$version" "$build" > "$directory/Config/Version.xcconfig"
-  git -C "$directory" add Config/Version.xcconfig
+  printf 'MARKETING_VERSION = %s\nCURRENT_PROJECT_VERSION = %s\n' "$version" "$build" > "$directory/apps/apple/Config/Version.xcconfig"
+  git -C "$directory" add apps/apple/Config/Version.xcconfig
   git -C "$directory" commit -qm "Initial release"
   git -C "$directory" tag "v$version"
 }
@@ -85,9 +85,9 @@ explicit_output=$(run_compute "$explicit_repo" patch)
 resume_repo="$root/resume"
 new_repo "$resume_repo" 1.2.3 10
 add_commit "$resume_repo" "Add provider"
-sed -i '' 's/MARKETING_VERSION = 1.2.3/MARKETING_VERSION = 1.3.0/' "$resume_repo/Config/Version.xcconfig"
-sed -i '' 's/CURRENT_PROJECT_VERSION = 10/CURRENT_PROJECT_VERSION = 11/' "$resume_repo/Config/Version.xcconfig"
-git -C "$resume_repo" add Config/Version.xcconfig
+sed -i '' 's/MARKETING_VERSION = 1.2.3/MARKETING_VERSION = 1.3.0/' "$resume_repo/apps/apple/Config/Version.xcconfig"
+sed -i '' 's/CURRENT_PROJECT_VERSION = 10/CURRENT_PROJECT_VERSION = 11/' "$resume_repo/apps/apple/Config/Version.xcconfig"
+git -C "$resume_repo" add apps/apple/Config/Version.xcconfig
 git -C "$resume_repo" commit -qm "Bump version to 1.3.0"
 resume_output=$(run_compute "$resume_repo" patch)
 [[ "$(output_value "$resume_output" version)" == "1.3.0" ]] || fail "untagged configured version should resume"

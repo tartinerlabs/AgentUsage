@@ -41,7 +41,7 @@ cat > "$EXPORT_OPTIONS" <<PLIST
 </plist>
 PLIST
 
-xcodebuild -project "$APP_NAME.xcodeproj" \
+xcodebuild -project "apps/apple/$APP_NAME.xcodeproj" \
   -scheme "$SCHEME" \
   -configuration Release \
   -destination "generic/platform=macOS" \

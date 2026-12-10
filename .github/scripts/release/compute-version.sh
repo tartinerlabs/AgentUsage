@@ -3,7 +3,7 @@
 set -euo pipefail
 
 BUMP_INPUT="${BUMP_INPUT:-auto}"
-VERSION_FILE="${VERSION_FILE:-Config/Version.xcconfig}"
+VERSION_FILE="${VERSION_FILE:-apps/apple/Config/Version.xcconfig}"
 OUTPUT_FILE="${GITHUB_OUTPUT:-/dev/stdout}"
 
 fail() {
