@@ -764,7 +764,11 @@ final class UsageViewModel {
     }
 
     private func providerUsageDictionary(from snapshots: [ProviderUsageSnapshot]) -> [Provider: ProviderUsageSnapshot] {
-        Dictionary(uniqueKeysWithValues: enabledProviderSnapshots(from: snapshots).map { ($0.provider, $0) })
+        // Synced payloads are not trusted to be unique per provider; keep the first.
+        Dictionary(
+            enabledProviderSnapshots(from: snapshots).map { ($0.provider, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
     }
 
     private func enabledProviderSnapshots(from snapshots: some Sequence<ProviderUsageSnapshot>) -> [ProviderUsageSnapshot] {

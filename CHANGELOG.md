@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Stop the widget settings and iPhone dashboard from crashing when synced usage repeats a provider or limit
 - Stop refreshing the Cursor and Grok sign-in tokens, which could sign those tools out; an expired session now waits for you to sign in again there
 - Show a link to Settings instead of an endless spinner when no provider reports usage
 - Stop showing usage in iPhone and iPad widgets after you disconnect Continuity Sync
