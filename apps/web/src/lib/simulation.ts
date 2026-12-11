@@ -1,4 +1,4 @@
-// A five-hour Claude session, replayed in about a minute and a half. One store
+// A five-hour Claude session, replayed in under a minute. One store
 // drives every simulated surface on the page: the menu bar, the popover, the
 // terminal, the phone, the widgets and the notifications.
 // Wording and pace rules follow the app (Pace.swift, PaceViews.swift,
@@ -16,7 +16,7 @@ export interface PaceResult {
 }
 
 const WINDOW = 5 * 3600; // Claude session window, seconds
-const SPEED = 225; // simulated seconds per real second: 5 h in 80 s
+const SPEED = 450; // simulated seconds per real second: 5 h in 40 s
 const RATE = 100 / 12000; // percent per simulated second: unattended, the limit lands at 3 h 20 m
 const START = 9 * 3600 + 41 * 60;
 const MIN_FRACTION = 0.25; // UsageWindow.minimumElapsedFractionForEstimate
