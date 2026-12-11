@@ -308,7 +308,10 @@ final class UsageViewModel {
 
     var refreshInterval: RefreshFrequency {
         get { refreshScheduler.refreshInterval }
-        set { refreshScheduler.refreshInterval = newValue }
+        set {
+            refreshScheduler.refreshInterval = newValue
+            Analytics.capture(.settingChanged, ["setting": "refresh_interval", "value": newValue.rawValue])
+        }
     }
 
     /// When auto-refresh fires next; `nil` for Manual, when stopped, or mid-refresh.
@@ -319,6 +322,7 @@ final class UsageViewModel {
     var showExtraUsageIndicators: Bool {
         didSet {
             defaults.set(showExtraUsageIndicators, forKey: "showExtraUsageIndicators")
+            Analytics.capture(.settingChanged, ["setting": "show_extra_usage", "value": showExtraUsageIndicators])
         }
     }
 
@@ -817,6 +821,7 @@ final class UsageViewModel {
         removeDisabledProviderState()
 
         if enabled {
+            Analytics.capture(.providerConnected, ["provider": provider.rawValue])
             await refresh(force: true)
             // Share it right away, as turning a provider off does, rather than
             // waiting for the automatic publish spacing.
@@ -867,6 +872,8 @@ final class UsageViewModel {
     // MARK: - Notifications
 
     func setNotificationsEnabled(_ enabled: Bool) async {
+        // Report the state that results: a denied permission leaves alerts off.
+        defer { Analytics.capture(.settingChanged, ["setting": "usage_alerts", "value": notificationsEnabled]) }
         notificationTestResult = nil
         guard enabled else {
             notificationsEnabled = false
@@ -916,6 +923,7 @@ final class UsageViewModel {
     }
 
     func setNotifyOnReset(_ enabled: Bool) async {
+        Analytics.capture(.settingChanged, ["setting": "reset_alerts", "value": enabled])
         var settings = NotificationSettings.load(defaults: defaults)
         settings.notifyOnReset = enabled
         settings.save(defaults: defaults)
@@ -957,6 +965,7 @@ final class UsageViewModel {
     }
 
     func setAutoPinLiveActivityAtLimit(_ enabled: Bool) async {
+        Analytics.capture(.settingChanged, ["setting": "live_activity_pin_at_limit", "value": enabled])
         autoPinLiveActivityAtLimit = enabled
         if enabled {
             liveActivityManager.clearDismissals()

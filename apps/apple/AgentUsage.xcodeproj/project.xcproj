@@ -15,6 +15,15 @@
     {
       "kind": "local",
       "path": "AgentUsageKit",
+    }, {
+      "kind": "remote",
+      "repository": "https://github.com/PostHog/posthog-ios",
+      "version": {
+        "up-to-next-major-version": "4.5.3",
+      },
+      "traits": [
+        "Surveys",
+      ],
     },
   ],
   "files": [
@@ -97,6 +106,10 @@
         {
           "product-name": "AgentUsageKit",
           "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "posthog-ios",
+          "product-name": "PostHog",
+          "build-phase": { "build-phase": "frameworks" },
         },
       ],
       "build-settings": {
@@ -159,6 +172,7 @@
         "LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]": "@executable_path/../Frameworks",
         "MACOSX_DEPLOYMENT_TARGET": "15.0",
         "OTHER_LDFLAGS": "-lsqlite3",
+        "POSTHOG_PROJECT_TOKEN": "",
         "PRODUCT_BUNDLE_IDENTIFIER": "com.tartinerlabs.AgentUsage",
         "PRODUCT_MODULE_NAME": "AgentUsage",
         "PRODUCT_NAME": "Agent Usage",

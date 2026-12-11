@@ -4,6 +4,8 @@
 <dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>PostHogProjectToken</key>
+	<string>$(POSTHOG_PROJECT_TOKEN)</string>
 	<!-- Direct-distribution updater configuration is dormant for App Store/TestFlight builds.
 	<key>SUEnableAutomaticChecks</key>
 	<true/>
