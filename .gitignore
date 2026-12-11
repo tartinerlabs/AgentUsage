@@ -20,3 +20,9 @@ sparkle_private_key
 
 # Sparkle appcast is a build artifact published to the gh-pages branch, not tracked on main
 appcast.xml
+
+# Turborepo
+.turbo/
+
+# Node
+node_modules/
