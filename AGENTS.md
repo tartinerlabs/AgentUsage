@@ -142,11 +142,20 @@ action, and update banners are commented at their former call sites. The
 Restore these pieces only for a separate direct-distribution build; App Store and
 TestFlight builds must continue using Apple's update path.
 
-**The GitHub Actions workflows cannot trigger.** `.github/workflows/ci.yml`,
-`release.yml`, and `pages.yml` contain zero non-comment lines, and a fully
-commented file registers no workflow. `gh workflow run release.yml`
-fails silently. CI, archiving, and distribution run on Xcode Cloud, configured in
-App Store Connect.
+**The GitHub Actions workflows cannot trigger.** `.github/workflows/release.yml`
+and `pages.yml` contain zero non-comment lines, and a fully commented file
+registers no workflow. They and `.github/actions` and `.github/scripts` are the
+remains of the Sparkle release pipeline (GitHub Release, appcast, `gh-pages`),
+kept for a future direct-distribution build. Signing and notarisation were
+removed from it because Xcode Cloud now notarises; `release.yml` still references
+the deleted steps and must be rewritten to start from the notarised zip before
+it is re-enabled. CI, archiving, and distribution run on Xcode
+Cloud, configured in App Store Connect: PR Validation (pull requests to `main`),
+TestFlight (pushes to `main`, Internal group only), and Production (`v*` tags:
+external TestFlight group on both platforms, plus a Notarize post-action on the
+macOS archive; download the notarised app from the build's Artifacts). External
+testing lives only on Production so that ordinary merges don't spend Beta App
+Review submissions.
 
 **Version lives only in `Config/Version.xcconfig`**, wired as the project-level
 base configuration for Debug and Release, so every target inherits
