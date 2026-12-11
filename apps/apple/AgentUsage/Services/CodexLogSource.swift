@@ -24,8 +24,10 @@ nonisolated struct CodexLogSourceDiagnostics: Equatable, Sendable {
 /// every completed response, whose `thread_token_usage` is cumulative for the session.
 /// Older rollouts only have `event_msg` payloads of type `token_count`
 /// (`info.total_token_usage`), which leave out remote compaction. We take the newest
-/// total per file and emit a single entry, attributed to the session's most recent
-/// `turn_context.model`.
+/// total per file and emit an entry attributed to the session's most recent
+/// `turn_context.model`. A session that spans several local days also gets one entry per
+/// earlier active day, from the total at the end of that day, so each day's usage is
+/// dated on that day.
 ///
 /// A fork, or the new rollout that reverting a thread starts, begins its running
 /// totals at the source thread's totals. The source's rollout already counts that
@@ -45,7 +47,7 @@ actor CodexLogSource: UsageLogSource {
 
     private struct CachedRollout: Sendable {
         let fingerprint: FileFingerprint
-        let entry: ProviderUsageEntry?
+        let entries: [ProviderUsageEntry]
     }
 
     private struct ReadStats: Sendable {
@@ -58,10 +60,42 @@ actor CodexLogSource: UsageLogSource {
     }
 
     private struct ParseResult: Sendable {
-        let entry: ProviderUsageEntry?
+        let entries: [ProviderUsageEntry]
         let reads: ReadStats
 
-        static let empty = ParseResult(entry: nil, reads: ReadStats())
+        static let empty = ParseResult(entries: [], reads: ReadStats())
+    }
+
+    /// One earlier local day of a session that spans several days.
+    private struct DayUsage: Sendable {
+        /// The day's newest record.
+        let timestamp: Date
+        let dayStart: Date
+        let usage: CodexCumulativeTokenUsage
+    }
+
+    /// A multi-day session's usage before the day of its newest record. Records never
+    /// change once written, so this is reused until the file shrinks or a new day starts.
+    private struct DaySplit: Sendable {
+        /// The session total at the end of the previous active day; nil when none.
+        let previousTotal: CodexCumulativeTokenUsage?
+        /// Usage of each earlier active day, newest first. The oldest one also carries
+        /// everything before the look-back horizon.
+        let earlierDays: [DayUsage]
+    }
+
+    /// Reverse-scan state for the running total at the end of one earlier day.
+    private struct DaySegment {
+        let dayStart: Date
+        /// The day's newest record.
+        let timestamp: Date
+        var scan = CodexUsageRecordScan()
+    }
+
+    private struct CachedDaySplit: Sendable {
+        let byteCount: UInt64
+        let latestDayStart: Date
+        let split: DaySplit
     }
 
     /// The source rollout prefix a Referenced fork or a reverted thread continues from
@@ -118,6 +152,7 @@ actor CodexLogSource: UsageLogSource {
     /// Rollouts that forks and reverts inherit from. Refreshed on every fetch.
     private var rolloutURLsByID: [String: URL] = [:]
     private var cachedInheritedUsage: [URL: CachedInheritedUsage] = [:]
+    private var cachedDaySplits: [URL: CachedDaySplit] = [:]
     private var diagnostics = CodexLogSourceDiagnostics()
 
     private let isoFormatter: ISO8601DateFormatter = {
@@ -152,11 +187,11 @@ actor CodexLogSource: UsageLogSource {
         entries.reserveCapacity(files.count)
 
         for file in files {
-            let entry: ProviderUsageEntry?
+            let fileEntries: [ProviderUsageEntry]
             if let cached = cachedRollouts[file.url],
                cached.fingerprint == file.fingerprint {
                 nextDiagnostics.cacheHitCount += 1
-                entry = cached.entry
+                fileEntries = cached.entries
             } else {
                 let result = parseRollout(file)
                 nextDiagnostics.parsedFileCount += 1
@@ -167,14 +202,12 @@ actor CodexLogSource: UsageLogSource {
                 )
                 cachedRollouts[file.url] = CachedRollout(
                     fingerprint: file.fingerprint,
-                    entry: result.entry
+                    entries: result.entries
                 )
-                entry = result.entry
+                fileEntries = result.entries
             }
 
-            if let entry, entry.timestamp >= since {
-                entries.append(entry)
-            }
+            entries.append(contentsOf: fileEntries.filter { $0.timestamp >= since })
         }
 
         // A narrow consumer (the 30-day cost view) must not evict unchanged
@@ -192,6 +225,9 @@ actor CodexLogSource: UsageLogSource {
                     && cached.fingerprint.modificationDate >= retentionCutoff)
         }
         cachedInheritedUsage = cachedInheritedUsage.filter { url, _ in
+            cachedRollouts[url] != nil
+        }
+        cachedDaySplits = cachedDaySplits.filter { url, _ in
             cachedRollouts[url] != nil
         }
         diagnostics = nextDiagnostics
@@ -339,39 +375,191 @@ actor CodexLogSource: UsageLogSource {
                 )
             }
         } catch {
-            return ParseResult(entry: nil, reads: reads)
+            return ParseResult(entries: [], reads: reads)
         }
 
         guard let total = tokenScan.sessionTotal(
             inheritedTokenCount: inherited?.total,
             inheritedRecord: inherited?.record
         ) else {
-            return ParseResult(entry: nil, reads: reads)
+            return ParseResult(entries: [], reads: reads)
         }
 
-        // Codex: total = input + output; `input` includes cached, `output` includes reasoning.
-        // Split into disjoint components so totals/cost don't double-count.
-        let tokens = TokenCount(
-            inputTokens: max(0, total.inputTokens - total.cachedInputTokens),
-            outputTokens: max(0, total.outputTokens - total.reasoningOutputTokens),
-            cacheCreationTokens: 0,
-            cacheReadTokens: total.cachedInputTokens,
-            reasoningTokens: total.reasoningOutputTokens
-        )
+        let timestamp = latestTimestamp ?? file.fingerprint.modificationDate
+        // The totals are cumulative, so a session that spans several days is split into
+        // one entry per active day. Otherwise all of it would land on its newest day.
+        let latestDayStart = Calendar.current.startOfDay(for: timestamp)
+        var split: DaySplit?
+        if let startedAt = metadataProbe.startedAt, startedAt < latestDayStart {
+            split = daySplit(
+                for: file,
+                handle: handle,
+                ownRecordsOffset: inherited?.ownRecordsOffset ?? 0,
+                latestDayStart: latestDayStart,
+                inherited: inherited,
+                reads: &reads
+            )
+        }
+        let latestDayUsage = split?.previousTotal.map { total.excluding(inherited: $0) } ?? total
 
-        let entry = ProviderUsageEntry(
-            provider: .codex,
-            model: latestModel ?? "gpt-5-codex",
-            pricingProviderKey: "openai",
-            tokens: tokens,
-            timestamp: latestTimestamp ?? file.fingerprint.modificationDate,
-            // A reverted thread's rollouts share the thread ID. Each counts its own usage.
-            dedupKey: "codex:\(identifiers.rollout)",
-            sessionID: identifiers.thread,
-            effortLevel: latestEffortLevel,
-            isSubagentSession: metadataProbe.isSubagentSession
+        func entry(
+            usage: CodexCumulativeTokenUsage,
+            timestamp: Date,
+            dedupKey: String
+        ) -> ProviderUsageEntry {
+            // Codex: total = input + output; `input` includes cached, `output` includes reasoning.
+            // Split into disjoint components so totals/cost don't double-count.
+            let tokens = TokenCount(
+                inputTokens: max(0, usage.inputTokens - usage.cachedInputTokens),
+                outputTokens: max(0, usage.outputTokens - usage.reasoningOutputTokens),
+                cacheCreationTokens: 0,
+                cacheReadTokens: usage.cachedInputTokens,
+                reasoningTokens: usage.reasoningOutputTokens
+            )
+            return ProviderUsageEntry(
+                provider: .codex,
+                model: latestModel ?? "gpt-5-codex",
+                pricingProviderKey: "openai",
+                tokens: tokens,
+                timestamp: timestamp,
+                dedupKey: dedupKey,
+                sessionID: identifiers.thread,
+                effortLevel: latestEffortLevel,
+                isSubagentSession: metadataProbe.isSubagentSession
+            )
+        }
+
+        // A reverted thread's rollouts share the thread ID. Each counts its own usage.
+        var entries = [
+            entry(usage: latestDayUsage, timestamp: timestamp, dedupKey: "codex:\(identifiers.rollout)")
+        ]
+        for day in split?.earlierDays ?? [] {
+            entries.append(entry(
+                usage: day.usage,
+                timestamp: day.timestamp,
+                dedupKey: "codex:\(identifiers.rollout):\(Int(day.dayStart.timeIntervalSince1970))"
+            ))
+        }
+        return ParseResult(entries: entries, reads: reads)
+    }
+
+    /// How far back a multi-day session is split by day. Older usage stays on the newest
+    /// day before this, outside every per-day view, so the scan does not read the whole
+    /// history of a long-lived session.
+    private static let daySplitHorizonDays = 32
+
+    /// Finds the session's running total at the end of each earlier active day by scanning
+    /// back from the newest record of that day, as the tail scan does for the whole file.
+    private func daySplit(
+        for file: RolloutFile,
+        handle: FileHandle,
+        ownRecordsOffset: UInt64,
+        latestDayStart: Date,
+        inherited: InheritedUsage?,
+        reads: inout ReadStats
+    ) -> DaySplit? {
+        let byteCount = UInt64(file.fingerprint.size)
+        if let cached = cachedDaySplits[file.url],
+           cached.latestDayStart == latestDayStart,
+           cached.byteCount <= byteCount {
+            return cached.split
+        }
+
+        let calendar = Calendar.current
+        let horizon = calendar.date(
+            byAdding: .day,
+            value: -Self.daySplitHorizonDays,
+            to: calendar.startOfDay(for: Date())
+        ) ?? latestDayStart
+        var segments: [DaySegment] = []
+        var boundary = latestDayStart
+        var boundaryPrefix = utcSecondPrefix(of: boundary)
+
+        do {
+            try scanRecordsBackward(
+                handle: handle,
+                from: byteCount,
+                to: ownRecordsOffset,
+                reads: &reads
+            ) { line in
+                if let recordTimestamp = timestamp(ofRecord: line, before: boundaryPrefix),
+                   recordTimestamp < boundary {
+                    let dayStart = calendar.startOfDay(for: recordTimestamp)
+                    segments.append(DaySegment(dayStart: dayStart, timestamp: recordTimestamp))
+                    boundary = dayStart
+                    boundaryPrefix = utcSecondPrefix(of: dayStart)
+                }
+                guard segments.contains(where: { !$0.scan.isComplete }),
+                      let record = lineageRecord(in: line) else {
+                    return boundary < horizon && segments.allSatisfy { $0.scan.isComplete }
+                }
+                for index in segments.indices where !segments[index].scan.isComplete {
+                    switch record {
+                    case let .tokenCount(total, _):
+                        segments[index].scan.recordTokenCount(total)
+                    case let .usageRecord(threadTotal):
+                        segments[index].scan.recordUsageRecord(threadTotal)
+                    case .turnContext:
+                        segments[index].scan.recordTurnContext()
+                    case .settingsApplied:
+                        break
+                    }
+                }
+                return boundary < horizon && segments.allSatisfy { $0.scan.isComplete }
+            }
+        } catch {
+            return nil
+        }
+
+        let totals = segments.map {
+            $0.scan.sessionTotal(
+                inheritedTokenCount: inherited?.total,
+                inheritedRecord: inherited?.record
+            )
+        }
+        var earlierDays: [DayUsage] = []
+        for (index, segment) in segments.enumerated() {
+            guard let total = totals[index] else { continue }
+            let older = totals[(index + 1)...].lazy.compactMap { $0 }.first
+            let usage = older.map { total.excluding(inherited: $0) } ?? total
+            guard usage.inputTokens + usage.outputTokens > 0 else { continue }
+            earlierDays.append(DayUsage(timestamp: segment.timestamp, dayStart: segment.dayStart, usage: usage))
+        }
+        let split = DaySplit(
+            previousTotal: totals.lazy.compactMap { $0 }.first,
+            earlierDays: earlierDays
         )
-        return ParseResult(entry: entry, reads: reads)
+        cachedDaySplits[file.url] = CachedDaySplit(
+            byteCount: byteCount,
+            latestDayStart: latestDayStart,
+            split: split
+        )
+        return split
+    }
+
+    /// Codex writes `{"timestamp":"<UTC ISO 8601>",…` at the start of every record. The
+    /// first 19 characters of that UTC time sort like the time itself, so records on or
+    /// after `boundaryPrefix` are skipped without parsing a date.
+    private func timestamp(ofRecord record: Data, before boundaryPrefix: Data?) -> Date? {
+        let prefixLength = Self.recordTimestampPrefix.count
+        guard record.count >= prefixLength + 20,
+              record.starts(with: Self.recordTimestampPrefix) else { return nil }
+        let start = record.index(record.startIndex, offsetBy: prefixLength)
+        let seconds = record[start..<record.index(start, offsetBy: 19)]
+        let afterSeconds = record[record.index(start, offsetBy: 19)]
+        if let boundaryPrefix,
+           afterSeconds == UInt8(ascii: ".") || afterSeconds == UInt8(ascii: "Z"),
+           !seconds.lexicographicallyPrecedes(boundaryPrefix) {
+            return nil
+        }
+        let tail = record[start...]
+        guard let end = tail.prefix(40).firstIndex(of: UInt8(ascii: "\"")) else { return nil }
+        return date(from: String(decoding: record[start..<end], as: UTF8.self))
+    }
+
+    /// `yyyy-MM-ddTHH:mm:ss` of `date` in UTC.
+    private func utcSecondPrefix(of date: Date) -> Data {
+        Data(isoFormatterNoFraction.string(from: date).utf8.prefix(19))
     }
 
     /// Visits complete JSONL records from `end` back to `start`, newest first, until
@@ -586,6 +774,7 @@ actor CodexLogSource: UsageLogSource {
     private static let subagentThreadMarker = Data(#""thread_source":"subagent""#.utf8)
     private static let subagentSourceMarker = Data(#""source":{"subagent""#.utf8)
     private static let metadataProbeSize = 8 * 1_024
+    private static let recordTimestampPrefix = Data(#"{"timestamp":""#.utf8)
 
     /// `session_meta` is the first rollout record. It can contain megabytes of
     /// base instructions, but its identity and source fields occur near the
@@ -595,25 +784,29 @@ actor CodexLogSource: UsageLogSource {
         handle: FileHandle,
         fileSize: Int64,
         reads: inout ReadStats
-    ) -> (isSubagentSession: Bool, isFork: Bool) {
+    ) -> (isSubagentSession: Bool, isFork: Bool, startedAt: Date?) {
         do {
             try handle.seek(toOffset: 0)
             let count = min(Self.metadataProbeSize, Int(fileSize))
             guard let prefix = try handle.read(upToCount: count) else {
-                return (false, false)
+                return (false, false, nil)
             }
             reads.bytesRead += prefix.count
             reads.buffered(prefix.count)
             guard prefix.range(of: Self.sessionMetaMarker) != nil else {
-                return (false, false)
+                return (false, false, nil)
             }
             let isSubagent = prefix.range(of: Self.subagentThreadMarker) != nil
                 || prefix.range(of: Self.subagentSourceMarker) != nil
             // A copied fork can repeat its source's `session_meta` as a later record.
             let firstRecord = prefix.firstIndex(of: 0x0A).map { prefix[..<$0] } ?? prefix
-            return (isSubagent, firstRecord.range(of: Self.forkedFromMarker) != nil)
+            return (
+                isSubagent,
+                firstRecord.range(of: Self.forkedFromMarker) != nil,
+                timestamp(ofRecord: Data(firstRecord), before: nil)
+            )
         } catch {
-            return (false, false)
+            return (false, false, nil)
         }
     }
 

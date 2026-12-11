@@ -54,7 +54,10 @@ final class MenuBarSettingsManager {
         static let codex = "menuBarShowCodex"
     }
 
-    private static let currentSchemaVersion = 1
+    private static let currentSchemaVersion = 2
+    /// Grok's default before schema 2. SuperGrok accounts report only the weekly pool,
+    /// so this pin alone hid Grok from the strip.
+    private static let legacyGrokDefaultPins: [UsageWindowID] = ["grok.monthly"]
 
     private let defaults: UserDefaults
     private var pinnedWindowsByProvider: [Provider: [UsageWindowID]]
@@ -66,11 +69,21 @@ final class MenuBarSettingsManager {
             defaults.object(forKey: Key.maximumProviders) as? Int ?? Self.defaultMaximumProviders
         )
 
-        if defaults.integer(forKey: Key.schemaVersion) >= Self.currentSchemaVersion {
+        let storedSchemaVersion = defaults.integer(forKey: Key.schemaVersion)
+        if storedSchemaVersion >= 1 {
             self.pinnedWindowsByProvider = Self.loadCurrentPins(from: defaults)
         } else {
             self.pinnedWindowsByProvider = Self.migrateLegacyPins(from: defaults)
             persistAllPins()
+        }
+
+        if storedSchemaVersion < Self.currentSchemaVersion {
+            // Schema 2: move an untouched Grok default onto the weekly pool.
+            if pinnedWindows(for: .grok) == Self.legacyGrokDefaultPins {
+                let pins = Self.defaultPins(for: .grok)
+                pinnedWindowsByProvider[.grok] = pins
+                defaults.set(pins.map(\.rawValue), forKey: Self.storageKey(for: .grok))
+            }
             defaults.set(Self.currentSchemaVersion, forKey: Key.schemaVersion)
         }
     }
@@ -82,7 +95,8 @@ final class MenuBarSettingsManager {
         case .codex: [.codexFiveHour, .codexWeekly].map(id)
         case .openCode, .openCodeGo: [.openCodeGoFiveHour, .openCodeGoWeekly].map(id)
         case .cursor: ["cursor.total"]
-        case .grok: ["grok.monthly"]
+        // SuperGrok reports a weekly pool; the monthly window appears only without one.
+        case .grok: [id(.grokWeekly), "grok.monthly"]
         case .gemini, .antigravity: [] // Model quota IDs are discovered from the account.
         }
     }

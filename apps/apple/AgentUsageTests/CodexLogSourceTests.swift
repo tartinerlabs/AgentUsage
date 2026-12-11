@@ -1104,6 +1104,67 @@ extension CodexLogSourceTests {
         #expect(diagnostics.bytesRead < 64 * 1_024)
     }
 
+    @Test func multiDaySessionPutsEachDaysUsageOnThatDay() async throws {
+        let directory = try Self.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sessionID = "019f8c21-5d3e-7a10-9c4b-6e2f0d8a1b40"
+        let file = directory.appendingPathComponent("rollout-2026-12-01T09-00-00-\(sessionID).jsonl")
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let twoDaysAgo = try #require(calendar.date(byAdding: .day, value: -2, to: today)) + 10 * 3_600
+        let yesterday = try #require(calendar.date(byAdding: .day, value: -1, to: today)) + 10 * 3_600
+        let laterToday = today + 600
+        let first = Usage(input: 10_000, cached: 2_000, output: 800, reasoning: 200)
+        let second = Usage(input: 20_000, cached: 15_000, output: 1_200, reasoning: 300)
+        let third = Usage(input: 30_000, cached: 25_000, output: 1_600, reasoning: 400)
+        try Self.write(Self.rollout([
+            Self.sessionMeta(id: sessionID, timestamp: twoDaysAgo - 60),
+            Self.turnContext(model: "gpt-5.5"),
+            Self.usageRecord(threadID: sessionID, response: "resp-1", usage: first, threadUsage: first, timestamp: twoDaysAgo),
+            Self.codexTokenCount(total: first, last: first, timestamp: twoDaysAgo),
+            Self.turnContext(model: "gpt-5.5"),
+            Self.usageRecord(
+                threadID: sessionID,
+                turn: "turn-2",
+                response: "resp-2",
+                usage: second,
+                threadUsage: first + second,
+                timestamp: yesterday
+            ),
+            Self.codexTokenCount(total: first + second, last: second, timestamp: yesterday),
+            Self.turnContext(model: "gpt-5.5"),
+            Self.usageRecord(
+                threadID: sessionID,
+                turn: "turn-3",
+                response: "resp-3",
+                usage: third,
+                threadUsage: first + second + third,
+                timestamp: laterToday
+            ),
+            Self.codexTokenCount(total: first + second + third, last: third, timestamp: laterToday),
+        ]), to: file)
+
+        let source = CodexLogSource(directories: [directory], readChunkSize: 97)
+        let entries = try await source.fetchEntries(since: .distantPast)
+        let latest = try #require(entries.first { $0.dedupKey == "codex:\(sessionID)" })
+        let earlier = entries
+            .filter { $0.dedupKey != latest.dedupKey }
+            .sorted { $0.timestamp < $1.timestamp }
+
+        // Each day's entry holds only that day's usage, so today is not charged for the session.
+        #expect(entries.count == 3)
+        #expect(Self.reported(latest.tokens) == Self.reported(third))
+        #expect(latest.timestamp == laterToday)
+        #expect(earlier.map { Self.reported($0.tokens) } == [Self.reported(first), Self.reported(second)])
+        #expect(earlier.map(\.timestamp) == [twoDaysAgo, yesterday])
+        #expect(earlier.last?.dedupKey
+            == "codex:\(sessionID):\(Int(calendar.startOfDay(for: yesterday).timeIntervalSince1970))")
+        #expect(entries.allSatisfy { $0.sessionID == sessionID })
+
+        let todayOnly = try await source.fetchEntries(since: today)
+        #expect(todayOnly.map(\.dedupKey) == ["codex:\(sessionID)"])
+    }
+
     @Test func resumedSessionKeepsUsageFromBeforeRecords() async throws {
         let directory = try Self.temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

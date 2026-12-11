@@ -308,7 +308,6 @@ struct CursorUsageServiceTests {
         let keychainAccess = Self.jwt(subject: "auth0|keychain", expiration: now.addingTimeInterval(3_600))
         let database = try Self.writeStateDatabase(values: [
             Constants.cursorStateAccessTokenKey: sqliteAccess,
-            Constants.cursorStateRefreshTokenKey: "sqlite-refresh",
             Constants.cursorStateMembershipTypeKey: "pro",
         ])
         let before = try FileManager.default.attributesOfItem(atPath: database.path)[.modificationDate] as? Date
@@ -317,7 +316,6 @@ struct CursorUsageServiceTests {
             keychainReader: { service in
                 switch service {
                 case Constants.cursorKeychainAccessTokenService: keychainAccess
-                case Constants.cursorKeychainRefreshTokenService: "keychain-refresh"
                 default: nil
                 }
             }
@@ -387,13 +385,11 @@ struct CursorUsageServiceTests {
                 [
                     CursorAuth(
                         accessToken: stale,
-                        refreshToken: nil,
                         source: .sqlite,
                         membershipType: "pro"
                     ),
                     CursorAuth(
                         accessToken: valid,
-                        refreshToken: nil,
                         source: .keychain,
                         membershipType: nil
                     ),
@@ -410,75 +406,8 @@ struct CursorUsageServiceTests {
         #expect(recorder.requests.filter { $0.url == Constants.cursorUsageURL }.count == 2)
     }
 
-    @Test func refreshesAfterUnauthorizedAndRetainsRotatedTokensOnlyInMemory() async throws {
-        let original = Self.jwt(subject: "auth0|user-1", expiration: now.addingTimeInterval(3_600))
-        let refreshed = Self.jwt(subject: "auth0|user-1", expiration: now.addingTimeInterval(1_800))
-        let newest = Self.jwt(subject: "auth0|user-1", expiration: now.addingTimeInterval(7_200))
-        let clock = TestClock(now)
-        let recorder = RequestRecorder()
-        let service = CursorUsageService(
-            session: Self.mockSession { request in
-                recorder.record(request)
-                if request.url == Constants.cursorTokenRefreshURL {
-                    let body = String(data: request.httpBody ?? Data(), encoding: .utf8) ?? ""
-                    if body.contains("rotated-refresh") {
-                        return Self.response(
-                            request,
-                            status: 200,
-                            body: #"{"access_token":"\#(newest)","refresh_token":"newest-refresh"}"#
-                        )
-                    }
-                    return Self.response(
-                        request,
-                        status: 200,
-                        body: #"{"access_token":"\#(refreshed)","refresh_token":"rotated-refresh"}"#
-                    )
-                }
-                if request.url == Constants.cursorUsageURL {
-                    let bearer = request.value(forHTTPHeaderField: "Authorization")
-                    if bearer == "Bearer \(original)" {
-                        return Self.response(request, status: 401)
-                    }
-                    return Self.response(request, status: 200, body: Self.primaryBody(now: clock.value))
-                }
-                return Self.response(request, status: 404)
-            },
-            authLoader: {
-                [
-                    CursorAuth(
-                        accessToken: original,
-                        refreshToken: "original-refresh",
-                        source: .sqlite,
-                        membershipType: "pro"
-                    ),
-                ]
-            },
-            now: { clock.value },
-            calendar: Self.utcCalendar
-        )
-
-        #expect(try await service.fetchSnapshot()?.windows.first?.utilization == 42)
-        clock.value = now.addingTimeInterval(1_600)
-        #expect(try await service.fetchSnapshot()?.windows.first?.utilization == 42)
-
-        let refreshBodies = recorder.requests
-            .filter { $0.url == Constants.cursorTokenRefreshURL }
-            .compactMap(\.httpBody)
-            .compactMap { String(data: $0, encoding: .utf8) }
-        #expect(refreshBodies.count == 2)
-        guard refreshBodies.count == 2 else { return }
-        #expect(refreshBodies[0].contains("original-refresh"))
-        #expect(refreshBodies[1].contains("rotated-refresh"))
-        let usageAuthorizations = recorder.requests
-            .filter { $0.url == Constants.cursorUsageURL }
-            .compactMap { $0.value(forHTTPHeaderField: "Authorization") }
-        #expect(usageAuthorizations.contains("Bearer \(refreshed)"))
-        #expect(usageAuthorizations.contains("Bearer \(newest)"))
-    }
-
-    @Test func rejectsRotatedAccessTokenForDifferentSubject() async throws {
-        let original = Self.jwt(subject: "auth0|local-user", expiration: now.addingTimeInterval(3_600))
-        let other = Self.jwt(subject: "auth0|other-user", expiration: now.addingTimeInterval(3_600))
+    @Test func unauthorizedReturnsNilWithoutRefreshingToken() async throws {
+        let token = Self.jwt(subject: "auth0|user-1", expiration: now.addingTimeInterval(3_600))
         let recorder = RequestRecorder()
         let service = CursorUsageService(
             session: Self.mockSession { request in
@@ -486,34 +415,37 @@ struct CursorUsageServiceTests {
                 if request.url == Constants.cursorUsageURL {
                     return Self.response(request, status: 401)
                 }
-                if request.url == Constants.cursorTokenRefreshURL {
-                    return Self.response(
-                        request,
-                        status: 200,
-                        body: #"{"access_token":"\#(other)","refresh_token":"other-refresh"}"#
-                    )
-                }
                 return Self.response(request, status: 404)
             },
             authLoader: {
-                [
-                    CursorAuth(
-                        accessToken: original,
-                        refreshToken: "refresh",
-                        source: .sqlite,
-                        membershipType: "pro"
-                    ),
-                ]
+                [CursorAuth(accessToken: token, source: .sqlite, membershipType: "pro")]
             },
             now: { now },
             calendar: Self.utcCalendar
         )
 
         #expect(try await service.fetchSnapshot() == nil)
-        let authorizations = recorder.requests.compactMap {
-            $0.value(forHTTPHeaderField: "Authorization")
-        }
-        #expect(authorizations.contains("Bearer \(other)") == false)
+        #expect(recorder.requests.map(\.url) == [Constants.cursorUsageURL])
+        #expect(recorder.requests.contains { $0.url?.path.contains("oauth") == true } == false)
+    }
+
+    @Test func expiredAccessTokenSkipsNetwork() async throws {
+        let expired = Self.jwt(subject: "auth0|user-1", expiration: now.addingTimeInterval(-60))
+        let recorder = RequestRecorder()
+        let service = CursorUsageService(
+            session: Self.mockSession { request in
+                recorder.record(request)
+                return Self.response(request, status: 500)
+            },
+            authLoader: {
+                [CursorAuth(accessToken: expired, source: .sqlite, membershipType: "pro")]
+            },
+            now: { now },
+            calendar: Self.utcCalendar
+        )
+
+        #expect(try await service.fetchSnapshot() == nil)
+        #expect(recorder.requests.isEmpty)
     }
 
     @Test func optionalPlanFailureDoesNotDiscardPrimarySnapshot() async throws {
@@ -536,7 +468,6 @@ struct CursorUsageServiceTests {
                 [
                     CursorAuth(
                         accessToken: token,
-                        refreshToken: nil,
                         source: .sqlite,
                         membershipType: "pro"
                     ),
@@ -577,7 +508,6 @@ struct CursorUsageServiceTests {
                 [
                     CursorAuth(
                         accessToken: token,
-                        refreshToken: nil,
                         source: .sqlite,
                         membershipType: "enterprise"
                     ),
@@ -606,7 +536,6 @@ struct CursorUsageServiceTests {
                 [
                     CursorAuth(
                         accessToken: token,
-                        refreshToken: "secret-refresh",
                         source: .sqlite,
                         membershipType: "pro"
                     ),
@@ -627,22 +556,19 @@ struct CursorUsageServiceTests {
             #expect(code == 503)
             let description = error.localizedDescription
             #expect(description.contains(token) == false)
-            #expect(description.contains("secret-refresh") == false)
             #expect(description.contains("response-body-must-not-escape") == false)
         } catch {
             Issue.record("Unexpected error: \(error)")
         }
     }
 
-    @Test func jwtExpiryDrivesProactiveRefreshWindow() {
-        let near = Self.jwt(subject: "auth0|user", expiration: now.addingTimeInterval(299))
-        let far = Self.jwt(subject: "auth0|user", expiration: now.addingTimeInterval(301))
+    @Test func jwtExpiryAndSubjectAreRead() {
+        let valid = Self.jwt(subject: "auth0|user", expiration: now.addingTimeInterval(1))
         let expired = Self.jwt(subject: "auth0|user", expiration: now.addingTimeInterval(-1))
 
-        #expect(CursorUsageService.needsRefresh(near, now: now))
-        #expect(CursorUsageService.needsRefresh(far, now: now) == false)
+        #expect(CursorUsageService.isExpired(valid, now: now) == false)
         #expect(CursorUsageService.isExpired(expired, now: now))
-        #expect(CursorToken.subject(near) == "auth0|user")
+        #expect(CursorToken.subject(valid) == "auth0|user")
     }
 
     // MARK: - Helpers
@@ -761,20 +687,6 @@ private final class RequestRecorder: @unchecked Sendable {
         lock.withLock {
             storedRequests.append(request)
         }
-    }
-}
-
-private final class TestClock: @unchecked Sendable {
-    private let lock = NSLock()
-    private var storedValue: Date
-
-    init(_ value: Date) {
-        storedValue = value
-    }
-
-    var value: Date {
-        get { lock.withLock { storedValue } }
-        set { lock.withLock { storedValue = newValue } }
     }
 }
 

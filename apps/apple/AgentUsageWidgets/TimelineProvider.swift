@@ -18,11 +18,47 @@ enum WidgetTimelineLoader {
     /// provider-neutral App Group cache. A modern provider-only record must not
     /// be combined with an older cached snapshot.
     static func currentSnapshots() async -> [ProviderUsageSnapshot] {
+        // After Disconnect the app clears the cache; never fetch or re-save usage.
+        guard !WidgetDataStorage.shared.isConnectionRevoked else { return [] }
         if let synced = await syncedPayload() {
+            // The user can disconnect while the fetch is in flight.
+            guard !WidgetDataStorage.shared.isConnectionRevoked else { return [] }
             WidgetDataStorage.shared.save(synced)
             return synced.providerSnapshots
         }
         return WidgetDataManager.load()
+    }
+
+    /// Cached usage, or in the widget gallery (`isPreview`) with nothing cached,
+    /// a fabricated Claude sample so the gallery doesn't show "No usage data".
+    /// Never used for a placed widget's timeline.
+    static func previewSnapshots(
+        isPreview: Bool,
+        cached: [ProviderUsageSnapshot] = WidgetDataManager.load(),
+        now: Date = .now
+    ) -> [ProviderUsageSnapshot] {
+        guard isPreview, cached.isEmpty else { return cached }
+        return [gallerySample(now: now)]
+    }
+
+    static func gallerySample(now: Date) -> ProviderUsageSnapshot {
+        ProviderUsageSnapshot(
+            provider: .claude,
+            windows: [
+                UsageWindow(
+                    utilization: 42,
+                    resetsAt: now.addingTimeInterval(2.5 * 60 * 60),
+                    windowType: .session
+                ),
+                UsageWindow(
+                    utilization: 28,
+                    resetsAt: now.addingTimeInterval(4 * 24 * 60 * 60),
+                    windowType: .opus
+                ),
+            ],
+            planName: "Max",
+            fetchedAt: now
+        )
     }
 
     static func timeline(
@@ -65,13 +101,13 @@ enum WidgetTimelineLoader {
 
 struct HomeScreenTimelineProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> WidgetEntry {
-        WidgetEntry(date: .now, snapshots: WidgetDataManager.load())
+        WidgetEntry(date: .now, snapshots: WidgetTimelineLoader.previewSnapshots(isPreview: true))
     }
 
     func snapshot(for configuration: ConfigurationAppIntent, in context: Context) async -> WidgetEntry {
         WidgetEntry(
             date: .now,
-            snapshots: WidgetDataManager.load(),
+            snapshots: WidgetTimelineLoader.previewSnapshots(isPreview: context.isPreview),
             selection: configuration.selection
         )
     }
@@ -87,13 +123,13 @@ struct HomeScreenTimelineProvider: AppIntentTimelineProvider {
 
 struct LockScreenTimelineProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> WidgetEntry {
-        WidgetEntry(date: .now, snapshots: WidgetDataManager.load())
+        WidgetEntry(date: .now, snapshots: WidgetTimelineLoader.previewSnapshots(isPreview: true))
     }
 
     func snapshot(for configuration: ConfigurationAppIntent, in context: Context) async -> WidgetEntry {
         WidgetEntry(
             date: .now,
-            snapshots: WidgetDataManager.load(),
+            snapshots: WidgetTimelineLoader.previewSnapshots(isPreview: context.isPreview),
             selection: configuration.selection
         )
     }

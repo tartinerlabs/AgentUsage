@@ -97,8 +97,10 @@ struct WidgetUsageWindowEntity: AppEntity {
 
 struct WidgetUsageWindowQuery: EntityQuery {
     func entities(for identifiers: [WidgetUsageWindowEntity.ID]) async throws -> [WidgetUsageWindowEntity] {
+        // Snapshot data can repeat a window ID; keep the first instead of trapping.
         let knownEntities = Dictionary(
-            uniqueKeysWithValues: entities(includeExpired: true).map { ($0.id, $0) }
+            entities(includeExpired: true).map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
         )
         return identifiers.compactMap { identifier in
             knownEntities[identifier] ?? WidgetUsageWindowEntity(identifier: identifier)

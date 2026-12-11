@@ -233,7 +233,9 @@ public struct UsageWindow: Sendable, Codable, Identifiable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         utilization = try container.decode(Double.self, forKey: .utilization)
         resetsAt = try container.decode(Date.self, forKey: .resetsAt)
-        let legacy = try container.decodeIfPresent(UsageWindowType.self, forKey: .windowType)
+        // A newer build may send a window type or status this build does not know;
+        // fall back rather than failing the whole synced payload.
+        let legacy = try? container.decodeIfPresent(UsageWindowType.self, forKey: .windowType)
         let decodedID = try container.decodeIfPresent(UsageWindowID.self, forKey: .windowID)
         let resolvedID = decodedID ?? UsageWindowID(rawValue: legacy?.rawValue ?? UsageWindowType.custom.rawValue)
         windowID = resolvedID
@@ -244,7 +246,7 @@ public struct UsageWindow: Sendable, Codable, Identifiable {
         scope = try container.decodeIfPresent(UsageWindowScope.self, forKey: .scope)
         budget = try container.decodeIfPresent(ExtraUsageCost.self, forKey: .budget)
         isOneTime = try container.decodeIfPresent(Bool.self, forKey: .isOneTime) ?? false
-        serverStatus = try container.decodeIfPresent(UsageStatus.self, forKey: .serverStatus)
+        serverStatus = try? container.decodeIfPresent(UsageStatus.self, forKey: .serverStatus)
         lockedReason = try container.decodeIfPresent(String.self, forKey: .lockedReason)
     }
 
@@ -544,6 +546,33 @@ public struct UsageShare: Sendable, Codable, Equatable, Identifiable {
         self.key = key
         self.displayName = displayName
         self.percent = percent
+    }
+}
+
+// MARK: - Lossy Array Decoding
+
+/// Decodes a JSON array element by element, dropping elements that fail to
+/// decode. Synced payloads from a newer build (for example an unknown
+/// `Provider` or `EffortPeriod`) keep their known entries instead of failing whole.
+struct LossyArray<Element: Decodable>: Decodable {
+    let elements: [Element]
+
+    init(from decoder: Decoder) throws {
+        var container = try decoder.unkeyedContainer()
+        var elements: [Element] = []
+        while !container.isAtEnd {
+            if let element = try? container.decode(Element.self) {
+                elements.append(element)
+            } else {
+                // Advance past the element that failed to decode.
+                _ = try container.decode(SkippedElement.self)
+            }
+        }
+        self.elements = elements
+    }
+
+    private struct SkippedElement: Decodable {
+        init(from decoder: Decoder) throws {}
     }
 }
 
@@ -864,9 +893,9 @@ public struct ProviderUsageSnapshot: Sendable, Codable, Identifiable {
         )
         creditBalance = try container.decodeIfPresent(CreditBalance.self, forKey: .creditBalance)
         effortSummaries = try container.decodeIfPresent(
-            [EffortPeriodSummary].self,
+            LossyArray<EffortPeriodSummary>.self,
             forKey: .effortSummaries
-        ) ?? []
+        )?.elements ?? []
         usageBreakdown = try container.decodeIfPresent([UsageShare].self, forKey: .usageBreakdown) ?? []
         fetchedAt = try container.decode(Date.self, forKey: .fetchedAt)
         lastUsedAt = try container.decodeIfPresent(Date.self, forKey: .lastUsedAt)

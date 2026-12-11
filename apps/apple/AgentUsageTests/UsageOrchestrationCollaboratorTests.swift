@@ -104,9 +104,9 @@ struct MenuBarSettingsManagerTests {
 
         #expect(settings.pinnedWindows(for: .claude) == ["session", "opus"])
         #expect(settings.pinnedWindows(for: .codex) == ["codexFiveHour", "codexWeekly"])
-        #expect(settings.pinnedWindows(for: .grok) == ["grok.monthly"])
+        #expect(settings.pinnedWindows(for: .grok) == ["grokWeekly", "grok.monthly"])
         #expect(settings.pinnedWindows(for: .cursor) == ["cursor.total"])
-        #expect(testDefaults.defaults.integer(forKey: "menuBarPinnedWindowsSchemaVersion") == 1)
+        #expect(testDefaults.defaults.integer(forKey: "menuBarPinnedWindowsSchemaVersion") == 2)
     }
 
     @Test @MainActor func maximumProvidersPersistsAndClampsToRange() {
@@ -135,6 +135,38 @@ struct MenuBarSettingsManagerTests {
         let settings = MenuBarSettingsManager(defaults: testDefaults.defaults)
 
         #expect(settings.pinnedWindows(for: .claude) == ["sonnet"])
+        #expect(settings.pinnedWindows(for: .grok) == ["grokWeekly", "grok.monthly"])
+    }
+
+    @Test @MainActor func schemaOneGrokDefaultMovesToWeeklyPool() {
+        let testDefaults = TestUserDefaults()
+        testDefaults.defaults.set(1, forKey: "menuBarPinnedWindowsSchemaVersion")
+        testDefaults.defaults.set(["grok.monthly"], forKey: "menuBarPinnedWindows.grok")
+
+        let settings = MenuBarSettingsManager(defaults: testDefaults.defaults)
+
+        #expect(settings.pinnedWindows(for: .grok) == ["grokWeekly", "grok.monthly"])
+        #expect(testDefaults.defaults.stringArray(forKey: "menuBarPinnedWindows.grok") == ["grokWeekly", "grok.monthly"])
+        #expect(testDefaults.defaults.integer(forKey: "menuBarPinnedWindowsSchemaVersion") == 2)
+    }
+
+    @Test @MainActor func schemaOneCustomGrokPinsAreKept() {
+        let testDefaults = TestUserDefaults()
+        testDefaults.defaults.set(1, forKey: "menuBarPinnedWindowsSchemaVersion")
+        testDefaults.defaults.set([String](), forKey: "menuBarPinnedWindows.grok")
+
+        let settings = MenuBarSettingsManager(defaults: testDefaults.defaults)
+
+        #expect(settings.pinnedWindows(for: .grok).isEmpty)
+    }
+
+    @Test @MainActor func schemaTwoGrokMonthlyPinIsNotMigratedAgain() {
+        let testDefaults = TestUserDefaults()
+        testDefaults.defaults.set(2, forKey: "menuBarPinnedWindowsSchemaVersion")
+        testDefaults.defaults.set(["grok.monthly"], forKey: "menuBarPinnedWindows.grok")
+
+        let settings = MenuBarSettingsManager(defaults: testDefaults.defaults)
+
         #expect(settings.pinnedWindows(for: .grok) == ["grok.monthly"])
     }
 

@@ -152,6 +152,10 @@ struct MenuBarView: View {
                 errorSection(error: error)
             } else if viewModel.isNoUsageData {
                 noUsageSection
+            } else if !viewModel.isProviderEnabled(.claude) {
+                // Only Claude reports a first-fetch error, so with it off the
+                // list would show Loading forever.
+                noProvidersSection
             } else {
                 loadingSection
             }
@@ -283,6 +287,19 @@ struct MenuBarView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var noProvidersSection: some View {
+        ContentUnavailableView {
+            Label("No Usage Yet", systemImage: "switch.2")
+        } description: {
+            Text("Turn on a provider or allow access to its data in Settings.")
+        } actions: {
+            Button("Open Settings") {
+                selectedTab = .settings(.providers)
+                openMainWindow()
+            }
+        }
     }
 
     private var loadingSection: some View {

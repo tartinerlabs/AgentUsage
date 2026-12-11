@@ -1,8 +1,8 @@
 // Version.xcconfig
 // Single source of truth for app versioning
 
-MARKETING_VERSION = 0.33.0
-CURRENT_PROJECT_VERSION = 83
+MARKETING_VERSION = 1.0.0
+CURRENT_PROJECT_VERSION = 84
 
 // Gitignored; sets POSTHOG_PROJECT_TOKEN. Xcode Cloud writes it in ci_scripts/ci_post_clone.sh.
 #include? "Secrets.xcconfig"

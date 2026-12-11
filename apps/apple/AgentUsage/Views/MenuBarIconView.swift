@@ -195,9 +195,6 @@ struct MenuBarIconView: View {
 
         Image(nsImage: image)
             .accessibilityLabel(content.isEmpty ? Constants.appDisplayName : content.accessibilityText)
-            .task {
-                await viewModel.initializeIfNeeded()
-            }
     }
 
     private var statusContent: MenuBarStatusContent {

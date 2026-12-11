@@ -80,7 +80,7 @@ struct WidgetProviderIdentity: View {
 
 /// Reset countdown for widget rows.
 ///
-/// Only the final hour uses a system-updating `.timer`. Longer horizons use a
+/// Only the final hour uses a system-updating `Text(timerInterval:countsDown:)`. Longer horizons use a
 /// static phrase derived from the entry date: WidgetKit reserves the widest
 /// possible width for `Text(_:style:)`, which starves neighbouring titles and
 /// progress bars, and the timeline already re-renders every five minutes.
@@ -94,10 +94,13 @@ struct WidgetResetLabel: View {
             if usage.resetsAt <= now {
                 Text(includePrefix ? "Resets now" : "now")
             } else if usage.resetsAt.timeIntervalSince(now) < 3600 {
+                // A bounded countdown stops at 0:00; `style: .timer` would
+                // count back up once `resetsAt` passes between entries.
+                let countdown = Text(timerInterval: now...usage.resetsAt, countsDown: true)
                 if includePrefix {
-                    Text("Resets in ") + Text(usage.resetsAt, style: .timer)
+                    Text("Resets in ") + countdown
                 } else {
-                    Text(usage.resetsAt, style: .timer)
+                    countdown
                 }
             } else if includePrefix {
                 Text(usage.resetDescription(from: now))

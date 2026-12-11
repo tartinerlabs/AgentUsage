@@ -78,6 +78,9 @@ public final class WidgetDataStorage: Sendable {
     /// Current provider-neutral payload key.
     public static let payloadKey = "cachedWidgetUsagePayload"
 
+    /// Mirrors the app's Disconnect state so widgets stop fetching and caching usage.
+    public static let connectionRevokedKey = "appConnectionRevoked"
+
     private let suiteName: String
 
     /// A custom suite is accepted so persistence and migration can be tested
@@ -154,6 +157,16 @@ public final class WidgetDataStorage: Sendable {
         guard let defaults = UserDefaults(suiteName: suiteName) else { return }
         defaults.removeObject(forKey: Self.payloadKey)
         defaults.removeObject(forKey: Self.snapshotKey)
+    }
+
+    /// Whether the user disconnected the app from Continuity Sync. Widgets must
+    /// not fetch or show usage while this is set.
+    public var isConnectionRevoked: Bool {
+        UserDefaults(suiteName: suiteName)?.bool(forKey: Self.connectionRevokedKey) ?? false
+    }
+
+    public func setConnectionRevoked(_ revoked: Bool) {
+        UserDefaults(suiteName: suiteName)?.set(revoked, forKey: Self.connectionRevokedKey)
     }
 
     private func loadLegacySnapshot(from defaults: UserDefaults) -> UsageSnapshot? {

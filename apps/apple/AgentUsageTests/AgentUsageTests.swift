@@ -241,6 +241,22 @@ struct ModelPricingTests {
         #expect(rates.outputPerMTok == 50.0)
     }
 
+    @Test func failedLiteLLMRefreshIsNotRetriedWithinRetryInterval() async {
+        LiteLLMPricingCache.shared.clearForTesting()
+        defer { LiteLLMPricingCache.shared.clearForTesting() }
+
+        let session = Self.urlSessionReturning("not json")
+        LiteLLMPricingURLProtocol.requestCount = 0
+        let environment = ["LITELLM_MODEL_COST_MAP_URL": "https://pricing.test/map.json"]
+
+        await LiteLLMPricingCache.shared.refreshIfNeeded(session: session, environment: environment)
+        await LiteLLMPricingCache.shared.refreshIfNeeded(session: session, environment: environment)
+        #expect(LiteLLMPricingURLProtocol.requestCount == 1)
+
+        await LiteLLMPricingCache.shared.refreshIfNeeded(retryInterval: 0, session: session, environment: environment)
+        #expect(LiteLLMPricingURLProtocol.requestCount == 2)
+    }
+
     @Test func openAIReasoningTokensAreBilledAsOutput() {
         let cost = ModelPricing.costUSD(
             provider: "openai",
@@ -265,6 +281,7 @@ struct ModelPricingTests {
 
 private final class LiteLLMPricingURLProtocol: URLProtocol {
     nonisolated(unsafe) static var body = Data()
+    nonisolated(unsafe) static var requestCount = 0
 
     override class func canInit(with request: URLRequest) -> Bool {
         true
@@ -275,6 +292,7 @@ private final class LiteLLMPricingURLProtocol: URLProtocol {
     }
 
     override func startLoading() {
+        Self.requestCount += 1
         let response = HTTPURLResponse(
             url: request.url!,
             statusCode: 200,

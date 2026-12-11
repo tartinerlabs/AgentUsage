@@ -48,6 +48,50 @@ struct GrokLogSourceTests {
         #expect(abs(entry.timestamp.timeIntervalSince1970 - 1_786_556_426) < 1)
     }
 
+    @Test func splitsSessionUsageByTurnStartDay() async throws {
+        let root = try Self.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let sessionID = "019ff70f-a788-70e0-ad42-f52237f694af"
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let yesterdayTurn = try #require(calendar.date(byAdding: .day, value: -1, to: today)) + 10 * 3_600
+        let todayTurn = today + 600
+        let updatedAt = todayTurn + 120
+        try Self.writeSession(
+            in: root,
+            id: sessionID,
+            model: "grok-4.6",
+            updatedAt: ISO8601DateFormatter().string(from: updatedAt),
+            updates: [
+                Self.update(promptID: "turn-a", totalTokens: 1_000, turnStartMs: Self.milliseconds(yesterdayTurn)),
+                Self.update(promptID: "turn-a", totalTokens: 1_400, turnStartMs: Self.milliseconds(yesterdayTurn)),
+                Self.update(promptID: "turn-b", totalTokens: 1_400, turnStartMs: Self.milliseconds(todayTurn)),
+                Self.update(promptID: "turn-b", totalTokens: 1_800, turnStartMs: Self.milliseconds(todayTurn)),
+            ]
+        )
+
+        let source = GrokLogSource(directories: [root], readChunkSize: 64)
+        let entries = try await source.fetchEntries(since: .distantPast)
+        let latest = try #require(entries.first { $0.dedupKey == "grok:\(sessionID)" })
+        let earlier = try #require(entries.first { $0.dedupKey != latest.dedupKey })
+
+        #expect(entries.count == 2)
+        #expect(latest.timestamp == updatedAt)
+        #expect(latest.tokens.inputTokens == 0)
+        #expect(latest.tokens.cacheReadTokens == 1_400)
+        #expect(latest.tokens.outputTokens == 400)
+        #expect(earlier.dedupKey
+            == "grok:\(sessionID):\(Int(calendar.startOfDay(for: yesterdayTurn).timeIntervalSince1970))")
+        #expect(earlier.timestamp == yesterdayTurn)
+        #expect(earlier.tokens.inputTokens == 1_000)
+        #expect(earlier.tokens.cacheReadTokens == 0)
+        #expect(earlier.tokens.outputTokens == 400)
+        #expect(earlier.sessionID == sessionID)
+
+        let todayOnly = try await source.fetchEntries(since: today)
+        #expect(todayOnly.map(\.dedupKey) == ["grok:\(sessionID)"])
+    }
+
     @Test func fallsBackToSignalsContextTokensWhenStreamHasNoFill() async throws {
         let root = try Self.temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -196,6 +240,10 @@ struct GrokLogSourceTests {
             try (updates.joined(separator: "\n") + "\n").write(to: updatesURL, atomically: true, encoding: .utf8)
         }
         return directory
+    }
+
+    private static func milliseconds(_ date: Date) -> Int {
+        Int(date.timeIntervalSince1970 * 1_000)
     }
 
     private static func update(promptID: String, totalTokens: Int, turnStartMs: Int) -> String {

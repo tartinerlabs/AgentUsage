@@ -37,7 +37,7 @@ struct LiveActivityManagerTests {
 
     @Test func activityStateCarriesWindowLengthForPace() async throws {
         let client = FakeLiveActivityClient()
-        let manager = LiveActivityManager(client: client, now: { referenceDate })
+        let manager = LiveActivityManager(client: client, now: { referenceDate }, defaults: TestUserDefaults().defaults)
         let selection = UsageActivitySelection(provider: .codex, windowID: "codex-weekly")
         // 7-day window, one hour left, 25% used: plenty left at this pace.
         let onTrack = makeSnapshot(provider: .codex, windowID: selection.windowID)
@@ -83,7 +83,7 @@ struct LiveActivityManagerTests {
 
     @Test func startsExactProviderWindowWithFreshnessDeadline() async throws {
         let client = FakeLiveActivityClient()
-        let manager = LiveActivityManager(client: client, now: { referenceDate })
+        let manager = LiveActivityManager(client: client, now: { referenceDate }, defaults: TestUserDefaults().defaults)
         let selection = UsageActivitySelection(provider: .codex, windowID: "codex-weekly")
         let fetchedAt = referenceDate.addingTimeInterval(-21_000)
         let snapshot = makeSnapshot(
@@ -114,7 +114,7 @@ struct LiveActivityManagerTests {
     @Test func disabledAuthorizationAndRequestFailureRemainIdle() async {
         let disabledClient = FakeLiveActivityClient()
         disabledClient.areActivitiesEnabled = false
-        let disabledManager = LiveActivityManager(client: disabledClient, now: { referenceDate })
+        let disabledManager = LiveActivityManager(client: disabledClient, now: { referenceDate }, defaults: TestUserDefaults().defaults)
         let selection = UsageActivitySelection(provider: .claude, windowID: "session")
 
         await disabledManager.activate(
@@ -128,7 +128,7 @@ struct LiveActivityManagerTests {
 
         let failingClient = FakeLiveActivityClient()
         failingClient.requestError = FakeActivityError.requestFailed
-        let failingManager = LiveActivityManager(client: failingClient, now: { referenceDate })
+        let failingManager = LiveActivityManager(client: failingClient, now: { referenceDate }, defaults: TestUserDefaults().defaults)
         await failingManager.activate(
             selection: selection,
             from: [makeSnapshot(provider: .claude, windowID: "session")]
@@ -141,7 +141,7 @@ struct LiveActivityManagerTests {
 
     @Test func switchesProvidersByUpdatingTheExistingActivity() async throws {
         let client = FakeLiveActivityClient()
-        let manager = LiveActivityManager(client: client, now: { referenceDate })
+        let manager = LiveActivityManager(client: client, now: { referenceDate }, defaults: TestUserDefaults().defaults)
         let claude = UsageActivitySelection(provider: .claude, windowID: "session")
         let codex = UsageActivitySelection(provider: .codex, windowID: "codex-weekly")
         let cursor = UsageActivitySelection(provider: .cursor, windowID: "cursor.total")
@@ -167,7 +167,7 @@ struct LiveActivityManagerTests {
 
     @Test func olderRefreshCannotOverwriteAcceptedContent() async throws {
         let client = FakeLiveActivityClient()
-        let manager = LiveActivityManager(client: client, now: { referenceDate })
+        let manager = LiveActivityManager(client: client, now: { referenceDate }, defaults: TestUserDefaults().defaults)
         let selection = UsageActivitySelection(provider: .cursor, windowID: "cursor.total")
 
         await manager.activate(
@@ -200,7 +200,7 @@ struct LiveActivityManagerTests {
 
     @Test func missingWindowBecomesUnavailableAndLaterRecovers() async throws {
         let client = FakeLiveActivityClient()
-        let manager = LiveActivityManager(client: client, now: { referenceDate })
+        let manager = LiveActivityManager(client: client, now: { referenceDate }, defaults: TestUserDefaults().defaults)
         let selection = UsageActivitySelection(provider: .cursor, windowID: "cursor.custom")
         await manager.activate(
             selection: selection,
@@ -243,7 +243,7 @@ struct LiveActivityManagerTests {
 
     @Test func expiredWindowAwaitsRefreshWithoutOldPercentage() async throws {
         let client = FakeLiveActivityClient()
-        let manager = LiveActivityManager(client: client, now: { referenceDate })
+        let manager = LiveActivityManager(client: client, now: { referenceDate }, defaults: TestUserDefaults().defaults)
         let selection = UsageActivitySelection(provider: .codex, windowID: "codex-weekly")
 
         await manager.activate(
@@ -275,7 +275,7 @@ struct LiveActivityManagerTests {
             content: ActivityContent(state: legacyState, staleDate: nil)
         )
         let client = FakeLiveActivityClient(activities: [legacyActivity])
-        let manager = LiveActivityManager(client: client, now: { referenceDate })
+        let manager = LiveActivityManager(client: client, now: { referenceDate }, defaults: TestUserDefaults().defaults)
 
         await manager.refresh(from: [makeSnapshot(
             provider: .claude,
@@ -316,7 +316,7 @@ struct LiveActivityManagerTests {
         )
         let client = FakeLiveActivityClient(activities: [old, newest])
 
-        let manager = LiveActivityManager(client: client, now: { referenceDate })
+        let manager = LiveActivityManager(client: client, now: { referenceDate }, defaults: TestUserDefaults().defaults)
         await eventually { old.endCount == 1 }
 
         #expect(manager.isRunning)
@@ -329,7 +329,7 @@ struct LiveActivityManagerTests {
         let selection = UsageActivitySelection(provider: .codex, windowID: "codex-weekly")
         let activity = existingActivity(id: "active", selection: selection, fetchedAt: referenceDate)
         let client = FakeLiveActivityClient(activities: [activity])
-        let manager = LiveActivityManager(client: client, now: { referenceDate })
+        let manager = LiveActivityManager(client: client, now: { referenceDate }, defaults: TestUserDefaults().defaults)
 
         activity.sendLifecycleState(.dismissed)
         await eventually { !manager.isRunning }
@@ -341,7 +341,7 @@ struct LiveActivityManagerTests {
 
     @Test func stopEndsCurrentAndOrphanActivitiesAndIsIdempotent() async throws {
         let client = FakeLiveActivityClient()
-        let manager = LiveActivityManager(client: client, now: { referenceDate })
+        let manager = LiveActivityManager(client: client, now: { referenceDate }, defaults: TestUserDefaults().defaults)
         let selection = UsageActivitySelection(provider: .claude, windowID: "session")
         await manager.activate(
             selection: selection,
@@ -366,7 +366,7 @@ struct LiveActivityManagerTests {
 
     @Test func autoPinStartsSoonestShortWindowAtLimit() async throws {
         let client = FakeLiveActivityClient()
-        let manager = LiveActivityManager(client: client, now: { referenceDate })
+        let manager = LiveActivityManager(client: client, now: { referenceDate }, defaults: TestUserDefaults().defaults)
         let snapshots = [
             makeWaitingRoomSnapshot(
                 provider: .claude,
@@ -393,12 +393,12 @@ struct LiveActivityManagerTests {
         let snapshots = [makeWaitingRoomSnapshot()]
 
         let backgroundClient = FakeLiveActivityClient()
-        let backgroundManager = LiveActivityManager(client: backgroundClient, now: { referenceDate })
+        let backgroundManager = LiveActivityManager(client: backgroundClient, now: { referenceDate }, defaults: TestUserDefaults().defaults)
         await backgroundManager.reconcile(from: snapshots, autoPinAtLimit: true, canStart: false)
         #expect(backgroundClient.requestCount == 0)
 
         let disabledClient = FakeLiveActivityClient()
-        let disabledManager = LiveActivityManager(client: disabledClient, now: { referenceDate })
+        let disabledManager = LiveActivityManager(client: disabledClient, now: { referenceDate }, defaults: TestUserDefaults().defaults)
         await disabledManager.reconcile(from: snapshots, autoPinAtLimit: false, canStart: true)
         #expect(disabledClient.requestCount == 0)
     }
@@ -411,7 +411,7 @@ struct LiveActivityManagerTests {
         )
         let extra = makeWaitingRoomSnapshot(utilization: 115)
         let client = FakeLiveActivityClient()
-        let manager = LiveActivityManager(client: client, now: { referenceDate })
+        let manager = LiveActivityManager(client: client, now: { referenceDate }, defaults: TestUserDefaults().defaults)
 
         await manager.reconcile(from: [weekly], autoPinAtLimit: true, canStart: true)
         await manager.reconcile(from: [extra], autoPinAtLimit: true, canStart: true)
@@ -434,7 +434,7 @@ struct LiveActivityManagerTests {
 
     @Test func autoPinSkipsDismissedCandidateAndPinsNext() async throws {
         let client = FakeLiveActivityClient()
-        let manager = LiveActivityManager(client: client, now: { referenceDate })
+        let manager = LiveActivityManager(client: client, now: { referenceDate }, defaults: TestUserDefaults().defaults)
         let sooner = makeWaitingRoomSnapshot(
             provider: .codex,
             windowID: "codexFiveHour",
@@ -461,7 +461,7 @@ struct LiveActivityManagerTests {
 
     @Test func nearLimitWindowEndsWithResetStateThenPinsNext() async throws {
         let client = FakeLiveActivityClient()
-        let manager = LiveActivityManager(client: client, now: { referenceDate })
+        let manager = LiveActivityManager(client: client, now: { referenceDate }, defaults: TestUserDefaults().defaults)
         let session = UsageActivitySelection(provider: .claude, windowID: "session")
         let atLimit = makeWaitingRoomSnapshot(resetsAt: referenceDate.addingTimeInterval(60))
         let next = makeWaitingRoomSnapshot(
@@ -493,7 +493,7 @@ struct LiveActivityManagerTests {
 
     @Test func missingWindowOnStaleOrEmptySnapshotsDoesNotEndWaitingRoom() async throws {
         let client = FakeLiveActivityClient()
-        let manager = LiveActivityManager(client: client, now: { referenceDate })
+        let manager = LiveActivityManager(client: client, now: { referenceDate }, defaults: TestUserDefaults().defaults)
         let selection = UsageActivitySelection(provider: .claude, windowID: "session")
         let fetchedAt = referenceDate.addingTimeInterval(-60)
         let atLimit = makeWaitingRoomSnapshot(
@@ -525,7 +525,7 @@ struct LiveActivityManagerTests {
 
     @Test func stopPreventsAutoPinUntilDismissalCleared() async {
         let client = FakeLiveActivityClient()
-        let manager = LiveActivityManager(client: client, now: { referenceDate })
+        let manager = LiveActivityManager(client: client, now: { referenceDate }, defaults: TestUserDefaults().defaults)
         let snapshots = [makeWaitingRoomSnapshot()]
 
         await manager.reconcile(from: snapshots, autoPinAtLimit: true, canStart: true)
@@ -536,9 +536,73 @@ struct LiveActivityManagerTests {
         #expect(!manager.isRunning)
     }
 
+    @Test func stopAndDismissalSurviveRelaunchWithinResetPeriod() async throws {
+        let testDefaults = TestUserDefaults()
+        let snapshots = [makeWaitingRoomSnapshot()]
+
+        let stopClient = FakeLiveActivityClient()
+        let stopped = LiveActivityManager(client: stopClient, now: { referenceDate }, defaults: testDefaults.defaults)
+        await stopped.reconcile(from: snapshots, autoPinAtLimit: true, canStart: true)
+        await stopped.stop()
+
+        let relaunchClient = FakeLiveActivityClient()
+        let relaunched = LiveActivityManager(
+            client: relaunchClient,
+            now: { referenceDate },
+            defaults: testDefaults.defaults
+        )
+        await relaunched.reconcile(from: snapshots, autoPinAtLimit: true, canStart: true)
+        #expect(relaunchClient.requestCount == 0)
+
+        let swipeDefaults = TestUserDefaults()
+        let swipeClient = FakeLiveActivityClient()
+        let swiped = LiveActivityManager(client: swipeClient, now: { referenceDate }, defaults: swipeDefaults.defaults)
+        await swiped.reconcile(from: snapshots, autoPinAtLimit: true, canStart: true)
+        let activity = try #require(swipeClient.requestedActivities.first)
+        activity.sendLifecycleState(.dismissed)
+        await eventually { !swiped.isRunning }
+
+        let afterSwipeClient = FakeLiveActivityClient()
+        let afterSwipe = LiveActivityManager(
+            client: afterSwipeClient,
+            now: { referenceDate },
+            defaults: swipeDefaults.defaults
+        )
+        await afterSwipe.reconcile(from: snapshots, autoPinAtLimit: true, canStart: true)
+        #expect(afterSwipeClient.requestCount == 0)
+    }
+
+    @Test func persistedDismissalExpiresAfterItsResetPeriod() async {
+        let testDefaults = TestUserDefaults()
+        let firstClient = FakeLiveActivityClient()
+        let first = LiveActivityManager(client: firstClient, now: { referenceDate }, defaults: testDefaults.defaults)
+        await first.reconcile(from: [makeWaitingRoomSnapshot()], autoPinAtLimit: true, canStart: true)
+        await first.stop()
+
+        // Relaunch after the dismissed reset; the next period is at its limit again.
+        let later = referenceDate.addingTimeInterval(2 * 3_600)
+        let nextPeriod = ProviderUsageSnapshot(
+            provider: .claude,
+            windows: [UsageWindow(
+                utilization: 100,
+                resetsAt: later.addingTimeInterval(3_600),
+                windowID: "session",
+                displayName: "Current session",
+                totalDuration: 5 * 3_600
+            )],
+            fetchedAt: later
+        )
+        let relaunchClient = FakeLiveActivityClient()
+        let relaunched = LiveActivityManager(client: relaunchClient, now: { later }, defaults: testDefaults.defaults)
+        await relaunched.reconcile(from: [nextPeriod], autoPinAtLimit: true, canStart: true)
+
+        #expect(relaunchClient.requestCount == 1)
+        #expect(testDefaults.defaults.data(forKey: "liveActivityDismissedResetsAt") == nil)
+    }
+
     @Test func appConnectionRevocationImmediatelyEndsLiveActivities() async throws {
         let client = FakeLiveActivityClient()
-        let manager = LiveActivityManager(client: client, now: { referenceDate })
+        let manager = LiveActivityManager(client: client, now: { referenceDate }, defaults: TestUserDefaults().defaults)
         let selection = UsageActivitySelection(provider: .codex, windowID: "codex-weekly")
         await manager.activate(
             selection: selection,
@@ -546,8 +610,11 @@ struct LiveActivityManagerTests {
         )
         let activity = try #require(client.requestedActivities.first)
         let testDefaults = TestUserDefaults()
+        let widgetSuiteName = "AgentUsageTests.widget.\(UUID().uuidString)"
+        defer { UserDefaults(suiteName: widgetSuiteName)?.removePersistentDomain(forName: widgetSuiteName) }
         let viewModel = UsageViewModel(
             liveActivityManager: manager,
+            widgetStorage: WidgetDataStorage(suiteName: widgetSuiteName),
             defaults: testDefaults.defaults
         )
 

@@ -125,9 +125,9 @@ public struct ProviderLedger: Codable, Equatable, Sendable {
         byModel = try container.decode([String: LedgerTokens].self, forKey: .byModel)
         dailyCosts = try container.decode([Double].self, forKey: .dailyCosts)
         effortSummaries = try container.decodeIfPresent(
-            [EffortPeriodSummary].self,
+            LossyArray<EffortPeriodSummary>.self,
             forKey: .effortSummaries
-        ) ?? []
+        )?.elements ?? []
         lastUsedAt = try container.decodeIfPresent(Date.self, forKey: .lastUsedAt)
     }
 }
@@ -162,6 +162,22 @@ public struct DeviceUsageLedger: Codable, Equatable, Identifiable, Sendable {
         self.publishedAt = publishedAt
         self.providers = providers
         self.wrapped = wrapped
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case deviceID, deviceName, anchorDay, publishedAt, providers, wrapped
+    }
+
+    /// Drops provider entries a newer build added (e.g. an unknown `Provider`)
+    /// instead of rejecting the whole ledger.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        deviceID = try container.decode(String.self, forKey: .deviceID)
+        deviceName = try container.decode(String.self, forKey: .deviceName)
+        anchorDay = try container.decode(String.self, forKey: .anchorDay)
+        publishedAt = try container.decode(Date.self, forKey: .publishedAt)
+        providers = try container.decode(LossyArray<ProviderLedger>.self, forKey: .providers).elements
+        wrapped = try container.decodeIfPresent(WrappedSummary.self, forKey: .wrapped)
     }
 
     public func provider(_ provider: Provider) -> ProviderLedger? {

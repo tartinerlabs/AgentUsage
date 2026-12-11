@@ -134,49 +134,35 @@ struct CodexUsageServiceTests {
         #expect(snapshot?.planName == "Plus")
     }
 
-    @Test func unauthorizedRefreshesTokenThenSucceeds() async throws {
+    @Test func unauthorizedThrowsSessionExpiredWithoutRefreshingToken() async throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
-        let body = """
-        {"plan_type":"prolite","rate_limit":{"primary_window":{"used_percent":5,"reset_at":\(Int(now.timeIntervalSince1970 + 60))},"secondary_window":null}}
-        """
         let counter = CallCounter()
 
         let service = try Self.makeService(now: now) { request in
-            if Self.isResetCreditsPath(request) {
-                return (Self.response(url: Constants.codexResetCreditsURL, 404), Data())
-            }
-            let host = request.url?.host ?? ""
-            if host == Self.refreshHost {
+            if request.url?.host == Self.refreshHost {
+                // The Codex CLI's refresh token is single-use; spending it signs the CLI out.
                 counter.refreshCalls.withLock { $0 += 1 }
                 return (Self.response(200), Data(#"{"access_token":"new-token"}"#.utf8))
             }
             counter.usageCalls.withLock { $0 += 1 }
-            // First usage call is unauthorized; after refresh it succeeds.
-            if counter.usageCalls.withLock({ $0 }) == 1 {
-                return (Self.response(401), Data())
-            }
-            return (Self.response(200), Data(body.utf8))
-        }
-        let snapshot = try await service.fetchSnapshot()
-
-        #expect(counter.usageCalls.withLock { $0 } == 2)
-        #expect(counter.refreshCalls.withLock { $0 } == 1)
-        #expect(snapshot?.windows.first?.utilization == 5)
-    }
-
-    @Test func sessionExpiredReturnsNilWithoutFabricatingZero() async throws {
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-        let service = try Self.makeService(now: now) { request in
-            let host = request.url?.host ?? ""
-            if host == Self.refreshHost {
-                return (Self.response(400), Data(#"{"error":{"code":"refresh_token_expired"}}"#.utf8))
-            }
             return (Self.response(401), Data())
         }
-        let snapshot = try await service.fetchSnapshot()
 
-        // Critical anti-bug contract: no snapshot at all, never a 0% window.
-        #expect(snapshot == nil)
+        do {
+            let snapshot = try await service.fetchSnapshot()
+            Issue.record("Expected a Codex 401 to surface sessionExpired, got \(String(describing: snapshot))")
+        } catch let error as CodexUsageService.CodexError {
+            guard case .sessionExpired = error else {
+                Issue.record("Expected sessionExpired, got \(error)")
+                return
+            }
+            #expect(error.localizedDescription.contains("Run `codex`"))
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+
+        #expect(counter.usageCalls.withLock { $0 } == 1)
+        #expect(counter.refreshCalls.withLock { $0 } == 0)
     }
 
     @Test func missingAuthFileReturnsNil() async throws {

@@ -127,5 +127,77 @@ struct TokenUsageServiceAggregationTests {
 
         #expect(parsed.isEmpty)
     }
+
+    /// After an import, appending one complete record must surface it on the next
+    /// incremental pass instead of being skipped as a "partial first line".
+    @Test @MainActor func incrementalImportParsesFirstAppendedRecord() async throws {
+        let url = try Self.makeTemporaryJSONL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        try Self.append(Self.claudeLine(id: "1") + "\n", to: url)
+        let service = TokenUsageService(readChunkSize: 37)
+
+        let first = try await service.parseJSONLFileIncremental(at: url, fromState: .initial)
+        #expect(first.entries.map { $0.messageId } == ["msg-1"])
+
+        try Self.append(Self.claudeLine(id: "2") + "\n", to: url)
+        let second = try await service.parseJSONLFileIncremental(at: url, fromState: Self.state(from: first))
+
+        #expect(second.entries.map { $0.messageId } == ["msg-2"])
+        #expect(try second.newByteOffset == Self.fileSize(of: url))
+    }
+
+    /// A record still being written is left unread, then parsed exactly once when complete.
+    @Test @MainActor func trailingPartialLineIsParsedOnceAfterCompletion() async throws {
+        let url = try Self.makeTemporaryJSONL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let firstLine = Self.claudeLine(id: "1") + "\n"
+        let secondLine = Self.claudeLine(id: "2")
+        let splitIndex = secondLine.index(secondLine.startIndex, offsetBy: 40)
+        try Self.append(firstLine + String(secondLine[..<splitIndex]), to: url)
+        let service = TokenUsageService(readChunkSize: 29)
+
+        let first = try await service.parseJSONLFileIncremental(at: url, fromState: .initial)
+        #expect(first.entries.map { $0.messageId } == ["msg-1"])
+        #expect(first.newByteOffset == Int64(firstLine.utf8.count))
+
+        try Self.append(String(secondLine[splitIndex...]) + "\n", to: url)
+        let second = try await service.parseJSONLFileIncremental(at: url, fromState: Self.state(from: first))
+        #expect(second.entries.map { $0.messageId } == ["msg-2"])
+        #expect(try second.newByteOffset == Self.fileSize(of: url))
+
+        let third = try await service.parseJSONLFileIncremental(at: url, fromState: Self.state(from: second))
+        #expect(third.entries.isEmpty)
+    }
+
+    private static func claudeLine(id: String) -> String {
+        #"{"type":"assistant","timestamp":"2026-07-12T00:00:00.000Z","requestId":"req-\#(id)","message":{"id":"msg-\#(id)","model":"claude-opus-4-6","usage":{"input_tokens":10,"output_tokens":2}}}"#
+    }
+
+    private static func makeTemporaryJSONL() throws -> URL {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appendingPathComponent("session.jsonl")
+        FileManager.default.createFile(atPath: url.path, contents: nil)
+        return url
+    }
+
+    private static func append(_ text: String, to url: URL) throws {
+        let handle = try FileHandle(forWritingTo: url)
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(text.utf8))
+    }
+
+    private static func fileSize(of url: URL) throws -> Int64 {
+        try #require(FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64)
+    }
+
+    private static func state(from result: TokenUsageService.IncrementalParseResult) -> TokenUsageService.FileState {
+        TokenUsageService.FileState(
+            byteOffset: result.newByteOffset,
+            fileSize: result.newFileSize,
+            lastModified: result.newModified
+        )
+    }
 }
 #endif

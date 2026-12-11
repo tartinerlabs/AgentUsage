@@ -140,34 +140,22 @@ struct GrokUsageServiceTests {
         #expect(capture.version == "1.0.13")
     }
 
-    @Test func unauthorizedRefreshesOnceThenSucceeds() async throws {
+    @Test func unauthorizedReturnsNilWithoutRefreshingToken() async throws {
         let counter = CallCounter()
-        let end = Self.fixedNow.addingTimeInterval(86_400)
-        let body = """
-        {"config":{"currentPeriod":{"type":"USAGE_PERIOD_TYPE_WEEKLY","end":"\(iso8601(end))"},"creditUsagePercent":12}}
-        """
 
         let service = try makeService { request in
             if request.url?.host == "auth.x.ai" {
                 counter.refreshCalls += 1
-                #expect(request.httpMethod == "POST")
-                return (
-                    response(url: Constants.grokTokenRefreshURL, 200),
-                    Data(#"{"access_token":"refreshed-access"}"#.utf8)
-                )
+                return (response(url: request.url ?? Constants.grokBillingURL, 500), Data())
             }
-            let token = request.value(forHTTPHeaderField: "Authorization")
-            if token == "Bearer test-access" {
-                counter.usageCalls += 1
-                return (response(url: request.url ?? Constants.grokBillingURL, 401), Data())
-            }
-            #expect(token == "Bearer refreshed-access")
-            return (response(url: request.url ?? Constants.grokBillingCreditsURL, 200), Data(body.utf8))
+            counter.usageCalls += 1
+            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer test-access")
+            return (response(url: request.url ?? Constants.grokBillingURL, 401), Data())
         }
 
         let snapshot = try await service.fetchSnapshot()
-        #expect(snapshot?.windows.first?.utilization == 12)
-        #expect(counter.refreshCalls == 1)
+        #expect(snapshot == nil)
+        #expect(counter.refreshCalls == 0)
         #expect(counter.usageCalls >= 1)
     }
 

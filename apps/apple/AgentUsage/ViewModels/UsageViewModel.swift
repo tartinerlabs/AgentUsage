@@ -96,6 +96,11 @@ final class UsageViewModel {
     var appConnectionRevoked = false {
         didSet {
             defaults.set(appConnectionRevoked, forKey: Constants.continuitySyncRevokedKey)
+            #if os(iOS)
+            // The widget extension cannot read standard defaults; mirror the flag
+            // into the App Group so widgets stop fetching after Disconnect.
+            widgetStorage.setConnectionRevoked(appConnectionRevoked)
+            #endif
         }
     }
     var isRevokingAppConnection = false
@@ -403,6 +408,15 @@ final class UsageViewModel {
     private let notificationService: any NotificationServiceProtocol
     #if os(iOS)
     let liveActivityManager: LiveActivityManager
+    private let widgetStorage: WidgetDataStorage
+    /// The last sync generation this device acknowledged. Re-acknowledging the same
+    /// generation writes a receipt, whose push wakes the other mobile device, which
+    /// acknowledges again — a ping-pong between iPhone and iPad.
+    private var lastAcknowledgedSyncGeneration: String? {
+        get { defaults.string(forKey: Self.lastAcknowledgedSyncGenerationKey) }
+        set { defaults.set(newValue, forKey: Self.lastAcknowledgedSyncGenerationKey) }
+    }
+    private static let lastAcknowledgedSyncGenerationKey = "lastAcknowledgedSyncGeneration"
     #endif
 
     /// Providers the user turned off in Settings (macOS). They are never fetched,
@@ -675,6 +689,7 @@ final class UsageViewModel {
         usageSyncService: any UsageSyncServicing = InactiveUsageSyncService.shared,
         notificationService: any NotificationServiceProtocol = NotificationService.shared,
         liveActivityManager: LiveActivityManager? = nil,
+        widgetStorage: WidgetDataStorage = .shared,
         defaults: UserDefaults = .standard
     ) {
         self.usageSyncService = usageSyncService
@@ -684,6 +699,7 @@ final class UsageViewModel {
         self.refreshScheduler = RefreshScheduler(defaults: defaults)
         self.notificationService = notificationService
         self.liveActivityManager = liveActivityManager ?? .shared
+        self.widgetStorage = widgetStorage
         self.showExtraUsageIndicators = defaults.object(forKey: "showExtraUsageIndicators") as? Bool ?? true
         self.autoPinLiveActivityAtLimit = defaults.bool(forKey: "autoPinLiveActivityAtLimit")
         self.appConnectionRevoked = defaults.bool(forKey: Constants.continuitySyncRevokedKey)
@@ -694,6 +710,9 @@ final class UsageViewModel {
         // Provider settings live on the Mac; the synced payload already leaves
         // out anything turned off there.
         self.userDisabledProviders = []
+        // Mirror on launch too, so a device disconnected before this flag existed
+        // stops its widgets.
+        widgetStorage.setConnectionRevoked(appConnectionRevoked)
 
         loadCachedSnapshot()
         refreshScheduler.onRefresh = { [weak self] in
@@ -745,7 +764,11 @@ final class UsageViewModel {
     }
 
     private func providerUsageDictionary(from snapshots: [ProviderUsageSnapshot]) -> [Provider: ProviderUsageSnapshot] {
-        Dictionary(uniqueKeysWithValues: enabledProviderSnapshots(from: snapshots).map { ($0.provider, $0) })
+        // Synced payloads are not trusted to be unique per provider; keep the first.
+        Dictionary(
+            enabledProviderSnapshots(from: snapshots).map { ($0.provider, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
     }
 
     private func enabledProviderSnapshots(from snapshots: some Sequence<ProviderUsageSnapshot>) -> [ProviderUsageSnapshot] {
@@ -1604,12 +1627,15 @@ extension UsageViewModel {
                     await checkUsageNotifications(oldSnapshot: old, newSnapshot: newSnapshot)
                 }
             }
-            if !isCached, synced.syncGeneration != nil {
+            if !isCached,
+               let generation = synced.syncGeneration,
+               generation != lastAcknowledgedSyncGeneration {
                 do {
                     _ = try await usageSyncService.acknowledge(
                         snapshot: synced,
                         from: Self.currentSyncDevice
                     )
+                    lastAcknowledgedSyncGeneration = generation
                     Logger.viewModel.debug("Acknowledged macOS-synced snapshot")
                     await ensureSilentPushSubscription()
                 } catch {
@@ -1907,6 +1933,8 @@ extension UsageViewModel {
         activeIncidents.removeAll()
         receivedMacSyncedSnapshot = false
         deviceLedgers = []
+        // Revoking deletes this device's receipt, so a reconnect must acknowledge again.
+        lastAcknowledgedSyncGeneration = nil
         await WidgetDataManager.shared.clear()
         await liveActivityManager.stop()
         #endif
@@ -2060,6 +2088,9 @@ extension UsageViewModel {
     #endif
 
     func initializeIfNeeded() async {
+        // The unit-test host launches the full app. Whichever view triggers this,
+        // it must not call live provider APIs with the user's credentials.
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
         guard !hasInitialized else { return }
         hasInitialized = true
         await refresh()

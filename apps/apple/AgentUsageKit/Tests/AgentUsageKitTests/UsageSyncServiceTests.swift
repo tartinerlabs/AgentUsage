@@ -19,6 +19,20 @@ struct UsageSyncServiceTests {
         #expect(savedRecord["planType"] as? String == "Pro")
     }
 
+    @Test func republishDoesNotMutateThePreviouslySavedRecord() async throws {
+        let database = StubUsageSyncDatabase()
+        let service = UsageSyncService(database: database)
+
+        _ = try await service.publish(snapshot: Self.snapshot(), planType: "Pro")
+        let firstRecord = try #require(await database.record(named: "latest"))
+        _ = try await service.publish(snapshot: Self.snapshot(), planType: "Max")
+        let secondRecord = try #require(await database.record(named: "latest"))
+
+        #expect(firstRecord !== secondRecord)
+        #expect(firstRecord["planType"] as? String == "Pro")
+        #expect(secondRecord["planType"] as? String == "Max")
+    }
+
     @Test func publishStoresProviderSnapshots() async throws {
         let database = StubUsageSyncDatabase()
         let service = UsageSyncService(database: database)
@@ -485,6 +499,120 @@ struct UsageSyncServiceTests {
         let decoded = try JSONDecoder().decode(ProviderLedger.self, from: JSONEncoder().encode(entry))
 
         #expect(decoded == entry)
+    }
+
+    /// A newer Mac may publish providers, window types, statuses and effort
+    /// periods this build does not know. Known entries must survive.
+    @Test func providerSnapshotsFromNewerMacKeepKnownEntries() async throws {
+        let database = StubUsageSyncDatabase()
+        let snapshot = Self.snapshot()
+        let codexSnapshot = ProviderUsageSnapshot(
+            provider: .codex,
+            windows: [
+                UsageWindow(
+                    utilization: 42,
+                    resetsAt: Date().addingTimeInterval(3600),
+                    windowType: .codexFiveHour
+                ),
+            ],
+            effortSummaries: [
+                EffortPeriodSummary(
+                    period: .last7Days,
+                    levels: [EffortLevelCount(level: .high, sessionCount: 1)],
+                    classifiedSessionCount: 1,
+                    unclassifiedSessionCount: 0
+                ),
+            ],
+            fetchedAt: snapshot.fetchedAt
+        )
+        var entries = try #require(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode([codexSnapshot])) as? [[String: Any]]
+        )
+        var codex = entries[0]
+        var unknownProvider = codex
+        unknownProvider["provider"] = "futureAgent"
+
+        var window = try #require((codex["windows"] as? [[String: Any]])?.first)
+        var futureWindow = window
+        futureWindow["windowID"] = "futureWindow"
+        futureWindow["windowType"] = "futureWindow"
+        window["serverStatus"] = "futureStatus"
+        codex["windows"] = [window, futureWindow]
+
+        var summaries = try #require(codex["effortSummaries"] as? [[String: Any]])
+        var futureSummary = summaries[0]
+        futureSummary["period"] = "last2Years"
+        summaries.append(futureSummary)
+        codex["effortSummaries"] = summaries
+        entries = [codex, unknownProvider]
+
+        let record = CKRecord(recordType: "UsageSnapshot", recordID: CKRecord.ID(recordName: "latest"))
+        record["payload"] = try JSONEncoder().encode(snapshot) as CKRecordValue
+        record["providerSnapshots"] = try JSONSerialization.data(withJSONObject: entries) as CKRecordValue
+        record["planType"] = "Pro" as CKRecordValue
+        await database.seed(record)
+
+        let synced = try #require(await UsageSyncService(database: database).fetchLatest())
+
+        #expect(synced.providerSnapshots.map(\.provider) == [.codex])
+        let decoded = try #require(synced.providerSnapshots.first)
+        #expect(decoded.windows.map(\.windowType) == [.codexFiveHour, .custom])
+        #expect(decoded.windows.map(\.windowID.rawValue) == ["codexFiveHour", "futureWindow"])
+        #expect(decoded.windows.first?.serverStatus == nil)
+        #expect(decoded.effortSummaries.map(\.period) == [.last7Days])
+    }
+
+    @Test func ledgerFromNewerMacKeepsKnownProvidersAndPeriods() throws {
+        let summary = EffortPeriodSummary(
+            period: .last7Days,
+            levels: [EffortLevelCount(level: .high, sessionCount: 1)],
+            classifiedSessionCount: 1,
+            unclassifiedSessionCount: 0
+        )
+        let ledger = Self.ledger(deviceID: "mac-a", name: "Studio", cost: 1)
+        let entry = try #require(ledger.providers.first)
+        let withEffort = DeviceUsageLedger(
+            deviceID: ledger.deviceID,
+            deviceName: ledger.deviceName,
+            anchorDay: ledger.anchorDay,
+            publishedAt: ledger.publishedAt,
+            providers: [
+                ProviderLedger(
+                    provider: entry.provider,
+                    today: entry.today,
+                    yesterday: entry.yesterday,
+                    last30Days: entry.last30Days,
+                    byModel: entry.byModel,
+                    dailyCosts: entry.dailyCosts,
+                    effortSummaries: [summary],
+                    lastUsedAt: entry.lastUsedAt
+                ),
+            ]
+        )
+        var object = try #require(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(withEffort)) as? [String: Any]
+        )
+        var providers = try #require(object["providers"] as? [[String: Any]])
+        var claude = providers[0]
+        var summaries = try #require(claude["effortSummaries"] as? [[String: Any]])
+        var futureSummary = summaries[0]
+        futureSummary["period"] = "last2Years"
+        summaries.append(futureSummary)
+        claude["effortSummaries"] = summaries
+        var unknownProvider = claude
+        unknownProvider["provider"] = "futureAgent"
+        providers = [unknownProvider, claude]
+        object["providers"] = providers
+
+        let decoded = try JSONDecoder().decode(
+            DeviceUsageLedger.self,
+            from: JSONSerialization.data(withJSONObject: object)
+        )
+
+        #expect(decoded.deviceID == "mac-a")
+        #expect(decoded.providers.map(\.provider) == [.claude])
+        #expect(decoded.providers.first?.effortSummaries.map(\.period) == [.last7Days])
+        #expect(decoded.providers.first?.today.costUSD == 1)
     }
 
     @Test func ledgerDayOffsetCountsCalendarDays() throws {

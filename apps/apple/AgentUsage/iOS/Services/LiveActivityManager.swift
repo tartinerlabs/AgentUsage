@@ -159,16 +159,24 @@ final class LiveActivityManager: ObservableObject {
     private var currentActivity: (any LiveActivityHandle)?
     private var currentState: AgentUsageLiveActivityAttributes.ContentState?
     private var legacySelectedMetric: String?
-    private var dismissedResetsAt: [UsageActivitySelection: TimeInterval] = [:]
+    private let defaults: UserDefaults
+    /// Persisted so a dismissal or manual stop survives the app being relaunched
+    /// within the same reset period.
+    private var dismissedResetsAt: [UsageActivitySelection: TimeInterval] = [:] {
+        didSet { saveDismissals() }
+    }
     private var stateObservationTask: Task<Void, Never>?
     private var duplicateCleanupTask: Task<Void, Never>?
 
     init(
         client: (any LiveActivityClient)? = nil,
-        now: @escaping () -> Date = Date.init
+        now: @escaping () -> Date = Date.init,
+        defaults: UserDefaults = .standard
     ) {
         self.client = client ?? SystemLiveActivityClient()
         self.now = now
+        self.defaults = defaults
+        loadDismissals()
         restoreExistingActivity()
     }
 
@@ -610,6 +618,27 @@ final class LiveActivityManager: ObservableObject {
         guard let selection = activeSelection else { return }
         let resetsAt = currentState?.resetsAt ?? now()
         dismissedResetsAt[selection] = floor(resetsAt.timeIntervalSince1970)
+    }
+
+    private static let dismissalsKey = "liveActivityDismissedResetsAt"
+
+    private func loadDismissals() {
+        guard let data = defaults.data(forKey: Self.dismissalsKey),
+              let stored = try? JSONDecoder().decode(
+                  [UsageActivitySelection: TimeInterval].self,
+                  from: data
+              ) else { return }
+        // Drop dismissals for reset periods that have already passed.
+        let cutoff = now().timeIntervalSince1970
+        dismissedResetsAt = stored.filter { $0.value >= floor(cutoff) }
+    }
+
+    private func saveDismissals() {
+        if dismissedResetsAt.isEmpty {
+            defaults.removeObject(forKey: Self.dismissalsKey)
+        } else if let data = try? JSONEncoder().encode(dismissedResetsAt) {
+            defaults.set(data, forKey: Self.dismissalsKey)
+        }
     }
 
     private func accept(_ rendered: RenderedContent, for selection: UsageActivitySelection?) {
