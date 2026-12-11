@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Show Grok's weekly limit in the menu bar by default
 - Keep showing usage on iPhone, iPad and widgets when a newer Mac syncs a provider or limit this version does not know
 - Count every Claude Code message added between refreshes, instead of dropping the first one each time
 - Stop refreshing the Codex sign-in token, which signed the Codex CLI out; an expired session now asks you to run `codex`
