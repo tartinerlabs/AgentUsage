@@ -235,7 +235,10 @@ public actor UsageSyncService: UsageSyncServicing {
     /// state so saves after a relaunch carry the server change tag.
     private var systemFields: [String: Data] = [:]
     private var engineState: CKSyncEngine.State.Serialization?
-    private var sendFailure: UsageSyncError?
+    /// Unrecoverable send failures keyed by record, so a reentrant save or
+    /// delete only sees the outcome of its own records.
+    private var sendFailures: [CKRecord.ID: UsageSyncError] = [:]
+    private var zoneDeleteFailure: UsageSyncError?
     private var zoneSaveQueued = false
     private let usesEngine: Bool
 
@@ -391,12 +394,13 @@ public actor UsageSyncService: UsageSyncServicing {
         if usesEngine {
             startEngineIfNeeded()
             guard let syncEngine else { return false }
-            sendFailure = nil
+            zoneDeleteFailure = nil
             syncEngine.state.add(pendingDatabaseChanges: [.deleteZone(Self.zoneID)])
             do {
                 try await syncEngine.sendChanges()
-                if let sendFailure {
-                    logger.error("CloudKit zone revoke failed: \(sendFailure.localizedDescription, privacy: .public)")
+                if let failure = zoneDeleteFailure {
+                    zoneDeleteFailure = nil
+                    logger.error("CloudKit zone revoke failed: \(failure.localizedDescription, privacy: .public)")
                     return false
                 }
                 guard !syncEngine.state.pendingDatabaseChanges.contains(.deleteZone(Self.zoneID)) else {
@@ -510,15 +514,15 @@ public actor UsageSyncService: UsageSyncServicing {
             // A conflict or missing zone re-queues the save, so send again
             // until the record leaves the pending list.
             for _ in 0..<Self.maxSendAttempts {
-                sendFailure = nil
+                sendFailures[record.recordID] = nil
                 do {
                     try await syncEngine.sendChanges()
                 } catch let error as CKError where error.code == .partialFailure {
                     // The sent-changes event already re-queued recoverable
-                    // item failures; only unrecoverable ones set sendFailure.
+                    // item failures; only unrecoverable ones set sendFailures.
                 }
-                if let sendFailure {
-                    throw sendFailure
+                if let failure = sendFailures.removeValue(forKey: record.recordID) {
+                    throw failure
                 }
                 if !syncEngine.state.pendingRecordZoneChanges.contains(change) {
                     return lastKnownRecords[record.recordID] ?? record
@@ -550,13 +554,15 @@ public actor UsageSyncService: UsageSyncServicing {
             startEngineIfNeeded()
             guard let syncEngine else { return false }
             forget(recordIDs)
-            sendFailure = nil
+            for recordID in recordIDs {
+                sendFailures[recordID] = nil
+            }
             let changes = recordIDs.map { CKSyncEngine.PendingRecordZoneChange.deleteRecord($0) }
             syncEngine.state.add(pendingRecordZoneChanges: changes)
             do {
                 try await syncEngine.sendChanges()
-                if let sendFailure {
-                    logger.error("CloudKit revoke failed: \(sendFailure.localizedDescription, privacy: .public)")
+                if let failure = recordIDs.compactMap({ sendFailures.removeValue(forKey: $0) }).first {
+                    logger.error("CloudKit revoke failed: \(failure.localizedDescription, privacy: .public)")
                     return false
                 }
                 guard !syncEngine.state.pendingRecordZoneChanges.contains(where: changes.contains) else {
@@ -799,10 +805,11 @@ public actor UsageSyncService: UsageSyncServicing {
     }
 
     /// The record to mutate for a save: the latest server copy when known, so
-    /// the save carries its change tag instead of conflicting.
+    /// the save carries its change tag instead of conflicting. Returns a copy:
+    /// the cached instance may already be in a batch CKSyncEngine is sending.
     private func baseRecord(type: CKRecord.RecordType, id: CKRecord.ID) -> CKRecord {
-        if let record = lastKnownRecords[id] {
-            return record
+        if let record = lastKnownRecords[id], let copy = record.copy() as? CKRecord {
+            return copy
         }
         if let data = systemFields[id.recordName],
            let coder = try? NSKeyedUnarchiver(forReadingFrom: data) {
@@ -891,7 +898,7 @@ extension UsageSyncService: CKSyncEngineDelegate {
 
         case .sentDatabaseChanges(let event):
             for (zoneID, error) in event.failedZoneDeletes where error.code != .zoneNotFound {
-                sendFailure = Self.syncError(error, recordName: zoneID.zoneName)
+                zoneDeleteFailure = Self.syncError(error, recordName: zoneID.zoneName)
             }
 
         case .accountChange(let event):
@@ -944,7 +951,7 @@ extension UsageSyncService: CKSyncEngineDelegate {
             case .unknownItem, .zoneNotFound, .userDeletedZone:
                 syncEngine.state.remove(pendingRecordZoneChanges: [.deleteRecord(recordID)])
             default:
-                sendFailure = Self.syncError(error, recordName: recordID.recordName)
+                sendFailures[recordID] = Self.syncError(error, recordName: recordID.recordName)
             }
         }
 
@@ -985,7 +992,10 @@ extension UsageSyncService: CKSyncEngineDelegate {
                 )
 
             default:
-                sendFailure = Self.syncError(failed.error, recordName: failed.record.recordID.recordName)
+                sendFailures[failed.record.recordID] = Self.syncError(
+                    failed.error,
+                    recordName: failed.record.recordID.recordName
+                )
             }
         }
 

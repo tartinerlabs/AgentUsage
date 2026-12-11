@@ -19,6 +19,20 @@ struct UsageSyncServiceTests {
         #expect(savedRecord["planType"] as? String == "Pro")
     }
 
+    @Test func republishDoesNotMutateThePreviouslySavedRecord() async throws {
+        let database = StubUsageSyncDatabase()
+        let service = UsageSyncService(database: database)
+
+        _ = try await service.publish(snapshot: Self.snapshot(), planType: "Pro")
+        let firstRecord = try #require(await database.record(named: "latest"))
+        _ = try await service.publish(snapshot: Self.snapshot(), planType: "Max")
+        let secondRecord = try #require(await database.record(named: "latest"))
+
+        #expect(firstRecord !== secondRecord)
+        #expect(firstRecord["planType"] as? String == "Pro")
+        #expect(secondRecord["planType"] as? String == "Max")
+    }
+
     @Test func publishStoresProviderSnapshots() async throws {
         let database = StubUsageSyncDatabase()
         let service = UsageSyncService(database: database)

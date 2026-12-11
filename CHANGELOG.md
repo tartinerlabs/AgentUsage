@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Stop reporting a failed Continuity Sync upload as shared when two uploads overlap
 - Keep token imports moving when the pricing download fails, instead of retrying it for every file
 - Show Codex and Grok spend on the day it happened, instead of putting a multi-day session's whole cost on its last day
 - Show Grok's weekly limit in the menu bar by default
