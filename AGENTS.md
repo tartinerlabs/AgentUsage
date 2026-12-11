@@ -153,6 +153,13 @@ base configuration for Debug and Release, so every target inherits
 `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`. Adding either to a target's
 build settings overrides the xcconfig — never do that. Bump by hand.
 
+**The PostHog token is a build secret.** `Version.xcconfig` ends with
+`#include? "Secrets.xcconfig"`, a gitignored file that sets `POSTHOG_PROJECT_TOKEN`
+(read through the `PostHogProjectToken` Info.plist key). Xcode Cloud writes it from the
+`POSTHOG_PROJECT_TOKEN` secret in `ci_scripts/ci_post_clone.sh`. Never commit the token or
+set it in `project.xcproj`; a target build setting would also override the xcconfig. With
+no token, Release builds send no analytics.
+
 **Shipping macOS builds are a menu bar agent; Debug is not.** Release sets
 `INFOPLIST_KEY_LSUIElement[sdk=macosx*] = YES` so archived/TestFlight builds stay
 out of the Dock. Debug and DebugCloud leave it `NO` so Xcode Cloud and local

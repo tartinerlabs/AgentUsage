@@ -172,7 +172,6 @@
         "LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]": "@executable_path/../Frameworks",
         "MACOSX_DEPLOYMENT_TARGET": "15.0",
         "OTHER_LDFLAGS": "-lsqlite3",
-        "POSTHOG_PROJECT_TOKEN": "",
         "PRODUCT_BUNDLE_IDENTIFIER": "com.tartinerlabs.AgentUsage",
         "PRODUCT_MODULE_NAME": "AgentUsage",
         "PRODUCT_NAME": "Agent Usage",
