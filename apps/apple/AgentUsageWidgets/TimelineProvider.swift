@@ -18,7 +18,11 @@ enum WidgetTimelineLoader {
     /// provider-neutral App Group cache. A modern provider-only record must not
     /// be combined with an older cached snapshot.
     static func currentSnapshots() async -> [ProviderUsageSnapshot] {
+        // After Disconnect the app clears the cache; never fetch or re-save usage.
+        guard !WidgetDataStorage.shared.isConnectionRevoked else { return [] }
         if let synced = await syncedPayload() {
+            // The user can disconnect while the fetch is in flight.
+            guard !WidgetDataStorage.shared.isConnectionRevoked else { return [] }
             WidgetDataStorage.shared.save(synced)
             return synced.providerSnapshots
         }

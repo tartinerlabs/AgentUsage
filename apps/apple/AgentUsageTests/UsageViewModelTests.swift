@@ -1994,10 +1994,84 @@ struct UsageViewModelMobileContinuityTests {
         #expect(await syncService.revokedDeviceValues() == [expectedDevice])
     }
 
+    @Test @MainActor func sameGenerationIsAcknowledgedOnlyOnce() async {
+        let snapshot = Self.snapshot()
+        let syncService = MockUsageSyncService()
+        await syncService.configureFetchedSnapshot(Self.synced(snapshot, generation: "generation-1"))
+        let viewModel = Self.makeViewModel(syncService: syncService)
+
+        await viewModel.refreshContinuitySync()
+        await viewModel.refreshContinuitySync()
+
+        #expect(await syncService.acknowledgementCount() == 1)
+
+        let newer = Self.snapshot(
+            session: 25,
+            reset: Date().addingTimeInterval(3_600),
+            fetchedAt: snapshot.fetchedAt.addingTimeInterval(60)
+        )
+        await syncService.configureFetchedSnapshot(Self.synced(newer, generation: "generation-2"))
+        await viewModel.refreshContinuitySync()
+
+        #expect(await syncService.acknowledgementCount() == 2)
+    }
+
+    @Test @MainActor func reconnectAcknowledgesTheSameGenerationAgain() async {
+        let snapshot = Self.snapshot()
+        let syncService = MockUsageSyncService()
+        await syncService.configureFetchedSnapshot(Self.synced(snapshot, generation: "generation-1"))
+        let viewModel = Self.makeViewModel(syncService: syncService)
+
+        await viewModel.refreshContinuitySync()
+        await viewModel.revokeAppConnection()
+        await viewModel.resumeAppConnection()
+
+        #expect(await syncService.successfullyAcknowledgedDevices().count == 2)
+    }
+
+    @Test @MainActor func disconnectMirrorsRevokedFlagIntoWidgetStorage() async {
+        let suiteName = "AgentUsageTests.widget.\(UUID().uuidString)"
+        defer { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
+        let widgetStorage = WidgetDataStorage(suiteName: suiteName)
+        let viewModel = Self.makeViewModel(
+            syncService: MockUsageSyncService(),
+            widgetStorage: widgetStorage
+        )
+        #expect(!widgetStorage.isConnectionRevoked)
+
+        await viewModel.revokeAppConnection()
+        #expect(widgetStorage.isConnectionRevoked)
+
+        await viewModel.resumeAppConnection()
+        #expect(!widgetStorage.isConnectionRevoked)
+    }
+
+    @Test @MainActor func launchMirrorsStoredRevokedFlagIntoWidgetStorage() {
+        let suiteName = "AgentUsageTests.widget.\(UUID().uuidString)"
+        defer { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
+        let widgetStorage = WidgetDataStorage(suiteName: suiteName)
+        let testDefaults = TestUserDefaults()
+        testDefaults.defaults.set(true, forKey: Constants.continuitySyncRevokedKey)
+
+        _ = UsageViewModel(
+            usageSyncService: MockUsageSyncService(),
+            widgetStorage: widgetStorage,
+            defaults: testDefaults.defaults
+        )
+
+        #expect(widgetStorage.isConnectionRevoked)
+    }
+
     @MainActor
-    private static func makeViewModel(syncService: MockUsageSyncService) -> UsageViewModel {
+    private static func makeViewModel(
+        syncService: MockUsageSyncService,
+        widgetStorage: WidgetDataStorage = WidgetDataStorage(
+            suiteName: "AgentUsageTests.widget.\(UUID().uuidString)"
+        )
+    ) -> UsageViewModel {
         UsageViewModel(
             usageSyncService: syncService,
+            widgetStorage: widgetStorage,
             defaults: TestUserDefaults().defaults
         )
     }
@@ -2036,6 +2110,15 @@ struct UsageViewModelMobileContinuityTests {
             snapshot: snapshot,
             planType: "Pro",
             fetchedAt: snapshot.fetchedAt
+        )
+    }
+
+    private static func synced(_ snapshot: UsageSnapshot, generation: String) -> SyncedUsageSnapshot {
+        SyncedUsageSnapshot(
+            snapshot: snapshot,
+            planType: "Pro",
+            fetchedAt: snapshot.fetchedAt,
+            syncGeneration: generation
         )
     }
 }

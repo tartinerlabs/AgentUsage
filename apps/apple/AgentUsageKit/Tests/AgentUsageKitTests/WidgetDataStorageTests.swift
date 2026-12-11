@@ -115,6 +115,19 @@ struct WidgetDataStorageTests {
         #expect(fixture.storage.loadPayload() == nil)
     }
 
+    @Test func connectionRevokedFlagRoundTrips() throws {
+        let fixture = try StorageFixture()
+        defer { fixture.clear() }
+        #expect(!fixture.storage.isConnectionRevoked)
+
+        fixture.storage.setConnectionRevoked(true)
+        #expect(fixture.storage.isConnectionRevoked)
+        #expect(fixture.defaults.bool(forKey: WidgetDataStorage.connectionRevokedKey))
+
+        fixture.storage.setConnectionRevoked(false)
+        #expect(!fixture.storage.isConnectionRevoked)
+    }
+
     private static func claudeSnapshot(sessionUtilization: Double = 20) -> UsageSnapshot {
         let now = Date()
         return UsageSnapshot(

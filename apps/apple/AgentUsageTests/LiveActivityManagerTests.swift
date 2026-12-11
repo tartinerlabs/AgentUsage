@@ -610,8 +610,11 @@ struct LiveActivityManagerTests {
         )
         let activity = try #require(client.requestedActivities.first)
         let testDefaults = TestUserDefaults()
+        let widgetSuiteName = "AgentUsageTests.widget.\(UUID().uuidString)"
+        defer { UserDefaults(suiteName: widgetSuiteName)?.removePersistentDomain(forName: widgetSuiteName) }
         let viewModel = UsageViewModel(
             liveActivityManager: manager,
+            widgetStorage: WidgetDataStorage(suiteName: widgetSuiteName),
             defaults: testDefaults.defaults
         )
 

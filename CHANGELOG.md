@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Stop showing usage in iPhone and iPad widgets after you disconnect Continuity Sync
 - Keep a dismissed or stopped Live Activity from coming back after the app relaunches
 - Stop reporting a failed Continuity Sync upload as shared when two uploads overlap
 - Keep token imports moving when the pricing download fails, instead of retrying it for every file
