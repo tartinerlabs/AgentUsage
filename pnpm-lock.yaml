@@ -197,9 +197,6 @@ importers:
 
   apps/web:
     dependencies:
-      '@posthog/next':
-        specifier: 1.1.1
-        version: 1.1.1(@types/react@19.3.3)(next@16.5.1(@types/node@20.19.43)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@vercel/analytics':
         specifier: 2.0.1
         version: 2.0.1(next@16.5.1(@types/node@20.19.43)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
@@ -624,31 +621,6 @@ packages:
 
   '@posthog/core@1.72.1':
     resolution: {integrity: sha512-eV+sJHSLFx5d23e/BdQfhSpqK0HDLbAE85eYB9zsE9fXI2wcZFaU+mArOD4KAPWm47stEWT+HiJlHo0Z9whvJA==}
-
-  '@posthog/next@1.1.1':
-    resolution: {integrity: sha512-DH81gk1sygnjjLGefdIQlD5JuTpKhsOWFYlD4Mf9ZYEwBobatgaQhlX8d3MonakA4CaeusRUmlpBw/IiRh9s4A==}
-    engines: {node: '>=22.22.0'}
-    peerDependencies:
-      '@opentelemetry/api': ^1.9.0
-      '@vercel/functions': '>=1.0.0'
-      next: '>=13.0.0'
-      react: '>=18.0.0'
-      react-dom: '>=18.0.0'
-    peerDependenciesMeta:
-      '@opentelemetry/api':
-        optional: true
-      '@vercel/functions':
-        optional: true
-
-  '@posthog/react@1.11.3':
-    resolution: {integrity: sha512-YqvZb2y9jh/yW0ojUtAns0l4yHWqpu+5UeIBxZlXpyGuWlh8M4siXRMtqhEh1BKfqp6Sq2usdsQCuoUzx1QFWQ==}
-    peerDependencies:
-      '@types/react': '>=16.8.0'
-      posthog-js: '>=1.257.2'
-      react: '>=16.8.0'
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
 
   '@posthog/types@1.428.1':
     resolution: {integrity: sha512-Aq35UVDX/fUIlsfIYtau18Rn10ZCcNy9fEwkED6GfsvCjYn+VGE1EtXj/qZN+3RmBkltBxRAzNw2XTXgxuXD7Q==}
@@ -1121,21 +1093,6 @@ packages:
       react:
         optional: true
 
-  posthog-node@6.8.4:
-    resolution: {integrity: sha512-s94LVUfmmqLljE7p/ob3g7x4UmLIi66IyUOwtw8ZsHVhsUkTL010UNS5/2z8edNrIo4gHhRAb4sqs9xT1ZwdUw==}
-    engines: {node: '>=22.22.0'}
-    peerDependencies:
-      '@opentelemetry/api': ^1.2.0
-      '@react-email/render': ^2.1.0
-      rxjs: ^7.0.0
-    peerDependenciesMeta:
-      '@opentelemetry/api':
-        optional: true
-      '@react-email/render':
-        optional: true
-      rxjs:
-        optional: true
-
   preact@10.29.8:
     resolution: {integrity: sha512-ej2aVZ+vZ8WO7tvlQWRM9N63A0KzF9q4mWJfDUHgYaIofWY9hu74QdnQrjoPMmZi2/nZ5gN0bJCQF49xQqx09Q==}
     peerDependencies:
@@ -1163,9 +1120,6 @@ packages:
     resolution: {integrity: sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==}
     engines: {node: '>=10'}
     hasBin: true
-
-  server-only@0.0.1:
-    resolution: {integrity: sha512-qepMx2JxAa5jjfzxG79yPPq+8BuFToHd1hm7kI+Z4zAq1ftQiP7HcxMhDDItrbtwVeLg/cY2JnKnrcFkmiswNA==}
 
   sharp@0.35.6:
     resolution: {integrity: sha512-6MTx2/BiKtKIqmYG49Rovjaw9pSk/CM8w4Dy6gMCPFKw+ZpK/icwIJQnEGlkIzCR+HS4arUBzxNM6sE9CgNyeA==}
@@ -1487,30 +1441,6 @@ snapshots:
     dependencies:
       '@posthog/types': 1.428.1
 
-  '@posthog/next@1.1.1(@types/react@19.3.3)(next@16.5.1(@types/node@20.19.43)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
-    dependencies:
-      '@posthog/browser-common': 0.16.1
-      '@posthog/core': 1.72.1
-      '@posthog/react': 1.11.3(@types/react@19.3.3)(posthog-js@1.458.3(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
-      next: 16.5.1(@types/node@20.19.43)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      posthog-js: 1.458.3(@types/react@19.3.3)(react@19.3.1)
-      posthog-node: 6.8.4
-      react: 19.3.1
-      react-dom: 19.3.1(react@19.3.1)
-      server-only: 0.0.1
-    transitivePeerDependencies:
-      - '@react-email/render'
-      - '@types/react'
-      - preact-render-to-string
-      - rxjs
-
-  '@posthog/react@1.11.3(@types/react@19.3.3)(posthog-js@1.458.3(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)':
-    dependencies:
-      posthog-js: 1.458.3(@types/react@19.3.3)(react@19.3.1)
-      react: 19.3.1
-    optionalDependencies:
-      '@types/react': 19.3.3
-
   '@posthog/types@1.428.1': {}
 
   '@swc/helpers@0.5.24': {}
@@ -1765,10 +1695,6 @@ snapshots:
     transitivePeerDependencies:
       - preact-render-to-string
 
-  posthog-node@6.8.4:
-    dependencies:
-      '@posthog/core': 1.72.1
-
   preact@10.29.8: {}
 
   query-selector-shadow-dom@1.0.1: {}
@@ -1784,8 +1710,6 @@ snapshots:
 
   semver@7.8.6:
     optional: true
-
-  server-only@0.0.1: {}
 
   sharp@0.35.6(@types/node@20.19.43):
     dependencies:

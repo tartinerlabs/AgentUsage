@@ -8,8 +8,8 @@ const token = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
 if (token) {
   posthog.init(token, {
     api_host: "/ingest",
-    // With a proxied api_host, PostHog needs the app's own host for the toolbar and links.
-    ui_host: process.env.NEXT_PUBLIC_POSTHOG_UI_HOST,
+    // With a proxied api_host, PostHog needs its own host for the toolbar and links.
+    ui_host: "https://us.posthog.com",
     cookieless_mode: "always",
     defaults: "2026-08-30",
   });
