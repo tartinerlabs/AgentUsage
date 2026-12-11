@@ -79,8 +79,6 @@ nonisolated enum Constants {
     /// Server-side ChatGPT quota endpoint. Reflects usage from both Codex CLI and
     /// OpenCode-via-ChatGPT, unlike the stale local rollout logs.
     static let codexUsageURL = URL(string: "https://chatgpt.com/backend-api/wham/usage")!
-    static let codexTokenRefreshURL = URL(string: "https://auth.openai.com/oauth/token")!
-    static let codexOAuthClientID = "app_EMoamEEZ73f0CkXaXp7hrann"
     static let codexAccountIDHeader = "ChatGPT-Account-Id"
     static let codexPrimaryUsedPercentHeader = "x-codex-primary-used-percent"
     static let codexSecondaryUsedPercentHeader = "x-codex-secondary-used-percent"

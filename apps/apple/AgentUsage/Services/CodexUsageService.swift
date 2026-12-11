@@ -17,10 +17,11 @@ import OSLog
 /// the Codex CLI writes and which go stale (the old implementation read those and
 /// fabricated a 0% window once a window's reset time had lapsed).
 ///
-/// Bearer token comes from `~/.codex/auth.json` (`tokens.access_token`). On a 401
-/// the token is refreshed once via `auth.openai.com/oauth/token`. The refreshed
-/// token is kept in memory only — `auth.json` is owned by the Codex CLI and is
-/// never written back, so there is no torn-write race.
+/// Bearer token comes from `~/.codex/auth.json` (`tokens.access_token`). The token
+/// is never refreshed here: OpenAI rotates Codex refresh tokens and rejects reuse,
+/// and `auth.json` is owned by the Codex CLI, so spending its refresh token would
+/// sign the CLI out. On a 401 the fetch throws `.sessionExpired`, like Claude's
+/// expired-token path, and the user runs `codex` to refresh the session.
 actor CodexUsageService: ProviderUsageServiceProtocol {
     nonisolated let provider: Provider = .codex
 
@@ -79,8 +80,7 @@ actor CodexUsageService: ProviderUsageServiceProtocol {
     }
 
     private struct CodexAuth {
-        var accessToken: String
-        let refreshToken: String?
+        let accessToken: String
         let accountID: String?
     }
 
@@ -98,44 +98,28 @@ actor CodexUsageService: ProviderUsageServiceProtocol {
         self.now = now
     }
 
-    /// Returns the current Codex windows, or nil when usage is unavailable
-    /// (not logged in, session expired). On transient errors it throws after
-    /// exhausting retries; callers treat a nil/throw as "hide the Codex column"
-    /// rather than fabricating a 0% window.
+    /// Returns the current Codex windows, or nil when not logged in. Throws
+    /// `.sessionExpired` on a 401/403 (never refreshing the token), and throws on
+    /// transient errors after exhausting retries; callers never fabricate a 0% window.
     func fetchSnapshot() async throws -> ProviderUsageSnapshot? {
         guard let auth = loadAuth() else {
             Logger.codex.info("No Codex auth.json found; skipping live usage fetch")
             return nil
         }
 
-        var accessToken = auth.accessToken
-        var didRefresh = false
         var lastError: CodexError?
 
         for attempt in 0..<Constants.maxRetryAttempts {
             do {
-                let snapshot = try await performRequest(accessToken: accessToken, accountID: auth.accountID)
-                return await enrichWithResetCredits(snapshot, accessToken: accessToken, accountID: auth.accountID)
+                let snapshot = try await performRequest(accessToken: auth.accessToken, accountID: auth.accountID)
+                return await enrichWithResetCredits(snapshot, accessToken: auth.accessToken, accountID: auth.accountID)
             } catch let error as CodexError {
                 lastError = error
 
-                // On a 401, refresh the token once and retry immediately.
+                // Never refresh: the Codex CLI owns the single-use refresh token.
                 if case .unauthorized = error {
-                    guard !didRefresh, let refreshToken = auth.refreshToken else {
-                        Logger.codex.error("Codex usage unauthorized; re-auth required")
-                        return nil
-                    }
-                    didRefresh = true
-                    do {
-                        guard let refreshed = try await refreshAccessToken(refreshToken) else {
-                            return nil
-                        }
-                        accessToken = refreshed
-                        continue
-                    } catch {
-                        Logger.codex.error("Codex token refresh failed; re-auth required")
-                        return nil
-                    }
+                    Logger.codex.error("Codex usage unauthorized; run codex to refresh the session")
+                    throw CodexError.sessionExpired
                 }
 
                 guard error.isRetryable else { throw error }
@@ -166,49 +150,10 @@ actor CodexUsageService: ProviderUsageServiceProtocol {
                   let tokens = json["tokens"] as? [String: Any],
                   let access = tokens["access_token"] as? String,
                   !access.isEmpty else { continue }
-            let refresh = tokens["refresh_token"] as? String
             let accountID = tokens["account_id"] as? String
-            return CodexAuth(accessToken: access, refreshToken: refresh, accountID: accountID)
+            return CodexAuth(accessToken: access, accountID: accountID)
         }
         return nil
-    }
-
-    /// Refreshes the access token in memory. Never writes `auth.json` back.
-    /// Returns nil if the response lacks a token; throws `.sessionExpired` when
-    /// the refresh token itself is rejected.
-    private func refreshAccessToken(_ refreshToken: String) async throws -> String? {
-        var request = URLRequest(url: Constants.codexTokenRefreshURL)
-        request.httpMethod = "POST"
-        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        request.setValue("AgentUsage/1.0", forHTTPHeaderField: "User-Agent")
-        request.timeoutInterval = Constants.requestTimeout
-
-        let encodedRefresh = refreshToken.addingPercentEncoding(withAllowedCharacters: .urlQueryValueAllowed) ?? refreshToken
-        let body = "grant_type=refresh_token"
-            + "&client_id=\(Constants.codexOAuthClientID)"
-            + "&refresh_token=\(encodedRefresh)"
-        request.httpBody = body.data(using: .utf8)
-
-        let data: Data
-        let response: URLResponse
-        do {
-            (data, response) = try await session.data(for: request)
-        } catch {
-            throw CodexError.networkError(error)
-        }
-
-        guard let http = response as? HTTPURLResponse else { throw CodexError.invalidResponse }
-        if http.statusCode == 400 || http.statusCode == 401 {
-            throw CodexError.sessionExpired
-        }
-        guard (200..<300).contains(http.statusCode) else { return nil }
-
-        struct RefreshResponse: Decodable {
-            let accessToken: String?
-            enum CodingKeys: String, CodingKey { case accessToken = "access_token" }
-        }
-        let decoded = try? JSONDecoder().decode(RefreshResponse.self, from: data)
-        return decoded?.accessToken
     }
 
     // MARK: - Usage request
@@ -727,15 +672,5 @@ actor CodexUsageService: ProviderUsageServiceProtocol {
 private struct ResetCreditsDetails {
     let availableCount: Int
     let expirations: [Date]
-}
-
-
-private nonisolated extension CharacterSet {
-    /// URL-query value safe set (excludes `&`, `=`, `+`, etc.).
-    static let urlQueryValueAllowed: CharacterSet = {
-        var set = CharacterSet.alphanumerics
-        set.insert(charactersIn: "-._~")
-        return set
-    }()
 }
 #endif
