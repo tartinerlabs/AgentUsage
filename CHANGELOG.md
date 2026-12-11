@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Show Codex and Grok spend on the day it happened, instead of putting a multi-day session's whole cost on its last day
 - Show Grok's weekly limit in the menu bar by default
 - Keep showing usage on iPhone, iPad and widgets when a newer Mac syncs a provider or limit this version does not know
 - Count every Claude Code message added between refreshes, instead of dropping the first one each time

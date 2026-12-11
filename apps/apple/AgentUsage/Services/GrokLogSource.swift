@@ -24,7 +24,9 @@ nonisolated struct GrokLogSourceDiagnostics: Equatable, Sendable {
 /// reconstruct a per-turn estimate: the first turn's starting fill is billed as
 /// input, later turns as cache reads, and context growth during a turn as
 /// output. `signals.json` `contextTokensUsed` is the fallback when the stream
-/// has no token metadata.
+/// has no token metadata. A session whose turns span several local days gets one
+/// entry per day, dated by each turn's start, so its usage is not all put on the
+/// day it was last updated.
 actor GrokLogSource: UsageLogSource {
     nonisolated let provider: Provider = .grok
 
@@ -49,13 +51,21 @@ actor GrokLogSource: UsageLogSource {
 
     private struct CachedSession: Sendable {
         let fingerprint: SessionFingerprint
-        let entry: ProviderUsageEntry?
+        let entries: [ProviderUsageEntry]
     }
 
     private struct TurnAccumulator {
         var minTokens: Int
         var maxTokens: Int
         var turnStartMs: Int64
+    }
+
+    /// Estimated usage of the turns that started on one local day.
+    private struct DayTokens {
+        let dayStart: Date
+        /// Start of the day's newest turn; nil when no turn has a usable start time.
+        var latestTurnStart: Date?
+        var tokens: TokenCount
     }
 
     private let fileManager: FileManager
@@ -94,25 +104,23 @@ actor GrokLogSource: UsageLogSource {
         entries.reserveCapacity(sessions.count)
 
         for session in sessions {
-            let entry: ProviderUsageEntry?
+            let sessionEntries: [ProviderUsageEntry]
             if let cached = cachedSessions[session.directory],
                cached.fingerprint == session.fingerprint {
                 nextDiagnostics.cacheHitCount += 1
-                entry = cached.entry
+                sessionEntries = cached.entries
             } else {
                 let parsed = parseSession(session)
                 nextDiagnostics.parsedSessionCount += 1
                 nextDiagnostics.bytesRead += parsed.bytesRead
                 cachedSessions[session.directory] = CachedSession(
                     fingerprint: session.fingerprint,
-                    entry: parsed.entry
+                    entries: parsed.entries
                 )
-                entry = parsed.entry
+                sessionEntries = parsed.entries
             }
 
-            if let entry, entry.timestamp >= since {
-                entries.append(entry)
-            }
+            entries.append(contentsOf: sessionEntries.filter { $0.timestamp >= since })
         }
 
         let retentionCutoff = Calendar.current.date(
@@ -239,14 +247,14 @@ actor GrokLogSource: UsageLogSource {
     // MARK: - Parsing
 
     private struct ParseResult {
-        let entry: ProviderUsageEntry?
+        let entries: [ProviderUsageEntry]
         let bytesRead: Int
     }
 
     private func parseSession(_ session: SessionFiles) -> ParseResult {
         guard let summaryData = try? Data(contentsOf: session.summaryURL),
               let summary = try? JSONSerialization.jsonObject(with: summaryData) as? [String: Any] else {
-            return ParseResult(entry: nil, bytesRead: 0)
+            return ParseResult(entries: [], bytesRead: 0)
         }
 
         let info = summary["info"] as? [String: Any]
@@ -265,34 +273,46 @@ actor GrokLogSource: UsageLogSource {
         let effortLevel = Self.normalizedEffortLevel(summary["reasoning_effort"])
         let isSubagentSession = Self.isSubagentSession(summary: summary, directory: session.directory)
 
-        let stream = parseTokenStream(at: session.updatesURL)
-        let tokens: TokenCount
-        if stream.tokens.totalTokens > 0 {
-            tokens = stream.tokens
-        } else if let fallback = fallbackTokens(at: session.signalsURL) {
-            tokens = fallback
-        } else {
-            tokens = .zero
+        let stream = parseTokenStream(at: session.updatesURL, sessionTimestamp: timestamp)
+        let sessionDayStart = Calendar.current.startOfDay(for: timestamp)
+        // Newest day first. The newest day keeps the session's key.
+        var days = stream.days
+            .filter { $0.tokens.totalTokens > 0 }
+            .sorted { $0.dayStart > $1.dayStart }
+        if days.isEmpty {
+            let tokens = fallbackTokens(at: session.signalsURL) ?? .zero
+            days = [DayTokens(dayStart: sessionDayStart, latestTurnStart: nil, tokens: tokens)]
         }
 
-        let entry = ProviderUsageEntry(
-            provider: .grok,
-            model: model,
-            pricingProviderKey: "xai",
-            tokens: tokens,
-            timestamp: timestamp,
-            dedupKey: "grok:\(sessionID)",
-            sessionID: sessionID,
-            effortLevel: effortLevel,
-            isSubagentSession: isSubagentSession
-        )
-        return ParseResult(entry: entry, bytesRead: summaryData.count + stream.bytesRead)
+        let entries: [ProviderUsageEntry] = days.enumerated().map { index, day in
+            // Turns without a usable start time are dated by the session itself.
+            let dayTimestamp = day.dayStart == sessionDayStart
+                ? timestamp
+                : day.latestTurnStart ?? timestamp
+            return ProviderUsageEntry(
+                provider: .grok,
+                model: model,
+                pricingProviderKey: "xai",
+                tokens: day.tokens,
+                timestamp: dayTimestamp,
+                dedupKey: index == 0
+                    ? "grok:\(sessionID)"
+                    : "grok:\(sessionID):\(Int(day.dayStart.timeIntervalSince1970))",
+                sessionID: sessionID,
+                effortLevel: effortLevel,
+                isSubagentSession: isSubagentSession
+            )
+        }
+        return ParseResult(entries: entries, bytesRead: summaryData.count + stream.bytesRead)
     }
 
-    private func parseTokenStream(at url: URL) -> (tokens: TokenCount, bytesRead: Int) {
+    private func parseTokenStream(
+        at url: URL,
+        sessionTimestamp: Date
+    ) -> (days: [DayTokens], bytesRead: Int) {
         guard fileManager.fileExists(atPath: url.path),
               let handle = try? FileHandle(forReadingFrom: url) else {
-            return (.zero, 0)
+            return ([], 0)
         }
         defer { try? handle.close() }
 
@@ -327,7 +347,7 @@ actor GrokLogSource: UsageLogSource {
             inspectTokenLine(pending, turns: &turns, turnOrder: &turnOrder)
         }
 
-        return (tokensFromTurns(turns, order: turnOrder), bytesRead)
+        return (dailyTokens(turns, order: turnOrder, sessionTimestamp: sessionTimestamp), bytesRead)
     }
 
     private func inspectTokenLine(
@@ -362,11 +382,12 @@ actor GrokLogSource: UsageLogSource {
         }
     }
 
-    private func tokensFromTurns(
+    private func dailyTokens(
         _ turns: [String: TurnAccumulator],
-        order: [String]
-    ) -> TokenCount {
-        guard !turns.isEmpty else { return .zero }
+        order: [String],
+        sessionTimestamp: Date
+    ) -> [DayTokens] {
+        guard !turns.isEmpty else { return [] }
 
         let sortedIDs = order.sorted { lhs, rhs in
             let left = turns[lhs]?.turnStartMs ?? 0
@@ -375,27 +396,38 @@ actor GrokLogSource: UsageLogSource {
             return (order.firstIndex(of: lhs) ?? 0) < (order.firstIndex(of: rhs) ?? 0)
         }
 
-        var inputTokens = 0
-        var outputTokens = 0
-        var cacheReadTokens = 0
+        let calendar = Calendar.current
+        var days: [Date: DayTokens] = [:]
         for (index, promptID) in sortedIDs.enumerated() {
             guard let turn = turns[promptID] else { continue }
-            let growth = max(0, turn.maxTokens - turn.minTokens)
-            outputTokens += growth
-            if index == 0 {
-                inputTokens += turn.minTokens
-            } else {
-                cacheReadTokens += turn.minTokens
+            let turnStart = Self.turnStartDate(turn.turnStartMs)
+            let dayStart = calendar.startOfDay(for: turnStart ?? sessionTimestamp)
+            var day = days[dayStart] ?? DayTokens(dayStart: dayStart, latestTurnStart: nil, tokens: .zero)
+            if let turnStart {
+                day.latestTurnStart = max(day.latestTurnStart ?? turnStart, turnStart)
             }
+            day.tokens = day.tokens + TokenCount(
+                inputTokens: index == 0 ? turn.minTokens : 0,
+                outputTokens: max(0, turn.maxTokens - turn.minTokens),
+                cacheCreationTokens: 0,
+                cacheReadTokens: index == 0 ? 0 : turn.minTokens
+            )
+            days[dayStart] = day
         }
-
-        return TokenCount(
-            inputTokens: inputTokens,
-            outputTokens: outputTokens,
-            cacheCreationTokens: 0,
-            cacheReadTokens: cacheReadTokens
-        )
+        return Array(days.values)
     }
+
+    /// `turnStartMs` as a date, when it is a plausible Unix time in milliseconds.
+    private nonisolated static func turnStartDate(_ milliseconds: Int64) -> Date? {
+        let date = Date(timeIntervalSince1970: TimeInterval(milliseconds) / 1_000)
+        guard date >= earliestTurnStart, date <= Date().addingTimeInterval(24 * 60 * 60) else {
+            return nil
+        }
+        return date
+    }
+
+    /// 2024-01-01T00:00:00Z, before Grok Build existed.
+    private nonisolated static let earliestTurnStart = Date(timeIntervalSince1970: 1_704_067_200)
 
     private func fallbackTokens(at url: URL) -> TokenCount? {
         guard let data = try? Data(contentsOf: url),
