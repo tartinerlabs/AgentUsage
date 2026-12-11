@@ -188,6 +188,9 @@ importers:
       node:
         specifier: runtime:26.14.0
         version: runtime:26.14.0
+      portless:
+        specifier: 0.19.0
+        version: 0.19.0
       turbo:
         specifier: 2.11.14
         version: 2.11.14
@@ -1013,6 +1016,12 @@ packages:
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
 
+  portless@0.19.0:
+    resolution: {integrity: sha512-jZA0QywbnspCb6oer17k1HGKUfzT35eWnSSWvBD7bpO9d4UQkJZ6rnjzHrmocFGC/pdi5rn4rdzPjXeDoT9Jig==}
+    engines: {node: '>=24'}
+    os: [darwin, linux, win32]
+    hasBin: true
+
   postcss@8.5.23:
     resolution: {integrity: sha512-g50586zr4bZmwFiTlflMu8E0bDTb5I5gertgwAKmsdUlTQIhZtunzUlD1WSzwcVWPoAVpsrA6vlfCD7oXvRwgg==}
     engines: {node: ^10 || ^12 || >=14}
@@ -1543,6 +1552,8 @@ snapshots:
   node@runtime:26.14.0: {}
 
   picocolors@1.1.1: {}
+
+  portless@0.19.0: {}
 
   postcss@8.5.23:
     dependencies:
