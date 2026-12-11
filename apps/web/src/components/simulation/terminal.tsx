@@ -1,8 +1,8 @@
 "use client";
 
+import { clsx } from "clsx/lite";
 import posthog from "posthog-js";
 import { useEffect, useRef } from "react";
-import { cx } from "@/lib/cx";
 import {
   jumpToLimit,
   sendPrompt,
@@ -70,7 +70,7 @@ export function Terminal() {
           className="flex h-[calc(6*1.6em+16px)] flex-col justify-end overflow-hidden px-3.5 pt-3 pb-1"
         >
           {s.log.map((l) => (
-            <li key={l.id} className={cx("truncate", lineColour[l.kind])}>
+            <li key={l.id} className={clsx("truncate", lineColour[l.kind])}>
               {l.text}
             </li>
           ))}

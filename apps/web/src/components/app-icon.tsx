@@ -1,5 +1,5 @@
+import { clsx } from "clsx/lite";
 import Image from "next/image";
-import { cx } from "@/lib/cx";
 
 /** The app icon, light or dark to match the visitor's appearance. */
 export function AppIcon({
@@ -17,12 +17,12 @@ export function AppIcon({
       <Image
         {...common}
         src="/app-icon.png"
-        className={cx("dark:hidden", className)}
+        className={clsx("dark:hidden", className)}
       />
       <Image
         {...common}
         src="/app-icon-dark.png"
-        className={cx("hidden dark:block", className)}
+        className={clsx("hidden dark:block", className)}
       />
     </>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { cx } from "@/lib/cx";
+import { clsx } from "clsx/lite";
 import { useSimulation } from "@/lib/use-simulation";
 import { AppIcon } from "../app-icon";
 
@@ -15,7 +15,7 @@ export function Toasts() {
       {toasts.map((t) => (
         <div
           key={t.id}
-          className={cx(
+          className={clsx(
             "grid grid-cols-[36px_1fr] items-center gap-2.5 rounded-2xl border border-line bg-surface/92 px-3.25 py-2.75 text-[13px] leading-[1.35] shadow-float backdrop-blur-lg motion-safe:animate-toast-in motion-safe:transition-[opacity,transform] motion-safe:duration-300",
             t.leaving && "translate-x-6 opacity-0",
           )}

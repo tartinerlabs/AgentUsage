@@ -1,7 +1,7 @@
 "use client";
 
+import { clsx } from "clsx/lite";
 import { useState } from "react";
-import { cx } from "@/lib/cx";
 import { Mark, type ProviderId } from "./icons";
 
 // Example figures only. Grok shows "Estimated"; the others show a token count
@@ -69,7 +69,7 @@ export function SpendWindow() {
           section.map((item, j) => (
             <span
               key={item}
-              className={cx(
+              className={clsx(
                 "rounded-md px-2 py-1.25",
                 i > 0 &&
                   j === 0 &&
@@ -122,7 +122,7 @@ export function SpendWindow() {
             <span
               // biome-ignore lint/suspicious/noArrayIndexKey: bars have no identity beyond their position
               key={i}
-              className={cx(
+              className={clsx(
                 "min-h-0.5 flex-1 rounded-t-sm bg-brand",
                 i === period.bars - 1 && "opacity-40",
               )}

@@ -1,4 +1,4 @@
-import { cx } from "@/lib/cx";
+import { clsx } from "clsx/lite";
 import type { Pace } from "@/lib/simulation";
 
 export type ProviderId =
@@ -20,7 +20,7 @@ export function Mark({
   return (
     <svg
       aria-hidden="true"
-      className={cx("size-[1em] flex-none fill-current", className)}
+      className={clsx("size-[1em] flex-none fill-current", className)}
     >
       <use href={`/sprite.svg#m-${id}`} />
     </svg>
@@ -47,7 +47,7 @@ export function PaceSymbol({
   return (
     <svg
       aria-hidden="true"
-      className={cx(
+      className={clsx(
         "flex-none fill-current",
         !plain && paceColour[p],
         className,
@@ -85,7 +85,7 @@ export function PaceLabel({
   className?: string;
 }) {
   return (
-    <span className={cx("inline-flex items-center gap-1", className)}>
+    <span className={clsx("inline-flex items-center gap-1", className)}>
       <PaceSymbol p={p} plain={plain} className="size-[1.05em]" />
       <span>{words}</span>
     </span>

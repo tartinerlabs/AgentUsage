@@ -1,6 +1,6 @@
 "use client";
 
-import { cx } from "@/lib/cx";
+import { clsx } from "clsx/lite";
 import { clock, dur, timer } from "@/lib/simulation";
 import { useSimulation } from "@/lib/use-simulation";
 import { Mark, PaceLabel, PaceSymbol } from "../icons";
@@ -42,13 +42,13 @@ export function PhoneAndWidgets() {
       <div className="relative flex h-139 w-68 flex-none flex-col items-center overflow-hidden rounded-[46px] border-9 border-[#0C0D0F] bg-[linear-gradient(165deg,#1F2740_0%,#3F5E9C_48%,#7197D4_72%,#8B5E83_100%)] px-3.5 pt-13.5 pb-4 text-white shadow-phone">
         <div
           aria-hidden="true"
-          className={cx(
+          className={clsx(
             "absolute top-2.5 left-1/2 flex h-6.5 -translate-x-1/2 items-center justify-between rounded-full bg-black px-2.5 font-mono text-[11px] font-semibold text-glass-stop ease-spring motion-safe:transition-[width] motion-safe:duration-400",
             limited ? "w-37.5" : "w-21",
           )}
         >
           <span
-            className={cx(
+            className={clsx(
               "motion-safe:transition-opacity",
               limited ? "opacity-100" : "opacity-0",
             )}
@@ -56,7 +56,7 @@ export function PhoneAndWidgets() {
             <Mark id="claude" className="text-xs text-white" />
           </span>
           <span
-            className={cx(
+            className={clsx(
               "motion-safe:transition-opacity",
               limited ? "opacity-100" : "opacity-0",
             )}
@@ -89,7 +89,7 @@ export function PhoneAndWidgets() {
 
         <div
           aria-hidden={!limited}
-          className={cx(
+          className={clsx(
             "absolute inset-x-2.5 bottom-3.5 flex flex-col gap-2.5 rounded-3xl bg-[rgba(18,19,22,0.86)] p-3.5 text-xs backdrop-blur-md ease-snap motion-safe:transition-transform motion-safe:duration-500",
             limited ? "translate-y-0" : "translate-y-[130%]",
           )}
@@ -171,7 +171,7 @@ function Widget({
 }) {
   return (
     <div
-      className={cx(
+      className={clsx(
         "flex flex-col gap-1.5 rounded-3xl border border-line bg-surface p-4 shadow-widget",
         className,
       )}

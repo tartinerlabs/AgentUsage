@@ -1,4 +1,4 @@
-import { cx } from "@/lib/cx";
+import { clsx } from "clsx/lite";
 import type { Pace } from "@/lib/simulation";
 
 const tone: Record<Pace, string> = {
@@ -32,19 +32,19 @@ export function PaceBar({
   const elapsed = `${Math.round((frac ?? 0) * 1000) / 10}%`;
   return (
     <div
-      className={cx(
+      className={clsx(
         "relative h-2 overflow-hidden rounded",
         onPhoto ? "bg-white/25" : "bg-track",
       )}
     >
       {showElapsed && (
         <span
-          className={cx("absolute inset-y-0 left-0 opacity-30", tone[p])}
+          className={clsx("absolute inset-y-0 left-0 opacity-30", tone[p])}
           style={{ width: elapsed }}
         />
       )}
       <span
-        className={cx(
+        className={clsx(
           "absolute inset-y-0 left-0 ease-linear motion-safe:transition-[width] motion-safe:duration-250",
           tone[p],
         )}
@@ -52,7 +52,7 @@ export function PaceBar({
       />
       {showElapsed && (
         <span
-          className={cx(
+          className={clsx(
             "absolute inset-y-0 -ml-px w-0.5",
             onPhoto ? "bg-white" : "bg-ink",
           )}
