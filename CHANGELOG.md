@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Count every Claude Code message added between refreshes, instead of dropping the first one each time
 - Stop refreshing the Codex sign-in token, which signed the Codex CLI out; an expired session now asks you to run `codex`
 - Rebuild first-run setup: iPhone and iPad list the steps to take on your Mac and move on by themselves when usage arrives; the Mac lists the folders it reads, asks for the home folder, and ends by pointing to the menu bar
 - Say that Full Disk Access needs Agent Usage to be quit and reopened before it takes effect

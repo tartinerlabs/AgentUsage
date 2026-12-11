@@ -208,8 +208,9 @@ actor TokenUsageService: TokenUsageServiceProtocol {
         return result
     }
 
-    /// Parse JSONL file incrementally from a given byte offset
-    private func parseJSONLFileIncremental(
+    /// Parse JSONL file incrementally from a given byte offset.
+    /// Internal for regression coverage.
+    func parseJSONLFileIncremental(
         at url: URL,
         fromState state: FileState
     ) throws -> IncrementalParseResult {
@@ -219,7 +220,7 @@ actor TokenUsageService: TokenUsageServiceProtocol {
 
         // Determine import action
         let action: ImportAction
-        if currentSize < state.fileSize {
+        if currentSize < state.fileSize || currentSize < state.byteOffset {
             action = .resetAndImport
         } else if currentSize > state.fileSize || currentModified > state.lastModified {
             action = .incrementalImport
@@ -238,20 +239,20 @@ actor TokenUsageService: TokenUsageServiceProtocol {
 
         case .resetAndImport:
             // File truncated - read from beginning
-            let entries = try parseJSONLFileWithIDs(at: url)
+            let (entries, consumedOffset) = try parseJSONLFileFromOffset(at: url, offset: 0)
             return IncrementalParseResult(
                 entries: entries,
-                newByteOffset: currentSize,
+                newByteOffset: consumedOffset,
                 newFileSize: currentSize,
                 newModified: currentModified
             )
 
         case .incrementalImport:
             // Read only new content from byte offset
-            let entries = try parseJSONLFileFromOffset(at: url, offset: state.byteOffset)
+            let (entries, consumedOffset) = try parseJSONLFileFromOffset(at: url, offset: state.byteOffset)
             return IncrementalParseResult(
                 entries: entries,
-                newByteOffset: currentSize,
+                newByteOffset: consumedOffset,
                 newFileSize: currentSize,
                 newModified: currentModified
             )
@@ -264,32 +265,30 @@ actor TokenUsageService: TokenUsageServiceProtocol {
         case resetAndImport
     }
 
-    /// Parse JSONL file starting from a specific byte offset.
-    /// Skips the first incomplete line when offset > 0.
+    /// Parse newline-terminated JSONL records starting at a record-boundary byte offset.
+    /// Returns the entries and the offset just past the last complete line read, so a
+    /// trailing line still being written is read again on the next pass.
     private func parseJSONLFileFromOffset(
         at url: URL,
         offset: Int64
-    ) throws -> [(entry: UsageEntry, messageId: String, requestId: String)] {
-        let parsed = try parseJSONLFileStreaming(
+    ) throws -> (entries: [(entry: UsageEntry, messageId: String, requestId: String)], consumedOffset: Int64) {
+        let (parsed, consumedOffset) = try parseJSONLFileStreaming(
             at: url,
             offset: offset,
-            skippingFirstLine: offset > 0
+            parsingTrailingPartialLine: false
         )
-        return Self.deduplicate(parsed).map(idTuple(from:))
+        return (Self.deduplicate(parsed).map(idTuple(from:)), consumedOffset)
     }
 
-    /// Parse JSONL file and return entries with their IDs for deduplication.
-    private func parseJSONLFileWithIDs(at url: URL) throws -> [(entry: UsageEntry, messageId: String, requestId: String)] {
-        let parsed = try parseJSONLFileStreaming(at: url)
-        return Self.deduplicate(parsed).map(idTuple(from:))
-    }
-
+    /// Stream-parse a JSONL file from `offset`. Returns the parsed records and the byte
+    /// offset just past the last newline-terminated line. A trailing line without a
+    /// newline is parsed only when `parsingTrailingPartialLine` is true.
     private func parseJSONLFileStreaming(
         at url: URL,
         offset: Int64 = 0,
-        skippingFirstLine: Bool = false,
+        parsingTrailingPartialLine: Bool = true,
         cutoff: Date? = nil
-    ) throws -> [ParsedFields] {
+    ) throws -> (parsed: [ParsedFields], consumedOffset: Int64) {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
 
@@ -299,7 +298,7 @@ actor TokenUsageService: TokenUsageServiceProtocol {
 
         var parsed: [ParsedFields] = []
         var pending = Data()
-        var shouldSkipLine = skippingFirstLine
+        var consumedOffset = offset
         let fallbackSessionID = url.deletingPathExtension().lastPathComponent
         let isSubagentSession = url.pathComponents.contains("subagents")
 
@@ -313,7 +312,6 @@ actor TokenUsageService: TokenUsageServiceProtocol {
                 if line.last == 0x0D { line.removeLast() }
                 appendParsedLine(
                     line,
-                    skipping: &shouldSkipLine,
                     cutoff: cutoff,
                     fallbackSessionID: fallbackSessionID,
                     isSubagentSession: isSubagentSession,
@@ -324,14 +322,14 @@ actor TokenUsageService: TokenUsageServiceProtocol {
             }
 
             if consumedThrough > pending.startIndex {
+                consumedOffset += Int64(pending.distance(from: pending.startIndex, to: consumedThrough))
                 pending.removeSubrange(pending.startIndex..<consumedThrough)
             }
         }
 
-        if !pending.isEmpty {
+        if parsingTrailingPartialLine, !pending.isEmpty {
             appendParsedLine(
                 pending,
-                skipping: &shouldSkipLine,
                 cutoff: cutoff,
                 fallbackSessionID: fallbackSessionID,
                 isSubagentSession: isSubagentSession,
@@ -339,21 +337,16 @@ actor TokenUsageService: TokenUsageServiceProtocol {
             )
         }
 
-        return parsed
+        return (parsed, consumedOffset)
     }
 
     private func appendParsedLine(
         _ line: Data,
-        skipping shouldSkipLine: inout Bool,
         cutoff: Date?,
         fallbackSessionID: String,
         isSubagentSession: Bool,
         into parsed: inout [ParsedFields]
     ) {
-        if shouldSkipLine {
-            shouldSkipLine = false
-            return
-        }
         guard !line.isEmpty,
               let fields = parseCommonFields(
                 data: line,
@@ -702,7 +695,7 @@ actor TokenUsageService: TokenUsageServiceProtocol {
     }
 
     private func parseJSONLFile(at url: URL, cutoff: Date?) throws -> [UsageEntry] {
-        let parsed = try parseJSONLFileStreaming(at: url, cutoff: cutoff)
+        let (parsed, _) = try parseJSONLFileStreaming(at: url, cutoff: cutoff)
 
         // Sidechain-aware dedup (see `deduplicate`): collapse streaming duplicates and sidechain replays.
         return Self.deduplicate(parsed).map(\.entry)
