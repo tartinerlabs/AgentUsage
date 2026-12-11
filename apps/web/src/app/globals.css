@@ -1,26 +1,128 @@
 @import "tailwindcss";
 
+/* Colours follow the app: system pace colours, the icon's blue, and a warm paper ground. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  color-scheme: light;
+  --ground: #faf4ef;
+  --surface: #ffffff;
+  --ink: #23252a;
+  --ink-2: #5c6068;
+  --line: rgb(55 58 65 / 0.16);
+  --track: rgb(55 58 65 / 0.14);
+  --ok: #1f7a36;
+  --early: #a64b00;
+  --stop: #c8001a;
+  --ok-fill: #34c759;
+  --early-fill: #ff9500;
+  --stop-fill: #ff3b30;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    color-scheme: dark;
+    --ground: #17181b;
+    --surface: #24262b;
+    --ink: #f5f6f8;
+    --ink-2: #a6aab3;
+    --line: rgb(245 246 248 / 0.16);
+    --track: rgb(245 246 248 / 0.16);
+    --ok: #30d158;
+    --early: #ff9f0a;
+    --stop: #ff6961;
+    --ok-fill: #30d158;
+    --early-fill: #ff9f0a;
+    --stop-fill: #ff453a;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@theme inline {
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-line: var(--line);
+  --color-track: var(--track);
+  --color-ok: var(--ok);
+  --color-early: var(--early);
+  --color-stop: var(--stop);
+  --color-ok-fill: var(--ok-fill);
+  --color-early-fill: var(--early-fill);
+  --color-stop-fill: var(--stop-fill);
+  --font-display:
+    var(--font-bricolage), "Avenir Next", "Segoe UI", system-ui, sans-serif;
+}
+
+@theme {
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --color-brand: #7197d4;
+  --color-brand-hover: #86a8de;
+  /* The terminal and the phone are always dark, in either appearance. */
+  --color-term: #1e2024;
+  --color-term-bar: #2a2d33;
+  --color-term-muted: #9da1aa;
+  --color-term-dot: #555962;
+  --color-glass-ink: #c9ccd3;
+  --color-glass-stop: #ff453a;
+  --color-disabled: #3a3d44;
+  --color-on-brand: #14161a;
+
+  --breakpoint-xs: 30rem;
+  --breakpoint-split: 56.25rem;
+
+  --radius-card: 14px;
+  --tracking-eyebrow: 0.08em;
+
+  --shadow-card: 0 24px 50px -24px rgb(0 0 0 / 0.35);
+  --shadow-popover: 0 24px 50px -20px rgb(0 0 0 / 0.35);
+  --shadow-float: 0 18px 40px -18px rgb(0 0 0 / 0.45);
+  --shadow-widget: 0 16px 34px -22px rgb(0 0 0 / 0.4);
+  --shadow-phone: 0 30px 60px -28px rgb(0 0 0 / 0.55);
+
+  --ease-snap: cubic-bezier(0.2, 0.9, 0.3, 1);
+  --ease-spring: cubic-bezier(0.3, 1.4, 0.5, 1);
+
+  --animate-sync-ping: sync-ping 0.9s ease-out;
+  --animate-toast-in: toast-in 0.35s var(--ease-snap);
+
+  @keyframes sync-ping {
+    from {
+      box-shadow: 0 0 0 0 var(--color-brand);
+    }
+    to {
+      box-shadow: 0 0 0 12px transparent;
+    }
+  }
+
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+      transform: translateX(24px);
+    }
+  }
+}
+
+@layer base {
+  body {
+    background: var(--ground);
+    color: var(--ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+}
+
+@layer components {
+  /* The hero title fills with the session's usage (--p) in its pace colour (--fill). */
+  .fill-title {
+    background-image: linear-gradient(
+      90deg,
+      var(--fill) calc(var(--p) * 1%),
+      var(--ink) calc(var(--p) * 1%)
+    );
+  }
 }
