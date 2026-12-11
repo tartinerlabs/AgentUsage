@@ -75,6 +75,7 @@ final class OnboardingStore {
     }
 
     private func persist(_ newStatus: OnboardingStatus) {
+        Analytics.capture(.onboardingCompleted, ["skipped": newStatus == .skipped, "rerun": status != .pending])
         defaults.set(newStatus.rawValue, forKey: statusKey)
         defaults.set(Self.currentVersion, forKey: versionKey)
         status = newStatus

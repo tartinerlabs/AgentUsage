@@ -23,6 +23,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
         // Set notification delegate to show banners even when app is in foreground
         UNUserNotificationCenter.current().delegate = self
+
+        Analytics.capture(.appLaunched, ["platform": "macOS"])
     }
 
     /// Closes the dashboard and onboarding windows, leaving the menu bar extra running.

@@ -269,6 +269,9 @@ final class LiveActivityManager: ObservableObject {
 
         guard canStart else { return }
         await activate(selection: candidate.selection, from: snapshots)
+        if startError == nil, activeSelection == candidate.selection {
+            Analytics.capture(.liveActivityPinned, ["provider": candidate.selection.provider.rawValue, "automatic": true])
+        }
     }
 
     /// Refreshes the active selection from all currently available provider data.

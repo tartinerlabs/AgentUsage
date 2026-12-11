@@ -5,6 +5,9 @@ xcuserdata/
 DerivedData/
 build/
 
+# Build secrets (written by Xcode Cloud's ci_post_clone.sh)
+apps/apple/Config/Secrets.xcconfig
+
 # Sparkle private key (NEVER commit this!)
 sparkle_private_key
 *.pem

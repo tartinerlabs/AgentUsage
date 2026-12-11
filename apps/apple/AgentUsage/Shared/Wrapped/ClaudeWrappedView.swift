@@ -179,6 +179,10 @@ struct ClaudeWrappedView: View {
                 }
                 // Without this the Mac draws its own button bezel behind the label.
                 .buttonStyle(.plain)
+                // ShareLink reports no completion, so this counts opening the share sheet.
+                .simultaneousGesture(TapGesture().onEnded {
+                    Analytics.capture(.wrappedShared, ["year": summary.year])
+                })
             } else {
                 ProgressView()
                     .frame(maxWidth: .infinity)

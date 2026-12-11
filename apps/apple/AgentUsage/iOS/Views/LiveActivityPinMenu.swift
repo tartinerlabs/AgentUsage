@@ -147,6 +147,9 @@ struct LiveActivityPinMenu: View {
         Task {
             await manager.activate(selection: selection, from: snapshots)
             pinError = manager.startError
+            if manager.startError == nil, manager.activeSelection == selection {
+                Analytics.capture(.liveActivityPinned, ["provider": selection.provider.rawValue, "automatic": false])
+            }
             isPerformingAction = false
         }
     }

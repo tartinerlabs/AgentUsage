@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Show Cursor plan spend in dollars, such as "$112 of $250"
 - Use the system colours for toggles and buttons on iPhone and iPad instead of grey, and shorten the iPhone and iPad Settings notes
 - Say "No Mac connected" once on iPhone instead of repeating "Open Agent Usage on your Mac" in the bar, the Usage screen and setup
+- Send anonymous product analytics to PostHog's EU region, with a "Share Anonymous Analytics" switch in Mac and iPhone/iPad Settings to turn it off
 
 - Show usage limits as pace bars that mark how much of the window has passed, say whether each limit lasts to its reset or runs out early, and give the reset clock time instead of Low, Moderate and High
 - Hide the Claude "Current session" bar for accounts that no longer have a 5-hour limit, such as verified Ultra, instead of showing it at 0%
