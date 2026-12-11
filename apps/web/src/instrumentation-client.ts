@@ -9,7 +9,7 @@ if (token) {
   posthog.init(token, {
     api_host: "/ingest",
     // With a proxied api_host, PostHog needs its own host for the toolbar and links.
-    ui_host: "https://us.posthog.com",
+    ui_host: "https://eu.posthog.com",
     cookieless_mode: "always",
     defaults: "2026-08-30",
   });
