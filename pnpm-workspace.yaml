@@ -2,3 +2,7 @@ packages:
   - apps/*
 
 savePrefix: ""
+
+# core-js (via posthog-js) only prints a funding banner on install.
+allowBuilds:
+  core-js: false
