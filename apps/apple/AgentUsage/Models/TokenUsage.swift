@@ -367,6 +367,9 @@ nonisolated final class LiteLLMPricingCache: @unchecked Sendable {
     private let lock = NSLock()
     private var map: [String: ModelInfo]?
     private var lastRefreshTask: Task<Void, Never>?
+    /// When the last fetch started, successful or not. Gates retries after a failure,
+    /// since `cacheUpdatedAtKey` is only written on success.
+    private var lastAttemptAt: Date?
 
     private init() {}
 
@@ -376,6 +379,7 @@ nonisolated final class LiteLLMPricingCache: @unchecked Sendable {
 
     func refreshIfNeeded(
         ttl: TimeInterval = 24 * 60 * 60,
+        retryInterval: TimeInterval = 15 * 60,
         session: URLSession = .shared,
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) async {
@@ -387,25 +391,39 @@ nonisolated final class LiteLLMPricingCache: @unchecked Sendable {
         // The lock is taken and released inside synchronous helpers so it is never
         // held across a suspension point — `NSLock.lock()`/`unlock()` are unavailable
         // from async contexts and are a hard error in the Swift 6 language mode.
-        let (task, startedRefresh) = refreshTaskJoiningInFlight(session: session, environment: environment)
-        await task.value
-        if startedRefresh {
+        guard let pending = refreshTaskJoiningInFlight(
+            retryInterval: retryInterval,
+            session: session,
+            environment: environment
+        ) else {
+            return
+        }
+        await pending.task.value
+        if pending.startedRefresh {
             clearRefreshTask()
         }
     }
 
-    /// Joins the in-flight refresh if there is one, otherwise starts a new one.
-    /// - Returns: the task to await, and whether this caller owns it (and so must clear it).
+    /// Joins the in-flight refresh if there is one, otherwise starts a new one unless
+    /// the last attempt was within `retryInterval`.
+    /// - Returns: the task to await, and whether this caller owns it (and so must clear it),
+    ///   or `nil` when a recent attempt means no refresh should start.
     private func refreshTaskJoiningInFlight(
+        retryInterval: TimeInterval,
         session: URLSession,
         environment: [String: String]
-    ) -> (task: Task<Void, Never>, startedRefresh: Bool) {
+    ) -> (task: Task<Void, Never>, startedRefresh: Bool)? {
         lock.lock()
         defer { lock.unlock() }
 
         if let lastRefreshTask {
             return (lastRefreshTask, false)
         }
+        let now = Date()
+        if let lastAttemptAt, now.timeIntervalSince(lastAttemptAt) < retryInterval {
+            return nil
+        }
+        lastAttemptAt = now
         let task = Task<Void, Never> {
             await self.refresh(session: session, environment: environment)
         }
@@ -454,6 +472,7 @@ nonisolated final class LiteLLMPricingCache: @unchecked Sendable {
         UserDefaults.standard.removeObject(forKey: Self.cacheSourceKey)
         lock.lock()
         map = nil
+        lastAttemptAt = nil
         lock.unlock()
     }
     #endif
