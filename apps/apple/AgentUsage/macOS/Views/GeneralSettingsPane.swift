@@ -13,6 +13,7 @@ struct GeneralSettingsPane: View {
     @Environment(UsageViewModel.self) private var viewModel
     @StateObject private var launchAtLogin = LaunchAtLoginService.shared
     @AppStorage(Constants.commandQClosesWindowKey) private var commandQClosesWindow = false
+    @AppStorage(Analytics.enabledKey) private var analyticsEnabled = true
 
     var body: some View {
         @Bindable var viewModel = viewModel
@@ -44,6 +45,13 @@ struct GeneralSettingsPane: View {
                 }
             } footer: {
                 Text("Walks through local data access and Continuity Sync again.")
+            }
+
+            Section {
+                Toggle("Share Anonymous Analytics", isOn: $analyticsEnabled)
+                    .onChange(of: analyticsEnabled) { _, enabled in Analytics.setEnabled(enabled) }
+            } footer: {
+                Text("Sends anonymous events, such as which settings you change, to help improve \(Constants.appDisplayName). Never includes credentials, file paths, account names or spend.")
             }
 
             Section {

@@ -14,6 +14,7 @@ struct SettingsView: View {
     @State private var notificationSettings = NotificationSettings.load()
     @State private var showingRevokeSyncConfirmation = false
     @State private var showingRevokeSyncPopover = false
+    @AppStorage(Analytics.enabledKey) private var analyticsEnabled = true
 
     var body: some View {
         @Bindable var viewModel = viewModel
@@ -136,6 +137,15 @@ struct SettingsView: View {
                 } label: {
                     Label("Run Setup Again", systemImage: "sparkles")
                 }
+            }
+
+            Section {
+                Toggle("Share Anonymous Analytics", isOn: $analyticsEnabled)
+                    .onChange(of: analyticsEnabled) { _, enabled in Analytics.setEnabled(enabled) }
+            } header: {
+                Text("Privacy")
+            } footer: {
+                Text("Sends anonymous events, such as which settings you change, to help improve \(Constants.appDisplayName). Never includes credentials, file paths, account names or spend.")
             }
 
             Section {

@@ -137,7 +137,7 @@ xcodebuild -project apps/apple/AgentUsage.xcodeproj -scheme AgentUsage test
 
 ## Privacy & Security
 
-No data collection or transmission. All processing is local. Reads credentials from the Keychain. HTTPS API requests only. Runs under the App Sandbox; reading CLI log directories requires you to grant folder access in Settings.
+Usage data, credentials and logs stay on your devices; all processing is local. Release builds send anonymous product analytics (such as app launches and which settings change) to PostHog's EU region, with no person profiles, no session replay and no tracking; turn it off with "Share Anonymous Analytics" in Settings. Reads credentials from the Keychain. HTTPS API requests only. Runs under the App Sandbox; reading CLI log directories requires you to grant folder access in Settings.
 
 ## Technical Details
 

@@ -15,6 +15,15 @@
     {
       "kind": "local",
       "path": "AgentUsageKit",
+    }, {
+      "kind": "remote",
+      "repository": "https://github.com/PostHog/posthog-ios",
+      "version": {
+        "up-to-next-major-version": "4.5.3",
+      },
+      "traits": [
+        "Surveys",
+      ],
     },
   ],
   "files": [
@@ -96,6 +105,10 @@
       "package-product-members": [
         {
           "product-name": "AgentUsageKit",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "package": "posthog-ios",
+          "product-name": "PostHog",
           "build-phase": { "build-phase": "frameworks" },
         },
       ],

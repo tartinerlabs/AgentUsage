@@ -3,3 +3,6 @@
 
 MARKETING_VERSION = 0.33.0
 CURRENT_PROJECT_VERSION = 83
+
+// Gitignored; sets POSTHOG_PROJECT_TOKEN. Xcode Cloud writes it in ci_scripts/ci_post_clone.sh.
+#include? "Secrets.xcconfig"

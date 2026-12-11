@@ -316,6 +316,11 @@ export default function Home() {
           Anthropic, OpenAI, Anysphere, xAI or Google. Provider marks belong to
           their owners. Every number on this page is simulated.
         </p>
+        <p className="mt-3">
+          <a href="/privacy" className="underline hover:text-ink">
+            Privacy Policy
+          </a>
+        </p>
       </footer>
 
       <Toasts />

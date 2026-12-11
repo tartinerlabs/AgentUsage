@@ -30,12 +30,14 @@ struct AgentUsageApp: App {
     @UIApplicationDelegateAdaptor(iOSAppDelegate.self) private var appDelegate
     @Environment(\.scenePhase) private var scenePhase
     @State private var backgroundRefreshCoordinator: BackgroundRefreshCoordinator
+    private static var didCaptureLaunch = false
     #endif
 
     init() {
         // One-time migration; unsuccessful Keychain cleanup retries on a later launch.
         if !Self.isRunningTests {
             KeychainHelper.deleteLegacyClaudeCredentials()
+            Analytics.setUp()
         }
         #if os(macOS)
         // Resolve any user-granted folder bookmarks and begin holding their security
@@ -281,6 +283,14 @@ struct AgentUsageApp: App {
                 .environment(viewModel)
                 .task {
                     await viewModel.handleScenePhase(scenePhase)
+                }
+                .onChange(of: scenePhase, initial: true) { _, newPhase in
+                    // Silent pushes and background tasks also launch the app; count a
+                    // launch only when the user first sees it.
+                    guard newPhase == .active, !Self.didCaptureLaunch else { return }
+                    Self.didCaptureLaunch = true
+                    let platform = UIDevice.current.userInterfaceIdiom == .pad ? "iPadOS" : "iOS"
+                    Analytics.capture(.appLaunched, ["platform": platform])
                 }
                 .onChange(of: scenePhase) { _, newPhase in
                     Task { await viewModel.handleScenePhase(newPhase) }
