@@ -2,8 +2,9 @@
 //  PreviewFixtures.swift
 //  AgentUsageWidgets
 //
-//  Fabricated snapshots exist here and nowhere else. Everything below remains
-//  DEBUG-only so shipping widgets never present sample values as real usage.
+//  DEBUG-only fabricated snapshots, so shipping widgets never present sample
+//  values as real usage. The one Release sample is the widget-gallery preview
+//  in `WidgetTimelineLoader.gallerySample(now:)` (TimelineProvider.swift).
 //
 
 #if DEBUG
