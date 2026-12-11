@@ -730,7 +730,8 @@ public actor UsageSyncService: UsageSyncServicing {
         guard let payload = record[providerSnapshotsKey] as? Data else {
             return []
         }
-        return try JSONDecoder().decode([ProviderUsageSnapshot].self, from: payload)
+        // Skip entries a newer Mac added (e.g. an unknown provider) and keep the rest.
+        return try JSONDecoder().decode(LossyArray<ProviderUsageSnapshot>.self, from: payload).elements
     }
 
     static func makeSnapshotRecordID() -> CKRecord.ID {
