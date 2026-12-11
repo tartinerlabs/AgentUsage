@@ -10,7 +10,7 @@ export function Toasts() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed right-4 bottom-4 z-30 flex w-[min(340px,calc(100vw-32px))] flex-col gap-2.5 max-split:left-4 max-split:w-auto"
+      className="pointer-events-none fixed top-13 right-4 z-30 flex w-[min(340px,calc(100vw-32px))] flex-col-reverse gap-2.5 max-split:left-4 max-split:w-auto"
     >
       {toasts.map((t) => (
         <div
