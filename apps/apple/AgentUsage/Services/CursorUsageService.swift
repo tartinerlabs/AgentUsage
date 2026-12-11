@@ -18,8 +18,7 @@ nonisolated struct CursorAuth: Sendable, Equatable {
         case keychain
     }
 
-    var accessToken: String?
-    var refreshToken: String?
+    let accessToken: String?
     let source: Source
     let membershipType: String?
 }
@@ -56,6 +55,8 @@ nonisolated enum CursorToken {
 ///
 /// Cursor keeps `state.vscdb` open in WAL mode. `immutable=1` avoids taking a
 /// lock while still ensuring AgentUsage never writes to Cursor's database.
+/// Only the access token is read: Cursor owns its refresh token, and refreshing
+/// with it could rotate the token and sign the user out of Cursor.
 nonisolated struct CursorAuthLoader: Sendable {
     typealias KeychainReader = @Sendable (String) -> String?
 
@@ -83,8 +84,7 @@ nonisolated struct CursorAuthLoader: Sendable {
             return [sqlite]
         }
 
-        if sqlite.accessToken == keychain.accessToken,
-           sqlite.refreshToken == keychain.refreshToken {
+        if sqlite.accessToken == keychain.accessToken {
             return [sqlite]
         }
 
@@ -103,12 +103,11 @@ nonisolated struct CursorAuthLoader: Sendable {
         let fileManager = FileManager.default
         for url in stateDBURLs where fileManager.fileExists(atPath: url.path) {
             guard let values = Self.readStateValues(at: url),
-                  values.accessToken != nil || values.refreshToken != nil else {
+                  values.accessToken != nil else {
                 continue
             }
             return CursorAuth(
                 accessToken: values.accessToken,
-                refreshToken: values.refreshToken,
                 source: .sqlite,
                 membershipType: values.membershipType
             )
@@ -117,12 +116,11 @@ nonisolated struct CursorAuthLoader: Sendable {
     }
 
     func loadKeychainCandidate() -> CursorAuth? {
-        let access = keychainReader(Constants.cursorKeychainAccessTokenService)?.trimmed.nonEmpty
-        let refresh = keychainReader(Constants.cursorKeychainRefreshTokenService)?.trimmed.nonEmpty
-        guard access != nil || refresh != nil else { return nil }
+        guard let access = keychainReader(Constants.cursorKeychainAccessTokenService)?.trimmed.nonEmpty else {
+            return nil
+        }
         return CursorAuth(
             accessToken: access,
-            refreshToken: refresh,
             source: .keychain,
             membershipType: nil
         )
@@ -130,7 +128,6 @@ nonisolated struct CursorAuthLoader: Sendable {
 
     struct StateValues: Sendable, Equatable {
         let accessToken: String?
-        let refreshToken: String?
         let membershipType: String?
     }
 
@@ -154,17 +151,12 @@ nonisolated struct CursorAuthLoader: Sendable {
             key: Constants.cursorStateAccessTokenKey,
             database: database
         )
-        let refresh = readValue(
-            key: Constants.cursorStateRefreshTokenKey,
-            database: database
-        )
         let membership = readValue(
             key: Constants.cursorStateMembershipTypeKey,
             database: database
         )?.lowercased()
         return StateValues(
             accessToken: access,
-            refreshToken: refresh,
             membershipType: membership
         )
     }
@@ -285,9 +277,8 @@ actor CursorUsageService: ProviderUsageServiceProtocol {
 
         for candidate in candidates {
             do {
-                let result = try await fetchSnapshot(using: candidate)
-                if let snapshot = result.snapshot {
-                    sessionAuth = result.auth
+                if let snapshot = try await fetchSnapshot(using: candidate) {
+                    sessionAuth = candidate
                     return snapshot
                 }
             } catch let error as CursorError {
@@ -319,52 +310,36 @@ actor CursorUsageService: ProviderUsageServiceProtocol {
            let rhsSubject = CursorToken.subject(rhs.accessToken) {
             return lhsSubject == rhsSubject
         }
-        if let lhsRefresh = lhs.refreshToken, let rhsRefresh = rhs.refreshToken {
-            return lhsRefresh == rhsRefresh
-        }
         return lhs.accessToken == rhs.accessToken
     }
 
     private static func sameCredential(_ lhs: CursorAuth, _ rhs: CursorAuth) -> Bool {
-        lhs.source == rhs.source
-            && lhs.accessToken == rhs.accessToken
-            && lhs.refreshToken == rhs.refreshToken
+        lhs.source == rhs.source && lhs.accessToken == rhs.accessToken
     }
 
-    private func fetchSnapshot(
-        using initialAuth: CursorAuth
-    ) async throws -> (snapshot: ProviderUsageSnapshot?, auth: CursorAuth) {
-        var auth = try await preparedAuth(initialAuth)
-        guard var accessToken = auth.accessToken?.trimmed.nonEmpty else {
+    /// Uses the access token exactly as Cursor stored it. An expired token fails as
+    /// `.unauthorized` without a network call, and a 401/403 is never retried with a
+    /// refreshed token: Cursor must sign in again itself.
+    private func fetchSnapshot(using auth: CursorAuth) async throws -> ProviderUsageSnapshot? {
+        guard let accessToken = auth.accessToken?.trimmed.nonEmpty,
+              !Self.isExpired(accessToken, now: now()) else {
             throw CursorError.unauthorized
         }
 
-        var response = try await connectPost(
+        let response = try await connectPost(
             url: Constants.cursorUsageURL,
             accessToken: accessToken
         )
         if response.http.statusCode == 401 || response.http.statusCode == 403 {
-            guard let refreshed = try await refreshedAuth(auth) else {
-                throw CursorError.unauthorized
-            }
-            auth = refreshed
-            guard let refreshedAccess = auth.accessToken?.trimmed.nonEmpty else {
-                throw CursorError.unauthorized
-            }
-            accessToken = refreshedAccess
-            response = try await connectPost(
-                url: Constants.cursorUsageURL,
-                accessToken: accessToken
-            )
+            throw CursorError.unauthorized
         }
 
         try Self.requireNonTransientStatus(response.http.statusCode)
         guard (200..<300).contains(response.http.statusCode) else {
-            let fallback = try await fetchFallbackSnapshot(
+            return try await fetchFallbackSnapshot(
                 accessToken: accessToken,
                 planName: nil
             )
-            return (fallback, auth)
         }
 
         let usage = Self.jsonObject(response.data)
@@ -375,69 +350,12 @@ actor CursorUsageService: ProviderUsageServiceProtocol {
                planName: planName,
                now: now()
            ) {
-            return (snapshot, auth)
+            return snapshot
         }
 
-        let fallback = try await fetchFallbackSnapshot(
+        return try await fetchFallbackSnapshot(
             accessToken: accessToken,
             planName: planName
-        )
-        return (fallback, auth)
-    }
-
-    private func preparedAuth(_ initialAuth: CursorAuth) async throws -> CursorAuth {
-        guard Self.needsRefresh(initialAuth.accessToken, now: now()) else {
-            return initialAuth
-        }
-        do {
-            if let refreshed = try await refreshedAuth(initialAuth) {
-                return refreshed
-            }
-        } catch {
-            if Self.isExpired(initialAuth.accessToken, now: now()) {
-                throw error
-            }
-        }
-        guard !Self.isExpired(initialAuth.accessToken, now: now()),
-              initialAuth.accessToken?.trimmed.nonEmpty != nil else {
-            throw CursorError.unauthorized
-        }
-        return initialAuth
-    }
-
-    private func refreshedAuth(_ auth: CursorAuth) async throws -> CursorAuth? {
-        guard let refreshToken = auth.refreshToken?.trimmed.nonEmpty else {
-            return nil
-        }
-        var request = URLRequest(url: Constants.cursorTokenRefreshURL)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: [
-            "grant_type": "refresh_token",
-            "client_id": Constants.cursorOAuthClientID,
-            "refresh_token": refreshToken,
-        ])
-        request.timeoutInterval = 15
-
-        let response = try await perform(request)
-        try Self.requireNonTransientStatus(response.http.statusCode)
-        guard (200..<300).contains(response.http.statusCode),
-              let body = Self.jsonObject(response.data),
-              body["shouldLogout"] as? Bool != true,
-              let accessToken = (body["access_token"] as? String)?.trimmed.nonEmpty else {
-            return nil
-        }
-        let rotatedRefresh = (body["refresh_token"] as? String)?.trimmed.nonEmpty
-            ?? auth.refreshToken
-        guard let currentSubject = CursorToken.subject(auth.accessToken),
-              CursorToken.subject(accessToken) == currentSubject else {
-            return nil
-        }
-        return CursorAuth(
-            accessToken: accessToken,
-            refreshToken: rotatedRefresh,
-            source: auth.source,
-            membershipType: auth.membershipType
         )
     }
 
@@ -921,17 +839,6 @@ actor CursorUsageService: ProviderUsageServiceProtocol {
             userID: userID,
             cookieValue: "\(userID)%3A%3A\(accessToken)"
         )
-    }
-
-    nonisolated static func needsRefresh(
-        _ accessToken: String?,
-        now: Date,
-        buffer: TimeInterval = 5 * 60
-    ) -> Bool {
-        guard let expiration = CursorToken.expiration(accessToken) else {
-            return true
-        }
-        return expiration.timeIntervalSince(now) <= buffer
     }
 
     nonisolated static func isExpired(_ accessToken: String?, now: Date) -> Bool {

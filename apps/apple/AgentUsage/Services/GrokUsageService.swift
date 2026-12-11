@@ -17,15 +17,15 @@ import OSLog
 /// token from `~/.grok/auth.json`. That is the same OAuth the CLI already holds
 /// (`billing:read`); it is not a grok.com HTML scrape.
 ///
-/// On a 401 the access token is refreshed once via `auth.x.ai/oauth2/token`. The
-/// refreshed token is kept in memory only — `auth.json` is owned by Grok Build and
-/// is never written back.
+/// The access token is only read, never refreshed: `auth.json` and its refresh
+/// token belong to Grok Build, and refreshing could rotate the token and sign the
+/// user out of the CLI. On a 401 the fetch returns nil; each poll retries with
+/// whatever token `auth.json` then holds.
 actor GrokUsageService: ProviderUsageServiceProtocol {
     nonisolated let provider: Provider = .grok
 
     enum GrokError: LocalizedError {
         case unauthorized
-        case sessionExpired
         case networkError(Error)
         case invalidResponse
         case serviceUnavailable
@@ -38,14 +38,14 @@ actor GrokUsageService: ProviderUsageServiceProtocol {
                 return true
             case .serverError(let code):
                 return code >= 500 && code != 501
-            case .unauthorized, .sessionExpired, .invalidResponse, .maxRetriesExceeded:
+            case .unauthorized, .invalidResponse, .maxRetriesExceeded:
                 return false
             }
         }
 
         var errorDescription: String? {
             switch self {
-            case .unauthorized, .sessionExpired:
+            case .unauthorized:
                 return "Grok session expired. Run `grok login` to sign in again."
             case .networkError(let error):
                 return "Network error: \(error.localizedDescription)"
@@ -59,12 +59,6 @@ actor GrokUsageService: ProviderUsageServiceProtocol {
                 return "Failed after multiple retry attempts."
             }
         }
-    }
-
-    private struct GrokAuth {
-        var accessToken: String
-        let refreshToken: String?
-        let clientID: String?
     }
 
     private let session: URLSession
@@ -85,13 +79,11 @@ actor GrokUsageService: ProviderUsageServiceProtocol {
     }
 
     func fetchSnapshot() async throws -> ProviderUsageSnapshot? {
-        guard let auth = loadAuth() else {
+        guard let accessToken = loadAccessToken() else {
             Logger.grok.info("No Grok auth.json found; skipping live usage fetch")
             return nil
         }
 
-        var accessToken = auth.accessToken
-        var didRefresh = false
         var lastError: GrokError?
 
         for attempt in 0..<Constants.maxRetryAttempts {
@@ -101,24 +93,8 @@ actor GrokUsageService: ProviderUsageServiceProtocol {
                 lastError = error
 
                 if case .unauthorized = error {
-                    guard !didRefresh, let refreshToken = auth.refreshToken else {
-                        Logger.grok.error("Grok usage unauthorized; re-auth required")
-                        return nil
-                    }
-                    didRefresh = true
-                    do {
-                        guard let refreshed = try await refreshAccessToken(
-                            refreshToken,
-                            clientID: auth.clientID
-                        ) else {
-                            return nil
-                        }
-                        accessToken = refreshed
-                        continue
-                    } catch {
-                        Logger.grok.error("Grok token refresh failed; re-auth required")
-                        return nil
-                    }
+                    Logger.grok.error("Grok usage unauthorized; re-auth required")
+                    return nil
                 }
 
                 guard error.isRetryable else { throw error }
@@ -142,7 +118,7 @@ actor GrokUsageService: ProviderUsageServiceProtocol {
 
     // MARK: - Auth
 
-    private func loadAuth() -> GrokAuth? {
+    private func loadAccessToken() -> String? {
         for url in authFileURLs {
             guard let data = try? Data(contentsOf: url),
                   let json = try? JSONSerialization.jsonObject(with: data) else {
@@ -150,11 +126,7 @@ actor GrokUsageService: ProviderUsageServiceProtocol {
             }
 
             if let direct = auth(from: json) {
-                return GrokAuth(
-                    accessToken: direct.accessToken,
-                    refreshToken: direct.refreshToken,
-                    clientID: direct.clientID
-                )
+                return direct.accessToken
             }
 
             guard let entries = json as? [String: Any] else { continue }
@@ -162,11 +134,7 @@ actor GrokUsageService: ProviderUsageServiceProtocol {
             if let preferred = candidates.max(by: { lhs, rhs in
                 (lhs.createTime ?? .distantPast) < (rhs.createTime ?? .distantPast)
             }) {
-                return GrokAuth(
-                    accessToken: preferred.accessToken,
-                    refreshToken: preferred.refreshToken,
-                    clientID: preferred.clientID
-                )
+                return preferred.accessToken
             }
         }
         return nil
@@ -174,8 +142,6 @@ actor GrokUsageService: ProviderUsageServiceProtocol {
 
     private struct ParsedAuth {
         let accessToken: String
-        let refreshToken: String?
-        let clientID: String?
         let createTime: Date?
     }
 
@@ -190,47 +156,8 @@ actor GrokUsageService: ProviderUsageServiceProtocol {
         let createTime = string(object["create_time"]).flatMap(parseISODate)
         return ParsedAuth(
             accessToken: token,
-            refreshToken: string(object["refresh_token"]),
-            clientID: string(object["oidc_client_id"]),
             createTime: createTime
         )
-    }
-
-    private func refreshAccessToken(_ refreshToken: String, clientID: String?) async throws -> String? {
-        var request = URLRequest(url: Constants.grokTokenRefreshURL)
-        request.httpMethod = "POST"
-        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        request.setValue("AgentUsage/1.0", forHTTPHeaderField: "User-Agent")
-        request.timeoutInterval = Constants.requestTimeout
-
-        var parts = [
-            "grant_type=refresh_token",
-            "refresh_token=\(urlEncoded(refreshToken))",
-        ]
-        if let clientID, !clientID.isEmpty {
-            parts.append("client_id=\(urlEncoded(clientID))")
-        }
-        request.httpBody = parts.joined(separator: "&").data(using: .utf8)
-
-        let data: Data
-        let response: URLResponse
-        do {
-            (data, response) = try await session.data(for: request)
-        } catch {
-            throw GrokError.networkError(error)
-        }
-
-        guard let http = response as? HTTPURLResponse else { throw GrokError.invalidResponse }
-        if http.statusCode == 400 || http.statusCode == 401 {
-            throw GrokError.sessionExpired
-        }
-        guard (200..<300).contains(http.statusCode) else { return nil }
-
-        struct RefreshResponse: Decodable {
-            let accessToken: String?
-            enum CodingKeys: String, CodingKey { case accessToken = "access_token" }
-        }
-        return try? JSONDecoder().decode(RefreshResponse.self, from: data).accessToken
     }
 
     // MARK: - Usage request
@@ -495,10 +422,6 @@ actor GrokUsageService: ProviderUsageServiceProtocol {
         }
         return nil
     }
-
-    private func urlEncoded(_ value: String) -> String {
-        value.addingPercentEncoding(withAllowedCharacters: .urlQueryValueAllowed) ?? value
-    }
 }
 
 private nonisolated extension UsageWindow {
@@ -512,13 +435,5 @@ private nonisolated extension UsageWindow {
             scope: scope
         )
     }
-}
-
-private nonisolated extension CharacterSet {
-    static let urlQueryValueAllowed: CharacterSet = {
-        var set = CharacterSet.alphanumerics
-        set.insert(charactersIn: "-._~")
-        return set
-    }()
 }
 #endif

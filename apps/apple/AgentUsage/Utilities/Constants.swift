@@ -93,26 +93,21 @@ nonisolated enum Constants {
     /// dashboard endpoints used by Cursor's own signed-in clients.
     static let cursorUsageURL = URL(string: "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage")!
     static let cursorPlanURL = URL(string: "https://api2.cursor.sh/aiserver.v1.DashboardService/GetPlanInfo")!
-    static let cursorTokenRefreshURL = URL(string: "https://api2.cursor.sh/oauth/token")!
     static let cursorUsageSummaryURL = URL(string: "https://cursor.com/api/usage-summary")!
     static let cursorLegacyUsageURL = URL(string: "https://cursor.com/api/usage")!
-    static let cursorOAuthClientID = "KbZUR41cY7W6zRSdpSUJ7I7mLYBKOCmB"
 
     // MARK: - Grok (SuperGrok / Grok Build live usage)
     /// Same JSON billing endpoint Grok Build uses for `/usage`. Session OAuth from
     /// `~/.grok/auth.json`; this is not a grok.com HTML scrape.
     static let grokBillingURL = URL(string: "https://cli-chat-proxy.grok.com/v1/billing")!
     static let grokBillingCreditsURL = URL(string: "https://cli-chat-proxy.grok.com/v1/billing?format=credits")!
-    static let grokTokenRefreshURL = URL(string: "https://auth.x.ai/oauth2/token")!
     static let grokClientSurfaceHeader = "x-grok-client-surface"
     static let grokClientVersionHeader = "x-grok-client-version"
     static let grokClientSurface = "grok-build"
     static let grokClientVersionFallback = "1.0.0"
     static let cursorConnectProtocolVersionHeader = "Connect-Protocol-Version"
     static let cursorKeychainAccessTokenService = "cursor-access-token"
-    static let cursorKeychainRefreshTokenService = "cursor-refresh-token"
     static let cursorStateAccessTokenKey = "cursorAuth/accessToken"
-    static let cursorStateRefreshTokenKey = "cursorAuth/refreshToken"
     static let cursorStateMembershipTypeKey = "cursorAuth/stripeMembershipType"
 
     // MARK: - Network Configuration
