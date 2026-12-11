@@ -14,6 +14,8 @@ struct UsageDashboardView: View {
     @Environment(UsageViewModel.self) private var viewModel
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
+    #else
+    @AppStorage("selectedMainWindowTab") private var selectedTab: NavigationTarget = .section(.dashboard)
     #endif
 
     var body: some View {
@@ -395,8 +397,10 @@ struct UsageDashboardView: View {
         #if os(iOS)
         viewModel.isLoading || viewModel.isRefreshingContinuitySync
         #else
-        // The Mac shows loading until the first fetch fails or a provider reports.
-        viewModel.errorMessage == nil
+        // The Mac shows loading until the first Claude fetch fails or a provider
+        // reports. Only Claude sets errorMessage, so with Claude off this would
+        // spin forever; show the empty state instead.
+        viewModel.isProviderEnabled(.claude) && viewModel.errorMessage == nil
         #endif
     }
 
@@ -417,10 +421,37 @@ struct UsageDashboardView: View {
             }
         }
         #else
-        ProgressView("Loading usage data…")
-            .padding(40)
+        ContentUnavailableView {
+            Label("No Usage Yet", systemImage: "switch.2")
+        } description: {
+            if let providerErrorsText {
+                Text(providerErrorsText)
+            } else {
+                Text("Turn on a provider or allow access to its data in Settings.")
+            }
+        } actions: {
+            Button("Open Settings") {
+                selectedTab = .settings(.providers)
+            }
+            .buttonStyle(.borderedProminent)
+            Button("Retry") {
+                Task { await viewModel.refresh(force: true) }
+            }
+        }
         #endif
     }
+
+    #if os(macOS)
+    /// Why enabled providers returned nothing, one line each, if any fetch failed.
+    private var providerErrorsText: String? {
+        let lines = Provider.allCases.compactMap { provider in
+            viewModel.isProviderEnabled(provider)
+                ? viewModel.providerErrors[provider].map { "\(provider.displayName): \($0)" }
+                : nil
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
+    #endif
 }
 
 // MARK: - Previews
