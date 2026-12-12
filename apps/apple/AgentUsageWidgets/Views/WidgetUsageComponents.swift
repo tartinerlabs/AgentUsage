@@ -45,6 +45,32 @@ extension Font {
     static var widgetFootnote: Font { .system(.widgetFootnote) }
 }
 
+extension EnvironmentValues {
+    /// Without Pro, a widget keeps its real layout, names and bars but hides
+    /// every figure: percents, status and reset times.
+    @Entry var hidesUsageFigures = false
+}
+
+/// Draws a figure as a system placeholder bar while `hidesUsageFigures` is on.
+private struct UsageFigureRedaction: ViewModifier {
+    @Environment(\.hidesUsageFigures) private var hidesUsageFigures
+
+    func body(content: Content) -> some View {
+        if hidesUsageFigures {
+            content.redacted(reason: .placeholder)
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    /// Marks a view that states usage, so a locked widget can hide it.
+    func usageFigure() -> some View {
+        modifier(UsageFigureRedaction())
+    }
+}
+
 /// Glance surface for the system widget container: Pampas in light appearance,
 /// warm graphite in dark (`AgentUsageColors.widgetSurface`). WidgetKit supplies
 /// the outer shape and 16-point margins; this view must stay inside
@@ -306,6 +332,7 @@ struct WidgetPercentText: View {
             .minimumScaleFactor(0.5)
             .widgetAccentable()
             .opacity(WidgetPace.valueOpacity(dims: dims, in: renderingMode))
+            .usageFigure()
     }
 }
 
@@ -354,6 +381,7 @@ struct WidgetStatusLabel: View {
         .fontWeight(.semibold)
         .foregroundStyle(pace.tint)
         .lineLimit(1)
+        .usageFigure()
     }
 }
 
@@ -385,6 +413,7 @@ struct WidgetUsageRow: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .layoutPriority(-1)
+                    .usageFigure()
             }
             .font(.widgetCaption2)
         }

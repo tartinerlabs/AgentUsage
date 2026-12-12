@@ -3,8 +3,8 @@
 //  AgentUsageWidgets
 //
 //  Widgets without Agent Usage Pro. Once the Mac has published usage, each
-//  widget draws the user's own usage blurred under a lock, so the numbers
-//  can't be read. Before that, Home Screen families show the gallery sample
+//  widget draws the user's own providers and bars with every figure hidden
+//  and a Pro mark. Before that, Home Screen families show the gallery sample
 //  with a "Sample" tag and Lock Screen accessories show only a lock. The
 //  inline accessory always shows only a lock. Every locked widget opens the
 //  paywall.
@@ -103,63 +103,51 @@ struct WidgetLockedHomeView: View {
     }
 }
 
-/// The unlocked widget, blurred past reading, under a lock badge. Custom:
-/// WidgetKit has no locked-content treatment.
+/// The unlocked widget with every figure hidden and a Pro badge in the
+/// corner: the user's own providers, windows and bars, so it reads as their
+/// widget, waiting. Lock Screen accessories put "Pro" in the figure's place
+/// instead of a badge.
 struct WidgetLockedPreview<Content: View>: View {
     @Environment(\.widgetFamily) private var family
     @ViewBuilder let content: Content
 
     var body: some View {
         content
-            .blur(radius: isAccessory ? 4 : 5)
-            .overlay { badge }
+            .environment(\.hidesUsageFigures, true)
+            .overlay(alignment: .topTrailing) {
+                // Large shows the badge in its header instead. Medium's rows
+                // fill its height, so its badge sits up in the corner margin,
+                // clear of the first bar.
+                if family == .systemSmall {
+                    WidgetProBadge()
+                } else if family == .systemMedium {
+                    WidgetProBadge()
+                        .offset(x: 6, y: -9)
+                }
+            }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Your usage, locked")
             .accessibilityHint("Opens Agent Usage to unlock widgets with Agent Usage Pro")
             .widgetURL(WidgetProLink.url)
     }
+}
 
-    private var isAccessory: Bool {
-        family == .accessoryCircular || family == .accessoryRectangular
-    }
-
-    @ViewBuilder
-    private var badge: some View {
-        switch family {
-        case .accessoryRectangular:
-            // Words, not a lock, so the blur doesn't read as the system
-            // hiding data, and it doesn't repeat the circular widget's lock.
-            Text("Unlock Pro")
-                .font(.headline)
-                .widgetAccentable()
-        case .accessoryCircular:
-            Image(systemName: "lock.fill")
-                .font(.body)
-                .widgetAccentable()
-        case .systemLarge:
-            // Room to say what Pro costs, as the sample version does.
-            VStack(spacing: 2) {
-                WidgetUnlockLabel(title: "Unlock Pro in Agent Usage")
-                Text("A one-time purchase")
-                    .font(.widgetCaption)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .background(.thinMaterial, in: .rect(cornerRadius: 14))
-        case .systemSmall:
-            // The full title does not fit the small width.
-            unlockCapsule(title: "Unlock Pro")
-        default:
-            unlockCapsule(title: "Unlock Pro in Agent Usage")
+/// "✦ Pro" on the accent: the one mark a locked widget carries. Custom:
+/// WidgetKit has no badge control.
+struct WidgetProBadge: View {
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "sparkles")
+                .imageScale(.small)
+            Text("Pro")
         }
-    }
-
-    private func unlockCapsule(title: LocalizedStringKey) -> some View {
-        WidgetUnlockLabel(title: title)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(.thinMaterial, in: .capsule)
+        .font(.widgetCaption2)
+        .fontWeight(.semibold)
+        .foregroundStyle(.white)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(.tint, in: .capsule)
+        .widgetAccentable()
     }
 }
 
