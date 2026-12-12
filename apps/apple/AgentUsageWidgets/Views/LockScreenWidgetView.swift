@@ -15,7 +15,11 @@ struct LockScreenWidgetView: View {
     let entry: WidgetEntry
 
     var body: some View {
-        if entry.isLocked {
+        if entry.isLocked, !entry.isSample, family != .accessoryInline,
+           let usage = entry.selectedWindow {
+            // Inline is text only, so it cannot blur: it keeps the lock.
+            WidgetLockedPreview { content(for: usage, pace: entry.selectedPace(for: usage)) }
+        } else if entry.isLocked {
             WidgetLockedAccessoryView()
         } else if let usage = entry.selectedWindow {
             accessible(content(for: usage, pace: entry.selectedPace(for: usage)), usage: usage)

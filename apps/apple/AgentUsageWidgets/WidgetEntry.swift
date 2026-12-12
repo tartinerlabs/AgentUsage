@@ -16,9 +16,12 @@ struct WidgetEntry: TimelineEntry {
     /// Whether the user picked a window, rather than the widget following the
     /// most urgent one. Only a picked window pins its provider first.
     let isConfigured: Bool
-    /// AgentUsage Pro is locked: the entry carries the gallery sample, never
-    /// real usage, and the views label it and link to the paywall.
+    /// AgentUsage Pro is locked: the views blur the usage and link to the
+    /// paywall.
     let isLocked: Bool
+    /// The entry carries the gallery sample, not the user's usage. A locked
+    /// widget shows it labelled, unblurred, until the Mac has published usage.
+    let isSample: Bool
 
     /// How old a snapshot may be before the widget flags it.
     static let staleThreshold: TimeInterval = 45 * 60
@@ -27,10 +30,12 @@ struct WidgetEntry: TimelineEntry {
         date: Date,
         snapshots: [ProviderUsageSnapshot],
         selection: UsageActivitySelection? = nil,
-        isLocked: Bool = false
+        isLocked: Bool = false,
+        isSample: Bool = false
     ) {
         self.date = date
         self.isLocked = isLocked
+        self.isSample = isSample
         self.snapshots = snapshots
         let resolvedSelection = selection
             ?? UsageActivitySelection.mostUrgent(in: snapshots, now: date)

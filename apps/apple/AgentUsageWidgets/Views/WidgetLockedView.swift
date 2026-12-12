@@ -2,9 +2,12 @@
 //  WidgetLockedView.swift
 //  AgentUsageWidgets
 //
-//  Widgets without Agent Usage Pro. Home Screen families show the gallery
-//  sample with a "Sample" tag, so it never reads as real usage; Lock Screen
-//  accessories show only a lock. Every locked widget opens the paywall.
+//  Widgets without Agent Usage Pro. Once the Mac has published usage, each
+//  widget draws the user's own usage blurred under a lock, so the numbers
+//  can't be read. Before that, Home Screen families show the gallery sample
+//  with a "Sample" tag and Lock Screen accessories show only a lock. The
+//  inline accessory always shows only a lock. Every locked widget opens the
+//  paywall.
 //
 
 import AgentUsageKit
@@ -96,6 +99,42 @@ struct WidgetLockedHomeView: View {
                     .foregroundStyle(.secondary)
             }
             WidgetUnlockLabel()
+        }
+    }
+}
+
+/// The unlocked widget, blurred past reading, under a lock badge. Custom:
+/// WidgetKit has no locked-content treatment.
+struct WidgetLockedPreview<Content: View>: View {
+    @Environment(\.widgetFamily) private var family
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        content
+            .blur(radius: isAccessory ? 6 : 7)
+            .overlay { badge }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Your usage, locked")
+            .accessibilityHint("Opens Agent Usage to unlock widgets with Agent Usage Pro")
+            .widgetURL(WidgetProLink.url)
+    }
+
+    private var isAccessory: Bool {
+        family == .accessoryCircular || family == .accessoryRectangular
+    }
+
+    @ViewBuilder
+    private var badge: some View {
+        if isAccessory {
+            Image(systemName: "lock.fill")
+                .font(.body)
+                .widgetAccentable()
+        } else {
+            // The full "Unlock in Agent Usage" does not fit the small width.
+            WidgetUnlockLabel(title: family == .systemSmall ? "Unlock Pro" : "Unlock in Agent Usage")
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(.thinMaterial, in: .capsule)
         }
     }
 }
@@ -198,33 +237,57 @@ struct WidgetUnlockLabel: View {
 }
 
 #if DEBUG
+private func lockedPreviewEntry(now: Date = .now) -> WidgetEntry {
+    WidgetTimelineLoader.lockedEntry(
+        snapshots: WidgetEntry.preview().snapshots,
+        selection: nil,
+        now: now
+    )
+}
+
+private func lockedSampleEntry(now: Date = .now) -> WidgetEntry {
+    WidgetTimelineLoader.lockedEntry(snapshots: [], selection: nil, now: now)
+}
+
 #Preview("Locked — Small", as: .systemSmall) {
     AgentUsageWidgets()
 } timeline: {
-    WidgetTimelineLoader.lockedEntry()
+    lockedPreviewEntry()
 }
 
 #Preview("Locked — Medium", as: .systemMedium) {
     AgentUsageWidgets()
 } timeline: {
-    WidgetTimelineLoader.lockedEntry()
+    lockedPreviewEntry()
 }
 
 #Preview("Locked — Large", as: .systemLarge) {
     AgentUsageWidgets()
 } timeline: {
-    WidgetTimelineLoader.lockedEntry()
+    lockedPreviewEntry()
 }
 
 #Preview("Locked — Rectangular", as: .accessoryRectangular) {
     AgentUsageLockScreenWidget()
 } timeline: {
-    WidgetTimelineLoader.lockedEntry()
+    lockedPreviewEntry()
 }
 
 #Preview("Locked — Circular", as: .accessoryCircular) {
     AgentUsageLockScreenWidget()
 } timeline: {
-    WidgetTimelineLoader.lockedEntry()
+    lockedPreviewEntry()
+}
+
+#Preview("Locked sample — Medium", as: .systemMedium) {
+    AgentUsageWidgets()
+} timeline: {
+    lockedSampleEntry()
+}
+
+#Preview("Locked sample — Rectangular", as: .accessoryRectangular) {
+    AgentUsageLockScreenWidget()
+} timeline: {
+    lockedSampleEntry()
 }
 #endif
