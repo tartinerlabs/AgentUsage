@@ -525,12 +525,6 @@ func usageDashboardPreviewModel() -> UsageViewModel {
             planName: "Pro",
             fetchedAt: now
         ),
-        ProviderUsageSnapshot(
-            provider: .grok,
-            windows: [window("grokWeekly", "Weekly limit", 100, elapsed: 0.69, hours: 168)],
-            planName: "SuperGrok",
-            fetchedAt: now.addingTimeInterval(-1080)
-        ),
     ]
     UsageSnapshotStore(defaults: defaults).save(
         snapshot: nil,

@@ -508,7 +508,7 @@ func seedPreviewSpend(_ viewModel: UsageViewModel, _ costs: [Provider: Double]) 
 
 #Preview("Spend · providers") {
     NavigationStack { SpendView() }
-        .environment(spendPreviewModel([.claude: 1, .codex: 0.25, .grok: 0.05]))
+        .environment(spendPreviewModel([.claude: 1, .codex: 0.25]))
         .frame(width: 760, height: 760)
 }
 

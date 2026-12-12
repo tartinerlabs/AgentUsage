@@ -30,7 +30,7 @@ enum ScreenshotMode {
     /// The usage preview's providers plus this Mac's spend.
     static func makeViewModel() -> UsageViewModel {
         let viewModel = usageDashboardPreviewModel()
-        seedPreviewSpend(viewModel, [.claude: 1, .codex: 0.25, .grok: 0.05])
+        seedPreviewSpend(viewModel, [.claude: 1, .codex: 0.25])
         return viewModel
     }
 
