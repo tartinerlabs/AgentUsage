@@ -389,6 +389,8 @@ struct ProviderTests {
         #expect(Provider.grok.capabilities == [.rateWindows, .tokenCost])
         #expect(Provider.grok.supports(.rateWindows))
         #expect(Provider.grok.pricingProviderKey == "xai")
+        #expect(Provider.antigravity.capabilities == [.rateWindows])
+        #expect(Provider.antigravity.pricingProviderKey == nil)
 
         let data = try JSONEncoder().encode(Provider.grok)
         #expect(try JSONDecoder().decode(Provider.self, from: data) == .grok)

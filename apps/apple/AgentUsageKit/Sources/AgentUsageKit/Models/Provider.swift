@@ -105,17 +105,20 @@ public enum Provider: String, Sendable, Codable, CaseIterable, Identifiable {
         capabilities.contains(capability)
     }
 
-    /// Default pricing-table key used by `ModelPricing`.
+    /// Default pricing-table key used by `ModelPricing`, or nil for a provider
+    /// without `.tokenCost`.
     ///
     /// OpenCode is multi-upstream, so its real pricing key is read per session
     /// from each session's `model.providerID`; this is only the fallback.
-    public var pricingProviderKey: String {
+    public var pricingProviderKey: String? {
         switch self {
         case .claude: "anthropic"
         case .codex: "openai"
         case .openCode, .openCodeGo: "openai"
         case .grok: "xai"
-        case .antigravity: "gemini"
+        // Antigravity reports quotas only. It also serves Claude and GPT
+        // models, so a single Gemini price would be wrong if cost were added.
+        case .antigravity: nil
         }
     }
 

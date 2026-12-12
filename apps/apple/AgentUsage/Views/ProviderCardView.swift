@@ -125,6 +125,12 @@ struct ProviderCardView: View {
             } else if density == .detail, let effortSummary = resolvedEffortSummary {
                 effortSection(effortSummary)
             }
+
+            if density == .detail, !provider.supports(.tokenCost) {
+                Text(ProviderDetailView.quotaOnlyNote(for: provider))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .providerCardContainer(padding: compact ? 12 : 16)
     }

@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Say on Antigravity's card and detail that it reports quota only, so its missing token usage and cost is not mistaken for an error
 - Remove Gemini CLI, which Google retired for personal accounts in favour of Antigravity; Antigravity quotas are unchanged
 - Remove Cursor, which is now Grok Build
 - Say when Antigravity's local session has expired and how to renew it, instead of asking you to sign in again

@@ -26,6 +26,12 @@ struct ProviderDetailView: View {
         .navigationTitle(provider.displayName)
     }
 
+    /// Said wherever a provider's limits appear without token usage, so a
+    /// missing Spend section reads as a fact about the provider, not an error.
+    static func quotaOnlyNote(for provider: Provider) -> String {
+        "\(provider.displayName) reports quota only. Token usage and cost aren't tracked."
+    }
+
     private var usage: ProviderUsageSnapshot? {
         viewModel.usageSnapshot(for: provider)
     }
@@ -35,6 +41,12 @@ struct ProviderDetailView: View {
         return Form {
             statusSection(now: now)
             limitsSection(now: now)
+            if !provider.supports(.tokenCost) {
+                Section {
+                    Text(Self.quotaOnlyNote(for: provider))
+                        .foregroundStyle(.secondary)
+                }
+            }
             if let detail, provider.supports(.tokenCost), detail.hasTokenUsage {
                 spendSection(detail, now: now)
             }

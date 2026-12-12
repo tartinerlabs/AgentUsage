@@ -49,7 +49,8 @@ nonisolated struct ProviderUsageEntry: Sendable {
     ) {
         self.provider = provider
         self.model = model
-        self.pricingProviderKey = pricingProviderKey ?? provider.pricingProviderKey
+        // A provider without `.tokenCost` has no log source; an empty key prices nothing.
+        self.pricingProviderKey = pricingProviderKey ?? provider.pricingProviderKey ?? ""
         self.tokens = tokens
         self.timestamp = timestamp
         self.dedupKey = dedupKey
