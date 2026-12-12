@@ -30,6 +30,7 @@ struct AgentUsageApp: App {
     @UIApplicationDelegateAdaptor(iOSAppDelegate.self) private var appDelegate
     @Environment(\.scenePhase) private var scenePhase
     @State private var backgroundRefreshCoordinator: BackgroundRefreshCoordinator
+    @State private var proStore: ProStore
     private static var didCaptureLaunch = false
     #endif
 
@@ -108,12 +109,22 @@ struct AgentUsageApp: App {
             refreshFrequency: { viewModel.refreshInterval }
         )
         _backgroundRefreshCoordinator = State(initialValue: coordinator)
+
+        let proStore = ProStore()
+        proStore.onChange = { unlocked in
+            await viewModel.setProUnlocked(unlocked)
+        }
+        _proStore = State(initialValue: proStore)
+
         // Silent CloudKit pushes can relaunch iOS without a scene. Wire the
         // view model at process start so `didReceiveRemoteNotification` can
         // refresh Live Activities without waiting for WindowGroup.onAppear.
         appDelegate.viewModel = viewModel
         if !Self.isRunningTests {
             coordinator.start()
+            // Started at process start, not from a view, so a refund that
+            // arrives during a background launch still ends Live Activities.
+            proStore.start()
             Task { await viewModel.ensureSilentPushSubscription() }
         }
         #endif
@@ -281,6 +292,7 @@ struct AgentUsageApp: App {
         WindowGroup {
             MainNavigationView()
                 .environment(viewModel)
+                .environment(proStore)
                 .task {
                     await viewModel.handleScenePhase(scenePhase)
                 }
@@ -298,6 +310,9 @@ struct AgentUsageApp: App {
                         Task {
                             await viewModel.refreshNotificationPermissionState()
                             await viewModel.refreshContinuitySync()
+                        }
+                        if !Self.isRunningTests {
+                            Task { await proStore.refreshEntitlement() }
                         }
                     } else if newPhase == .background {
                         backgroundRefreshCoordinator.schedule()

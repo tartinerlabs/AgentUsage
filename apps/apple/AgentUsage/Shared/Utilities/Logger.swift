@@ -54,4 +54,7 @@ nonisolated extension Logger {
 
     /// Live Activity management logging (iOS only)
     static let liveActivity = Logger(subsystem: subsystem, category: "LiveActivity")
+
+    /// AgentUsage Pro purchase and entitlement logging (iOS only)
+    static let pro = Logger(subsystem: subsystem, category: "Pro")
 }

@@ -339,6 +339,10 @@ final class UsageViewModel {
         }
     }
 
+    /// AgentUsage Pro, which gates Live Activity pinning. `ProStore` owns the
+    /// purchase and reports changes through `setProUnlocked(_:)`.
+    private(set) var isProUnlocked: Bool
+
     private var isSceneActive = false
     #endif
 
@@ -702,6 +706,7 @@ final class UsageViewModel {
         self.widgetStorage = widgetStorage
         self.showExtraUsageIndicators = defaults.object(forKey: "showExtraUsageIndicators") as? Bool ?? true
         self.autoPinLiveActivityAtLimit = defaults.bool(forKey: "autoPinLiveActivityAtLimit")
+        self.isProUnlocked = widgetStorage.isProUnlocked
         self.appConnectionRevoked = defaults.bool(forKey: Constants.continuitySyncRevokedKey)
         self.notificationsEnabled = defaults.bool(forKey: "notificationsEnabled")
         self.rateLimitedUntil = Self.loadRateLimitedUntil(from: defaults)
@@ -996,7 +1001,27 @@ final class UsageViewModel {
         await reconcileLiveActivity()
     }
 
+    /// A refund ends every Live Activity at once. Pin at Limit keeps its stored
+    /// preference, so it resumes after a later purchase.
+    func setProUnlocked(_ unlocked: Bool) async {
+        guard unlocked != isProUnlocked else { return }
+        isProUnlocked = unlocked
+        if unlocked {
+            liveActivityManager.clearDismissals()
+            await reconcileLiveActivity()
+        } else {
+            await liveActivityManager.stop()
+        }
+    }
+
     private func reconcileLiveActivity() async {
+        guard isProUnlocked else {
+            // An activity restored at launch can outlive a refund.
+            if liveActivityManager.isRunning {
+                await liveActivityManager.stop()
+            }
+            return
+        }
         await liveActivityManager.reconcile(
             from: availableProviderSnapshots,
             autoPinAtLimit: autoPinLiveActivityAtLimit,

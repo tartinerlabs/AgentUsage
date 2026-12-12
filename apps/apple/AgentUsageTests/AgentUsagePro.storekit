@@ -1,0 +1,40 @@
+{
+  "identifier" : "6F1C2B7A-3E4D-4B8A-9C2F-1A7E5D3B9C40",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "4.99",
+      "familyShareable" : true,
+      "internalID" : "B2D4E6F8-1A3C-4E5F-8B7D-9C1E3A5F7D21",
+      "localizations" : [
+        {
+          "description" : "Widgets and Live Activities on iPhone and iPad.",
+          "displayName" : "Agent Usage Pro",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.tartinerlabs.AgentUsage.pro.lifetime",
+      "referenceName" : "Agent Usage Pro",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_applicationInternalID" : "0",
+    "_developerTeamID" : "96NH8UVPYB",
+    "_lastSynchronizedDate" : 0,
+    "_locale" : "en_US",
+    "_storefront" : "USA",
+    "_storeKitErrors" : [
+
+    ]
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 3,
+    "minor" : 0
+  }
+}

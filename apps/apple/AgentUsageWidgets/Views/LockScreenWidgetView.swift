@@ -15,7 +15,9 @@ struct LockScreenWidgetView: View {
     let entry: WidgetEntry
 
     var body: some View {
-        if let usage = entry.selectedWindow {
+        if entry.isLocked {
+            WidgetLockedAccessoryView()
+        } else if let usage = entry.selectedWindow {
             accessible(content(for: usage, pace: entry.selectedPace(for: usage)), usage: usage)
         } else {
             // WidgetNoDataView switches on the same family, so each accessory

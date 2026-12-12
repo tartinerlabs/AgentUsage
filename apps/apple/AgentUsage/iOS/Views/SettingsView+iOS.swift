@@ -10,16 +10,21 @@ import UIKit
 /// iOS Settings view
 struct SettingsView: View {
     @Environment(UsageViewModel.self) private var viewModel
+    @Environment(ProStore.self) private var proStore
+    @Environment(\.presentProPaywall) private var presentProPaywall
     @Environment(\.scenePhase) private var scenePhase
     @State private var notificationSettings = NotificationSettings.load()
     @State private var showingRevokeSyncConfirmation = false
     @State private var showingRevokeSyncPopover = false
     @AppStorage(Analytics.enabledKey) private var analyticsEnabled = true
+    @State private var restoreMessage: String?
 
     var body: some View {
         @Bindable var viewModel = viewModel
 
         Form {
+            proSection
+
             Section {
                 Picker("Refresh Interval", selection: $viewModel.refreshInterval) {
                     ForEach(RefreshFrequency.allCases) { frequency in
@@ -83,10 +88,21 @@ struct SettingsView: View {
             // preference lives here.
             Section {
                 Toggle("Pin at Limit", isOn: autoPinBinding)
+                    .disabled(!proStore.isUnlocked)
             } header: {
                 Text("Live Activity")
             } footer: {
-                Text("Pins a 5-hour window to the Lock Screen when it reaches its limit.")
+                if proStore.isUnlocked {
+                    Text("Pins a 5-hour window to the Lock Screen when it reaches its limit.")
+                } else {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Part of Agent Usage Pro.")
+                        Button("Unlock Agent Usage Pro…") {
+                            presentProPaywall()
+                        }
+                        .font(.footnote)
+                    }
+                }
             }
 
             Section {
@@ -192,9 +208,54 @@ struct SettingsView: View {
         )
     }
 
+    /// Notifications stay free; only widgets and Live Activities are Pro.
+    private var proSection: some View {
+        Section {
+            if proStore.isUnlocked {
+                LabeledContent("Agent Usage Pro") {
+                    Label("Unlocked", systemImage: "checkmark.circle.fill")
+                }
+            } else {
+                Button {
+                    presentProPaywall()
+                } label: {
+                    LabeledContent("Agent Usage Pro", value: "Unlock")
+                }
+            }
+
+            Button {
+                Task { restoreMessage = await proStore.restore() }
+            } label: {
+                if proStore.isRestoring {
+                    ProgressView()
+                } else {
+                    Text("Restore Purchases")
+                }
+            }
+            .disabled(proStore.isRestoring)
+        } footer: {
+            Text("Home Screen and Lock Screen widgets and Live Activities. A one-time purchase on iPhone and iPad.")
+        }
+        .alert("Restore Purchases", isPresented: restoreMessageBinding) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(restoreMessage ?? "")
+        }
+    }
+
+    private var restoreMessageBinding: Binding<Bool> {
+        Binding(
+            get: { restoreMessage != nil },
+            set: { isPresented in
+                if !isPresented { restoreMessage = nil }
+            }
+        )
+    }
+
     private var autoPinBinding: Binding<Bool> {
         Binding(
-            get: { viewModel.autoPinLiveActivityAtLimit },
+            // Off while locked; the stored preference returns after a purchase.
+            get: { proStore.isUnlocked && viewModel.autoPinLiveActivityAtLimit },
             set: { enabled in
                 Task { await viewModel.setAutoPinLiveActivityAtLimit(enabled) }
             }
@@ -313,6 +374,7 @@ private struct RevokeSyncConfirmationPopover: View {
     NavigationStack {
         SettingsView()
             .environment(UsageViewModel())
+            .environment(ProStore())
     }
 }
 #endif
