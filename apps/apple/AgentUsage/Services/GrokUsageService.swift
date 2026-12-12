@@ -63,18 +63,15 @@ actor GrokUsageService: ProviderUsageServiceProtocol {
 
     private let session: URLSession
     private let authFileURLs: [URL]
-    private let versionFileURLs: [URL]
     private let now: @Sendable () -> Date
 
     init(
         session: URLSession = .shared,
         authFileURLs: [URL] = Constants.grokAuthFileURLs,
-        versionFileURLs: [URL] = Constants.grokVersionFileURLs,
         now: @escaping @Sendable () -> Date = Date.init
     ) {
         self.session = session
         self.authFileURLs = authFileURLs
-        self.versionFileURLs = versionFileURLs
         self.now = now
     }
 
@@ -200,8 +197,6 @@ actor GrokUsageService: ProviderUsageServiceProtocol {
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("AgentUsage/1.0", forHTTPHeaderField: "User-Agent")
-        request.setValue(Constants.grokClientSurface, forHTTPHeaderField: Constants.grokClientSurfaceHeader)
-        request.setValue(clientVersion(), forHTTPHeaderField: Constants.grokClientVersionHeader)
         request.timeoutInterval = Constants.requestTimeout
 
         let data: Data
@@ -215,19 +210,6 @@ actor GrokUsageService: ProviderUsageServiceProtocol {
         guard let http = response as? HTTPURLResponse else { throw GrokError.invalidResponse }
         let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         return JSONResponse(status: http.statusCode, object: object)
-    }
-
-    private func clientVersion() -> String {
-        for url in versionFileURLs {
-            guard let data = try? Data(contentsOf: url),
-                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let version = Self.string(json["version"]),
-                  !version.isEmpty else {
-                continue
-            }
-            return version
-        }
-        return Constants.grokClientVersionFallback
     }
 
     // MARK: - Mapping

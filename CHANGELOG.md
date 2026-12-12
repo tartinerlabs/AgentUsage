@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- Identify Claude and Codex requests as Agent Usage instead of as Claude Code or the Codex app. Claude banked limit resets are no longer shown, because Anthropic only shares them with Claude Code
+- Identify Claude, Codex and Grok requests as Agent Usage instead of as Claude Code, the Codex app or Grok Build. Claude banked limit resets are no longer shown, because Anthropic only shares them with Claude Code
 - Credit Tartiner Labs in the copyright line in Settings › About on iPhone and iPad and in About Agent Usage on the Mac
 - Link the privacy policy from Settings › About on iPhone and iPad and from About Agent Usage on the Mac
 - Count Codex and Grok Build in Year in review alongside Claude Code, and call it Wrapped rather than Claude Wrapped

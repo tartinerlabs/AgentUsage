@@ -115,7 +115,7 @@ struct GrokUsageServiceTests {
         #expect(snapshot.windows.first?.utilization == 25)
     }
 
-    @Test func fetchSnapshotSendsCreditsQueryAndClientHeaders() async throws {
+    @Test func fetchSnapshotSendsCreditsQueryAndIdentifiesAsThisApp() async throws {
         let capture = HeaderCapture()
         let end = Self.fixedNow.addingTimeInterval(86_400)
         let body = """
@@ -125,8 +125,9 @@ struct GrokUsageServiceTests {
         let service = try makeService { request in
             if isCreditsRequest(request) {
                 capture.authorization = request.value(forHTTPHeaderField: "Authorization")
-                capture.surface = request.value(forHTTPHeaderField: Constants.grokClientSurfaceHeader)
-                capture.version = request.value(forHTTPHeaderField: Constants.grokClientVersionHeader)
+                capture.userAgent = request.value(forHTTPHeaderField: "User-Agent")
+                capture.surface = request.value(forHTTPHeaderField: "x-grok-client-surface")
+                capture.version = request.value(forHTTPHeaderField: "x-grok-client-version")
                 return (response(url: Constants.grokBillingCreditsURL, 200), Data(body.utf8))
             }
             return (response(url: Constants.grokBillingURL, 200), Data(#"{"config":{}}"#.utf8))
@@ -136,8 +137,10 @@ struct GrokUsageServiceTests {
         #expect(snapshot?.windows.first?.utilization == 33)
         #expect(snapshot?.planName == "SuperGrok")
         #expect(capture.authorization == "Bearer test-access")
-        #expect(capture.surface == "grok-build")
-        #expect(capture.version == "1.0.13")
+        // No Grok Build client headers: AgentUsage identifies as itself.
+        #expect(capture.userAgent == "AgentUsage/1.0")
+        #expect(capture.surface == nil)
+        #expect(capture.version == nil)
     }
 
     @Test func unauthorizedReturnsNilWithoutRefreshingToken() async throws {
@@ -166,7 +169,6 @@ struct GrokUsageServiceTests {
                 return (response(url: Constants.grokBillingURL, 500), Data())
             },
             authFileURLs: [FileManager.default.temporaryDirectory.appendingPathComponent("missing-grok-auth.json")],
-            versionFileURLs: [],
             now: { Self.fixedNow }
         )
         #expect(try await service.fetchSnapshot() == nil)
@@ -176,6 +178,7 @@ struct GrokUsageServiceTests {
 
     private final class HeaderCapture: @unchecked Sendable {
         var authorization: String?
+        var userAgent: String?
         var surface: String?
         var version: String?
     }
@@ -218,13 +221,10 @@ struct GrokUsageServiceTests {
         try """
         {"https://auth.x.ai::client":{"key":"test-access","refresh_token":"test-refresh","oidc_client_id":"client","create_time":"2026-01-01T00:00:00Z"}}
         """.write(to: authURL, atomically: true, encoding: .utf8)
-        let versionURL = directory.appendingPathComponent("version.json")
-        try #"{"version":"1.0.13"}"#.write(to: versionURL, atomically: true, encoding: .utf8)
 
         return GrokUsageService(
             session: mockSession(handler),
             authFileURLs: [authURL],
-            versionFileURLs: [versionURL],
             now: { Self.fixedNow }
         )
     }

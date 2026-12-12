@@ -93,10 +93,6 @@ nonisolated enum Constants {
     /// `~/.grok/auth.json`; this is not a grok.com HTML scrape.
     static let grokBillingURL = URL(string: "https://cli-chat-proxy.grok.com/v1/billing")!
     static let grokBillingCreditsURL = URL(string: "https://cli-chat-proxy.grok.com/v1/billing?format=credits")!
-    static let grokClientSurfaceHeader = "x-grok-client-surface"
-    static let grokClientVersionHeader = "x-grok-client-version"
-    static let grokClientSurface = "grok-build"
-    static let grokClientVersionFallback = "1.0.0"
 
     // MARK: - Network Configuration
     static let requestTimeout: TimeInterval = 30
@@ -226,11 +222,6 @@ nonisolated enum Constants {
     /// Grok Build OAuth credentials (`auth.json`). Honors `GROK_HOME`.
     nonisolated static var grokAuthFileURLs: [URL] {
         [grokHomeDirectory.appendingPathComponent("auth.json")]
-    }
-
-    /// Installed Grok Build version (`version.json`), used as `x-grok-client-version`.
-    nonisolated static var grokVersionFileURLs: [URL] {
-        [grokHomeDirectory.appendingPathComponent("version.json")]
     }
 
     /// OpenCode SQLite database (XDG data home, with fallback).
