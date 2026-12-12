@@ -437,6 +437,15 @@ private func providerDetailPreviewModel() -> UsageViewModel {
             planName: "SuperGrok",
             fetchedAt: now
         ),
+        ProviderUsageSnapshot(
+            provider: .antigravity,
+            windows: [
+                window("antigravity.quota.gemini-weekly", "Gemini Models weekly limit", 22, elapsed: 0.35, hours: 168),
+                window("antigravity.quota.3p-weekly", "Claude and GPT models weekly limit", 61, elapsed: 0.35, hours: 168),
+            ],
+            planName: "Pro",
+            fetchedAt: now
+        ),
     ]
     UsageSnapshotStore(defaults: defaults).save(
         snapshot: nil,
@@ -464,6 +473,14 @@ private func providerDetailPreviewModel() -> UsageViewModel {
         .environment(providerDetailPreviewModel())
     #if os(macOS)
         .frame(width: 520, height: 640)
+    #endif
+}
+
+#Preview("Provider detail · Antigravity") {
+    NavigationStack { ProviderDetailView(provider: .antigravity) }
+        .environment(providerDetailPreviewModel())
+    #if os(macOS)
+        .frame(width: 520, height: 560)
     #endif
 }
 
