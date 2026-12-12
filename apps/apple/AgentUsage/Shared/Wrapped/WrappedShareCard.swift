@@ -27,7 +27,7 @@ struct WrappedShareCard: View {
     private let ink = Color(red: 0.11, green: 0.11, blue: 0.12)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 14) {
             header
             headline
             monthlyChart
@@ -96,7 +96,7 @@ struct WrappedShareCard: View {
                 }
             }
             .chartYAxis(.hidden)
-            .frame(height: 96)
+            .frame(height: 84)
         }
     }
 
