@@ -72,7 +72,7 @@ struct WidgetLockedHomeView: View {
                 Spacer(minLength: 8)
                 WidgetUnlockLabel()
             }
-            MediumWidgetView(entry: entry)
+            MediumWidgetView(entry: entry, fillsWidth: true)
         }
     }
 
@@ -84,8 +84,7 @@ struct WidgetLockedHomeView: View {
                 Spacer(minLength: 8)
                 WidgetSampleTag()
             }
-            MediumWidgetView(entry: entry)
-                .frame(maxHeight: 140)
+            sampleRows
             Spacer(minLength: 0)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Widgets are part of Agent Usage Pro")
@@ -96,6 +95,34 @@ struct WidgetLockedHomeView: View {
                     .foregroundStyle(.secondary)
             }
             WidgetUnlockLabel()
+        }
+    }
+}
+
+/// The large widget's own full-width rows, so the sample lines up with the
+/// header and footer the way the unlocked large widget does.
+private extension WidgetLockedHomeView {
+    @ViewBuilder
+    var sampleRows: some View {
+        if let glance = entry.glanceWindows.first {
+            let others = entry.liveWindows(for: glance.provider)
+                .filter { $0.windowID != glance.window.windowID }
+            let shown = Array(([glance.window] + others).prefix(3))
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(shown.enumerated()), id: \.element.windowID) { index, usage in
+                    WidgetUsageRow(
+                        provider: index == 0 ? glance.provider : nil,
+                        usage: usage,
+                        pace: entry.pace(
+                            for: usage,
+                            provider: glance.provider,
+                            fetchedAt: glance.fetchedAt,
+                            shown: shown
+                        ),
+                        now: entry.date
+                    )
+                }
+            }
         }
     }
 }
