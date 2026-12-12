@@ -72,12 +72,13 @@ struct WidgetLockedHomeView: View {
                 Spacer(minLength: 8)
                 WidgetUnlockLabel()
             }
-            MediumWidgetView(entry: entry, fillsWidth: true)
+            MediumWidgetView(entry: entry)
         }
     }
 
     private var large: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        // Spacing matches the unlocked Large widget.
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Usage")
                     .font(.headline)

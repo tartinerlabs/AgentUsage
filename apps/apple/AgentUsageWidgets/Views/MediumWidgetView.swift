@@ -25,9 +25,6 @@ struct MediumWidgetView: View {
     }
 
     let entry: WidgetEntry
-    /// Stretches the bars so the grid spans the full width, lining the rows
-    /// up with the locked widget's header. Otherwise the grid is centred.
-    var fillsWidth = false
 
     var body: some View {
         let rows = rows
@@ -39,7 +36,8 @@ struct MediumWidgetView: View {
                     gridRow(row)
                 }
             }
-            // Centred vertically, so the slack is shared above and below the rows.
+            // The bars stretch, so the grid spans the content margins like the
+            // Small and Large widgets; the slack is shared above and below.
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityElement(children: .contain)
         }
@@ -87,10 +85,9 @@ struct MediumWidgetView: View {
             .accessibilityHint(row.pace.resetWords)
 
             WidgetRedactablePaceBar(usage: row.usage, now: entry.date, isStale: row.pace.kind == .stale)
-                // Capped so the name column keeps room for "Claude · Session".
-                .frame(minWidth: 40, maxWidth: fillsWidth ? .infinity : 88)
-                // A stretched bar yields to the names rather than truncating them.
-                .layoutPriority(fillsWidth ? -1 : 0)
+                .frame(minWidth: 40, maxWidth: .infinity)
+                // The bar yields to the names, so "Claude · Session" keeps its room.
+                .layoutPriority(-1)
                 .accessibilityHidden(true)
 
             WidgetPercentText(usage: row.usage, style: .title3, dims: row.pace.dims)
