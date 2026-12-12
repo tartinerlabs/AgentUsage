@@ -875,7 +875,7 @@ struct TokenUsageCoordinatorTests {
     }
 
     private static func makeContainer() throws -> ModelContainer {
-        let schema = Schema([TokenLogEntry.self, ImportedFile.self])
+        let schema = Schema(versionedSchema: TokenUsageSchemaV3.self)
         let configuration = ModelConfiguration(
             schema: schema,
             isStoredInMemoryOnly: true,

@@ -61,8 +61,17 @@ nonisolated enum EffortUsageAggregator {
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> [Provider: [EffortPeriodSummary]] {
-        let sessions = sessionSummaries(from: samples)
+        summaries(fromSessions: sessionSummaries(from: samples), periods: periods, now: now, calendar: calendar)
+    }
 
+    /// Builds every requested period from sessions that are already collapsed, such as Claude's
+    /// `EffortSessionRollup` rows merged with other providers' `sessionSummaries(from:)`.
+    static func summaries(
+        fromSessions sessions: [EffortSessionSummary],
+        periods: [EffortPeriod] = EffortPeriod.allCases,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> [Provider: [EffortPeriodSummary]] {
         var result: [Provider: [EffortPeriodSummary]] = [:]
         for provider in Set(sessions.map(\.provider)) {
             let providerSessions = sessions.filter { $0.provider == provider }
@@ -135,7 +144,9 @@ nonisolated enum EffortUsageAggregator {
         }
     }
 
-    private static func dominantLevel(in counts: [EffortLevel: Int]) -> EffortLevel? {
+    /// The level a session is counted under: the one most of its requests used, `.mixed` on a
+    /// tie, or nil when none of them recorded a level.
+    static func dominantLevel(in counts: [EffortLevel: Int]) -> EffortLevel? {
         guard let maximum = counts.values.max() else { return nil }
         let leaders = counts.compactMap { level, count in
             count == maximum ? level : nil

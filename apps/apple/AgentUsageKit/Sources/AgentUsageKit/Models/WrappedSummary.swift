@@ -129,17 +129,45 @@ extension WrappedSummary {
             cacheSavingsUSD savings: Double,
             isFastMode: Bool
         ) {
-            let components = calendar.dateComponents([.year, .month], from: timestamp)
+            guard tokens > 0 else { return }
+            add(
+                day: timestamp,
+                modelName: modelName,
+                totalTokens: tokens,
+                cacheReadTokens: cacheRead,
+                costUSD: costUSD,
+                cacheSavingsUSD: savings,
+                requestCount: 1,
+                fastModeRequestCount: isFastMode ? 1 : 0
+            )
+        }
+
+        /// Adds the pre-aggregated requests of one model on one day, as one call or several.
+        ///
+        /// `day` may be any instant in that local day. `requestCount` and `fastModeRequestCount`
+        /// count only requests with tokens, matching the per-request `add`, which skips the rest.
+        /// Days outside ``year`` and totals with no tokens are ignored.
+        public mutating func add(
+            day: Date,
+            modelName: String,
+            totalTokens tokens: Int,
+            cacheReadTokens cacheRead: Int,
+            costUSD: Double,
+            cacheSavingsUSD savings: Double,
+            requestCount requests: Int,
+            fastModeRequestCount fastRequests: Int
+        ) {
+            let components = calendar.dateComponents([.year, .month], from: day)
             guard tokens > 0, components.year == year, let month = components.month else { return }
 
             totalTokens += tokens
             totalCostUSD += costUSD
             cacheReadTokens += cacheRead
             cacheSavingsUSD += savings
-            requestCount += 1
-            if isFastMode { fastModeRequestCount += 1 }
+            requestCount += requests
+            fastModeRequestCount += fastRequests
 
-            tokensByDay[calendar.startOfDay(for: timestamp), default: 0] += tokens
+            tokensByDay[calendar.startOfDay(for: day), default: 0] += tokens
             tokensByMonth[month - 1] += tokens
 
             let name = WrappedSummary.displayName(forModel: modelName)

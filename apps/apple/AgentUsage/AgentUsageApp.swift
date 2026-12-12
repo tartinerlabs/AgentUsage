@@ -45,7 +45,7 @@ struct AgentUsageApp: App {
         _ = SandboxFolderAccessService.shared
 
         // Initialize SwiftData container
-        let schema = Schema(versionedSchema: TokenUsageSchemaV2.self)
+        let schema = Schema(versionedSchema: TokenUsageSchemaV3.self)
         let modelConfiguration: ModelConfiguration
         if Self.isRunningTests {
             modelConfiguration = ModelConfiguration(

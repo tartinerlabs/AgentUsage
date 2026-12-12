@@ -13,24 +13,27 @@ struct TokenUsageSchemaTests {
     /// The on-disk table names come from these entity names, so the frozen nested types must keep
     /// the unqualified names the store was created with.
     @Test func latestSchemaKeepsStoreEntityNames() {
-        let schema = Schema(versionedSchema: TokenUsageSchemaV2.self)
+        let schema = Schema(versionedSchema: TokenUsageSchemaV3.self)
 
         #expect(Set(schema.entities.map(\.name)) == [
             "TokenLogEntry",
             "ImportedFile",
             "DailyUsageRecordEntity",
             "ProviderWindowDailyPeakEntity",
+            "TokenDailyRollup",
+            "EffortSessionRollup",
+            "TokenRollupState",
         ])
     }
 
     @Test func migrationPlanEndsAtTheContainerSchema() throws {
         let latest = try #require(TokenUsageMigrationPlan.schemas.last)
 
-        #expect(ObjectIdentifier(latest) == ObjectIdentifier(TokenUsageSchemaV2.self))
+        #expect(ObjectIdentifier(latest) == ObjectIdentifier(TokenUsageSchemaV3.self))
     }
 
     @Test func containerFromMigrationPlanInsertsAndFetchesEntries() throws {
-        let schema = Schema(versionedSchema: TokenUsageSchemaV2.self)
+        let schema = Schema(versionedSchema: TokenUsageSchemaV3.self)
         let configuration = ModelConfiguration(
             schema: schema,
             isStoredInMemoryOnly: true,

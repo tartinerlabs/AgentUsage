@@ -6,6 +6,7 @@
 #if os(macOS)
 import Foundation
 import AgentUsageKit
+import OSLog
 import SwiftData
 
 struct TokenUsageRefreshUpdate {
@@ -143,25 +144,28 @@ final class TokenUsageCoordinator: TokenUsageCoordinating {
             value: -Self.effortHistoryRetentionMonths,
             to: currentDate
         ) ?? currentDate
-        var effortSamples: [EffortUsageSample] = []
+        // Claude's sessions come collapsed from the effort rollup; other providers' samples are
+        // collapsed here the same way.
+        var effortSessions: [EffortSessionSummary] = []
         if let tokenQuerier,
-           let claudeSamples = try? await tokenQuerier.fetchEffortUsageSamples(since: effortSince) {
-            effortSamples.append(contentsOf: claudeSamples)
+           let claudeSessions = try? await tokenQuerier.fetchEffortSessionSummaries(since: effortSince) {
+            effortSessions.append(contentsOf: claudeSessions)
         }
+        var extraSamples: [EffortUsageSample] = []
         if let tokenService {
-            effortSamples.append(
-                contentsOf: await tokenService.fetchExtraProviderEffortSamples(since: effortSince)
-            )
+            extraSamples = await tokenService.fetchExtraProviderEffortSamples(since: effortSince)
+            effortSessions.append(contentsOf: EffortUsageAggregator.sessionSummaries(from: extraSamples))
         }
 
         let effortSummaries = EffortUsageAggregator.summaries(
-            from: effortSamples,
+            fromSessions: effortSessions,
             now: currentDate
         )
         var latestActivity: [Provider: Date] = [:]
-        for sample in effortSamples {
-            let timestamp = latestActivity[sample.provider]
-            latestActivity[sample.provider] = timestamp.map { max($0, sample.timestamp) } ?? sample.timestamp
+        let activity = effortSessions.map { ($0.provider, $0.latestTimestamp) }
+            + extraSamples.map { ($0.provider, $0.timestamp) }
+        for (provider, timestamp) in activity {
+            latestActivity[provider] = latestActivity[provider].map { max($0, timestamp) } ?? timestamp
         }
         for (provider, summaries) in effortSummaries {
             let existing = details[provider]
@@ -187,6 +191,14 @@ final class TokenUsageCoordinator: TokenUsageCoordinating {
         service: any TokenUsageServiceProtocol,
         selectedPeriod: UsagePeriod
     ) async throws -> TokenUsageRefreshUpdate {
+        // Before any import, so increments never land on rollups that a rebuild then replaces.
+        // A failure leaves the rollups marked stale, and reads fall back to raw rows.
+        do {
+            try await repository.ensureRollupsCurrent()
+        } catch {
+            Logger.tokenUsage.error("Failed to rebuild token rollups: \(error)")
+        }
+
         let requiresEffortBackfill = defaults.integer(forKey: Self.effortMetadataImportedVersionKey)
             < Self.effortMetadataVersion
         if requiresEffortBackfill {
