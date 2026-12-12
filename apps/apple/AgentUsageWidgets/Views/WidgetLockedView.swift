@@ -111,7 +111,7 @@ struct WidgetLockedPreview<Content: View>: View {
 
     var body: some View {
         content
-            .blur(radius: isAccessory ? 6 : 7)
+            .blur(radius: isAccessory ? 4 : 5)
             .overlay { badge }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Your usage, locked")
