@@ -44,10 +44,10 @@ Privacy policy: right-click the menu bar icon and choose About Agent Usage.
 
 ## Guideline 5.2.2 disclosure draft (not in App Store Connect)
 
-A longer single block that also discloses each provider endpoint and the requests that identify as the provider's own client. It is not in App Store Connect. Use it only if App Review asks how the app gets provider data, after resolving the items below. It is 3,560 characters; its three `[...]` placeholders take 82 of those. Fill them in, then count again, and keep it under 4,000.
+A longer single block that also discloses each provider endpoint and the requests that identify as the provider's own client. It is not in App Store Connect. Use it only if App Review asks how the app gets provider data, after resolving the items below. It is 3,472 characters; its three `[...]` placeholders take 82 of those. Fill them in, then count again, and keep it under 4,000.
 
 ```
-The Agent Usage Mac menu bar app shows the user's own subscription limit use in Claude Code, Codex and Grok Build, plus token and cost estimates from local logs. The iPhone/iPad app shows the same figures; its widgets and Live Activities need Agent Usage Pro (see IN-APP PURCHASE).
+The Agent Usage Mac menu bar app shows the user's own subscription limit use in Claude Code and Codex, plus token and cost estimates from local logs. The iPhone/iPad app shows the same figures; its widgets and Live Activities need Agent Usage Pro (see IN-APP PURCHASE).
 
 HOW IT WORKS
 - No sign-in in our app. It reuses the token the user's installed tool stored on their Mac and asks that provider for the user's own usage only.
@@ -61,7 +61,6 @@ HOW IT WORKS
 PER PROVIDER (Mac only)
 - Claude Code: Keychain "Claude Code-credentials"; GET api.anthropic.com/api/oauth/usage, /profile.
 - Codex: ~/.codex/auth.json (or $CODEX_HOME / ~/.config/codex); GET chatgpt.com/backend-api/wham/usage, rate-limit-reset-credits.
-- Grok Build: ~/.grok/auth.json; GET cli-chat-proxy.grok.com/v1/billing.
 
 PERMISSIONS
 - macOS may ask to allow Keychain access, used only to read the token above.
@@ -77,7 +76,7 @@ PRIVACY POLICY
 In the app: Settings > About on iPhone/iPad, About Agent Usage on the Mac.
 
 AFFILIATION
-Agent Usage is independent and not affiliated with or endorsed by Anthropic, OpenAI or xAI.
+Agent Usage is independent and not affiliated with or endorsed by Anthropic or OpenAI.
 
 REVIEWING WITHOUT ACCOUNTS
 Without these tools, no AI provider is contacted and [CONFIRM: clean-Mac screen]. Recording of a set-up Mac: [LINK: screen recording]
@@ -95,16 +94,15 @@ Each item matches a placeholder above or a risk that the Notes text does not ful
 1. **Provider permission evidence.** The "Supporting material" line has been removed from AFFILIATION. The code has no evidence that any provider allows third-party use. Every endpoint is undocumented, internal or first-party:
    - Anthropic: `/api/oauth/*`
    - OpenAI: `chatgpt.com/backend-api/wham/*`
-   - xAI: the Grok Build CLI proxy
    - Google: `v1internal:` methods
 
    Add a supporting-material line back only for a provider where you have real written permission or a clear terms clause. Otherwise consider leaving that provider out of the review build. Never let a line imply permission that does not exist.
 2. **Requests that present as the provider's own client.** The Notes now disclose these. The alternative is to remove them before submitting (send `AgentUsage/1.0` and give up the data they unlock). Do not submit Notes that call these neutral reads while the headers stay.
    - **Claude: resolved.** Sends `User-Agent: AgentUsage/1.0` (ClaudeAPIService.swift). The app no longer reads `~/.claude/sessions/*.json`. Cost: `cedar_ember` now returns `eligible: false`, `ineligible_reason: "surface"`, so Claude banked limit resets are no longer shown. Checked live on 12 December 2026; the usage limits themselves are unaffected.
    - **Codex: resolved.** The reset-credits request no longer sends `originator` or `OpenAI-Beta`. Checked live on 12 December 2026: the endpoint returns the same fields without them.
-   - **Grok: resolved.** The billing requests no longer send `x-grok-client-surface` or `x-grok-client-version`, only `User-Agent: AgentUsage/1.0` (covered by GrokUsageServiceTests.fetchSnapshotSendsCreditsQueryAndIdentifiesAsThisApp). This could not be checked live: on 12 December 2026, a fresh Grok Build 2.0.15 sign-in stores a Cursor OIDC session in `auth.json`, and the billing endpoint returns 401 for it with or without those headers. The CLI apparently exchanges it for a separate xAI token. So Grok live quota is currently broken for new Grok Build sign-ins, independent of this change.
+   - **Grok: resolved by holding it back from 1.0.** Grok Build 2.0.15 signs in through Cursor, which the billing API rejects, and no longer writes the logs the token estimates read. `GrokUsageService` and `GrokLogSource` are commented out in DependencyContainer.swift and `.grok` is in `ProviderSettings.unshippedProviders`. Before that, the billing requests had already stopped sending `x-grok-client-surface` or `x-grok-client-version`, only `User-Agent: AgentUsage/1.0` (covered by GrokUsageServiceTests.fetchSnapshotSendsCreditsQueryAndIdentifiesAsThisApp). This could not be checked live: on 12 December 2026, a fresh Grok Build 2.0.15 sign-in stores a Cursor OIDC session in `auth.json`, and the billing endpoint returns 401 for it with or without those headers. The CLI apparently exchanges it for a separate xAI token. So Grok live quota is currently broken for new Grok Build sign-ins, independent of this change.
    - **Antigravity: resolved by holding it back from 1.0.** Checked live on 12 December 2026 with a fresh `agy login`: `ideType` makes no difference, but with `User-Agent: AgentUsage/1.0` `loadCodeAssist` returns no project or tier and every quota method returns 403, even with the right project. So Antigravity works only while posing as Antigravity's client. `.antigravity: GoogleUsageService()` is commented out in DependencyContainer.swift and `.antigravity` is in `ProviderSettings.unshippedProviders`, like OpenCode. Items 8 and 10 and the Antigravity half of item 7 no longer apply to the 1.0 build.
-3. **Token refresh: resolved in PR #189.** Grok no longer refreshes tokens, matching Codex (#186). The app only reads the access token each tool stored. A Grok 401 logs "re-auth required" and returns nil without calling auth.x.ai (GrokUsageService.swift:95-96). The Notes now say the app never refreshes tokens; that is only true once #189 is merged into the submitted build.
+3. **Token refresh: resolved in PR #189.** Grok (now held back from 1.0) no longer refreshes tokens, matching Codex (#186). The app only reads the access token each tool stored. A Grok 401 logs "re-auth required" and returns nil without calling auth.x.ai (GrokUsageService.swift:95-96). The Notes now say the app never refreshes tokens; that is only true once #189 is merged into the submitted build.
 4. **[LINK: screen recording].** Record on a Mac where every shipped provider is set up.
 5. **[CONFIRM: iOS empty-state text].** The candidates are "Waiting for your Mac…" (ContinuityOnboardingView.swift:108) and "Waiting for Usage" (UsageDashboardView.swift:411). Check which one appears with no Mac publishing. The Mac labels are now taken from code: the onboarding button is "Choose Home Folder…" (DataAccessOnboardingView.swift:198), and the settings pane is "Data Access" (SettingsPane.swift:28). AGENTS.md's "Settings → Local Data Access" is stale. Both the onboarding and settings copy say the user must quit and reopen after turning on Full Disk Access (DataAccessOnboardingView.swift:214-215, DataAccessSettingsPane.swift:50-51).
 6. **[CONFIRM: clean-Mac screen].** No "not set up" copy exists in the macOS or Shared views. DependencyContainer.swift:77-79 says UsageViewModel decides what to show based on whether data comes back, so providers with no data are probably hidden. Check on a clean Mac and write what actually appears, for example "providers with no local tool are not shown". "No AI provider is contacted" holds: each service returns nil or throws before any network call. The LiteLLM price fetch from GitHub still runs.
@@ -125,7 +123,7 @@ Paths are relative to `apps/apple/` unless they start with `AgentUsageKit/`. Lin
 
 | Notes claim | Evidence |
 |---|---|
-| Mac shows limits for the 3 shipped providers | Provider.swift:13-19; DependencyContainer.swift:41-46, 77-85 (Codex and Grok). Cursor and Gemini CLI were removed in ee00a0b and 9951a94. ProviderSettings.swift lists openCode, openCodeGo and antigravity as unshipped. DependencyContainer.swift has OpenCode and Antigravity (GoogleUsageService) commented out. |
+| Mac shows limits for the 2 shipped providers | Provider.swift:13-19; DependencyContainer.swift:41-46, 77-85 (Codex; Grok is commented out). Cursor and Gemini CLI were removed in ee00a0b and 9951a94. ProviderSettings.swift lists openCode, openCodeGo, antigravity and grok as unshipped. DependencyContainer.swift has OpenCode, Antigravity (GoogleUsageService) and Grok commented out. |
 | Token and cost estimates from local logs (all but Antigravity) | TokenUsageService.swift:413-465 (Claude). CodexLogSource.swift:21-34. GrokLogSource.swift:20-29 (Grok figures are estimates). Antigravity has `.rateWindows` only (Provider.swift:100) and no log source. |
 | iPhone/iPad shows the same figures; widgets and Live Activities need Pro | UsageSyncService.swift:261-282. Widgets: AgentUsageWidgets/TimelineProvider.swift:50-66, locked state WidgetLockedView.swift (links to agentusage://pro). Pro: ProStore.swift:41 (product ID), ProPaywallView.swift (purchase, restore), SettingsView+iOS.swift (Settings > Agent Usage Pro). |
 | No sign-in; reuses the tool's stored token | MacOSCredentialService.swift:45-54. CodexUsageService.swift:146-157. GrokUsageService.swift:145-173. GoogleUsageService.swift:14-28, 57-65 |
