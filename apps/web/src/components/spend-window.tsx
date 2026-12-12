@@ -25,7 +25,7 @@ const PERIODS = [
 
 const SIDEBAR = [
   ["Usage", "Spend", "History"],
-  ["Providers", "Claude", "Codex", "Cursor", "Grok"],
+  ["Providers", "Claude", "Codex", "Grok", "Gemini CLI"],
   [
     "Settings",
     "General",
@@ -158,7 +158,7 @@ export function SpendWindow() {
         <p className="text-xs text-ink-2">
           {claudeOnly
             ? `Only Claude's logs are kept beyond 30 days, so ${period.name} shows Claude on this Mac.`
-            : "Cursor reports no token cost."}
+            : "Grok's cost is estimated from its session logs."}
         </p>
         <p className="-mb-2 text-xs font-semibold text-ink-2">Year in review</p>
         <div className="flex items-center justify-between border-t border-line pt-2.5">

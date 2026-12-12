@@ -28,7 +28,6 @@ const PROVIDERS: [ProviderId, string, string, string | null][] = [
     "5-hour, weekly and code review limits",
     "From local logs",
   ],
-  ["cursor", "Cursor", "Plan spend, such as $112 of $250", null],
   ["grok", "Grok", "SuperGrok weekly limit", "Estimated from session logs"],
   ["gemini", "Gemini CLI", "Model quotas", "Tokens, with estimated API cost"],
   ["antigravity", "Antigravity", "Model quotas", null],
@@ -107,8 +106,7 @@ export default function Home() {
             <p className="max-w-[34em] text-[1.2rem] leading-normal max-xs:text-[1.08rem]">
               Agent Usage puts your AI coding limits in the Mac menu bar and
               tells you, in plain words, whether each one lasts until it resets.
-              Claude, Codex, Cursor, Grok, Gemini CLI and Antigravity, side by
-              side.
+              Claude, Codex, Grok, Gemini CLI and Antigravity, side by side.
             </p>
             <p className="font-mono text-sm font-medium text-ink-2">
               <span aria-hidden="true" className="font-bold text-brand">
@@ -261,8 +259,7 @@ export default function Home() {
                     <td
                       className={`border-b border-line py-3.75 pr-4 ${tokens ? "" : "text-ink-2"}`}
                     >
-                      {tokens ??
-                        (id === "cursor" ? "Not reported" : "Not available")}
+                      {tokens ?? "Not available"}
                     </td>
                   </tr>
                 ))}

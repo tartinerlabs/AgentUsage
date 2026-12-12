@@ -16,7 +16,6 @@ const ISSUES = "https://github.com/tartinerlabs/AgentUsage/issues";
 const PROVIDERS: [string, string, string][] = [
   ["Claude", "api.anthropic.com", "Claude Code sign-in in your Keychain"],
   ["Codex", "chatgpt.com, auth.openai.com", "~/.codex/auth.json"],
-  ["Cursor", "api2.cursor.sh, cursor.com", "Cursor's local sign-in"],
   ["Grok", "cli-chat-proxy.grok.com, auth.x.ai", "~/.grok/auth.json"],
   [
     "Gemini CLI and Antigravity",
