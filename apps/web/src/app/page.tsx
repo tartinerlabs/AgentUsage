@@ -12,6 +12,10 @@ import { SpendWindow } from "@/components/spend-window";
 // Nothing on this page depends on the request.
 export const ensureStatic = "navigation";
 
+// App Store Connect campaign link: `pt` is the provider token, `ct` names the placement.
+const appStoreUrl = (campaign: string) =>
+  `https://apps.apple.com/app/apple-store/id6791276836?pt=119121452&ct=${campaign}&mt=8`;
+
 const NAV = [
   ["#iphone", "iPhone"],
   ["#spend", "Spend"],
@@ -89,6 +93,12 @@ export default function Home() {
             </a>
           ))}
         </nav>
+        <a
+          href={appStoreUrl("web-header")}
+          className="font-bold whitespace-nowrap hover:underline max-xs:hidden"
+        >
+          App Store
+        </a>
         <MenuBarStrip />
       </header>
 
@@ -295,12 +305,21 @@ export default function Home() {
             <div className="flex flex-col items-start gap-4.5">
               <Display>Stop finding out the hard way.</Display>
               <p>
-                Coming to the App Store as <b>Agent Usage: AI Limit Tracker</b>.
-                For Mac, with a companion app for iPhone and iPad.
+                <b>Agent Usage: AI Limit Tracker</b> is out now on the App Store
+                for iPhone and iPad. They show what your Mac shares, so the Mac
+                app comes first, and it is coming soon to the Mac App Store.
               </p>
-              <p className="inline-flex min-h-13 items-center rounded-full border border-line px-6.5 text-[1.05rem] font-bold">
-                Coming soon to the Mac App Store
-              </p>
+              <div className="flex flex-wrap gap-3">
+                <a
+                  href={appStoreUrl("web-download")}
+                  className="inline-flex min-h-13 items-center rounded-full bg-ink px-6.5 text-[1.05rem] font-bold text-ground no-underline hover:opacity-90"
+                >
+                  Get it for iPhone and iPad
+                </a>
+                <p className="inline-flex min-h-13 items-center rounded-full border border-line px-6.5 text-[1.05rem] font-bold">
+                  Coming soon to the Mac App Store
+                </p>
+              </div>
             </div>
           </div>
         </Band>
