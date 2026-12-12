@@ -396,28 +396,18 @@ struct UsageSyncServiceTests {
         #expect(ledgers.map(\.deviceID) == ["mac-a"])
     }
 
-    @Test func zonePagingStopsAtThePageCapWhenMoreKeepsComing() async throws {
-        var calls = 0
-        let records = try await CKDatabase.collectZonePages(zoneName: "Continuity") { (_: Int?) in
-            calls += 1
-            let record = CKRecord(recordType: "DeviceUsageLedger")
-            return ([record], calls, true)
-        }
+    /// The Production schema indexes `publishedAt` but not `recordName`, so the
+    /// query must range over `publishedAt`; `TRUEPREDICATE` fails there.
+    @Test func ledgerFetchQueriesLedgersByPublishedAt() async throws {
+        let database = StubUsageSyncDatabase()
+        let service = UsageSyncService(database: database)
+        try await service.publishDeviceLedger(Self.ledger(deviceID: "mac-a", name: "Studio", cost: 1))
 
-        #expect(calls == CKDatabase.maxZonePages)
-        #expect(records.count == CKDatabase.maxZonePages)
-    }
+        _ = await service.fetchDeviceLedgers()
 
-    @Test func zonePagingStopsWhenTheServerHasNoMore() async throws {
-        var receivedTokens: [Int?] = []
-        let records = try await CKDatabase.collectZonePages(zoneName: "Continuity") { (token: Int?) in
-            receivedTokens.append(token)
-            let page = receivedTokens.count
-            return ([CKRecord(recordType: "DeviceUsageLedger")], page, page < 3)
-        }
-
-        #expect(receivedTokens == [nil, 1, 2])
-        #expect(records.count == 3)
+        let query = try #require(await database.queries.last)
+        #expect(query.recordType == "DeviceUsageLedger")
+        #expect(query.predicate.predicateFormat.hasPrefix("publishedAt > "))
     }
 
     @Test func deleteDeviceLedgerRemovesOnlyThatMac() async throws {
@@ -740,8 +730,14 @@ private actor StubUsageSyncDatabase: UsageSyncDatabase {
         throw CKError(.unknownItem)
     }
 
-    func allRecords(inZone zoneID: CKRecordZone.ID) async throws -> [CKRecord] {
-        recordsByName.values.filter { $0.recordID.zoneID == zoneID }
+    private(set) var queries: [CKQuery] = []
+
+    /// Matches by zone and record type only; the server evaluates the predicate.
+    func allRecords(matching query: CKQuery, inZone zoneID: CKRecordZone.ID) async throws -> [CKRecord] {
+        queries.append(query)
+        return recordsByName.values.filter {
+            $0.recordID.zoneID == zoneID && $0.recordType == query.recordType
+        }
     }
 }
 #endif

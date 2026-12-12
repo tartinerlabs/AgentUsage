@@ -145,49 +145,21 @@ protocol UsageSyncDatabase: AnyObject, Sendable {
 
     func deleteSubscription(withID subscriptionID: CKSubscription.ID) async throws -> CKSubscription.ID
 
-    /// Every record currently in the zone. Record-zone changes need no query
-    /// index, unlike `CKQuery`, so this works on an undeployed schema.
-    func allRecords(inZone zoneID: CKRecordZone.ID) async throws -> [CKRecord]
+    /// Every record in the zone that matches `query`, following query cursors.
+    /// A query returns only the records that exist now, unlike a nil-token
+    /// zone-changes fetch, which walks the zone's whole change history.
+    func allRecords(matching query: CKQuery, inZone zoneID: CKRecordZone.ID) async throws -> [CKRecord]
 }
 
 extension CKDatabase: UsageSyncDatabase {
-    /// The Continuity zone holds a handful of records and normally fits in one
-    /// page. A nil-token fetch walks the zone's whole change history, which
-    /// once paged for minutes inside a 30-second silent-push window.
-    static let maxZonePages = 10
-
-    func allRecords(inZone zoneID: CKRecordZone.ID) async throws -> [CKRecord] {
-        try await Self.collectZonePages(zoneName: zoneID.zoneName) { (token: CKServerChangeToken?) in
-            let (modifications, _, nextToken, moreComing) = try await self.recordZoneChanges(
-                inZoneWith: zoneID,
-                since: token
-            )
-            let records = modifications.values.compactMap { result -> CKRecord? in
-                guard case .success(let modification) = result else { return nil }
-                return modification.record
-            }
-            return (records, nextToken, moreComing)
+    func allRecords(matching query: CKQuery, inZone zoneID: CKRecordZone.ID) async throws -> [CKRecord] {
+        var (results, cursor) = try await records(matching: query, inZoneWith: zoneID)
+        var matched = results.compactMap { try? $0.1.get() }
+        while let next = cursor {
+            (results, cursor) = try await records(continuingMatchFrom: next)
+            matched.append(contentsOf: results.compactMap { try? $0.1.get() })
         }
-    }
-
-    /// Pages through a zone, stopping after `maxZonePages` even if the server
-    /// still reports more. Generic over the token so tests can drive it.
-    static func collectZonePages<Token>(
-        zoneName: String,
-        fetchPage: (Token?) async throws -> (records: [CKRecord], token: Token, moreComing: Bool)
-    ) async throws -> [CKRecord] {
-        var records: [CKRecord] = []
-        var changeToken: Token?
-        for _ in 0..<maxZonePages {
-            let page = try await fetchPage(changeToken)
-            records.append(contentsOf: page.records)
-            changeToken = page.token
-            guard page.moreComing else { return records }
-        }
-        Logger(subsystem: "com.tartinerlabs.AgentUsage", category: "UsageSync").fault(
-            "Stopped reading zone \(zoneName, privacy: .public) after \(maxZonePages) pages with more still coming"
-        )
-        return records
+        return matched
     }
 }
 
@@ -418,8 +390,7 @@ public actor UsageSyncService: UsageSyncServicing {
             }
         }
 
-        let ledgerIDs = ((try? await resolvedDatabase().allRecords(inZone: Self.zoneID)) ?? [])
-            .filter { $0.recordType == Self.ledgerRecordType }
+        let ledgerIDs = ((try? await resolvedDatabase().allRecords(matching: Self.ledgerQuery(), inZone: Self.zoneID)) ?? [])
             .map(\.recordID)
         let recordsDeleted = await delete(
             recordIDs: [snapshotRecordID] + UsageSyncDevice.allCases.map(Self.receiptRecordID(for:)) + ledgerIDs
@@ -452,13 +423,23 @@ public actor UsageSyncService: UsageSyncServicing {
         }
     }
 
-    /// Reads the whole zone directly rather than through CKSyncEngine: the
+    /// Every Mac's ledger. `publishedAt` is QUERYABLE and SORTABLE in the
+    /// Production schema and every ledger sets it, so a range on it matches them
+    /// all; `recordName` has no index, so `TRUEPREDICATE` would fail there.
+    static func ledgerQuery() -> CKQuery {
+        CKQuery(
+            recordType: ledgerRecordType,
+            predicate: NSPredicate(format: "%K > %@", publishedAtKey, Date(timeIntervalSince1970: 0) as NSDate)
+        )
+    }
+
+    /// Queries the zone directly rather than reading through CKSyncEngine: the
     /// engine only delivers changes since its saved token, so after a relaunch
     /// it would not return other Macs' unchanged ledgers.
     public func fetchDeviceLedgers() async -> [DeviceUsageLedger] {
         let records: [CKRecord]
         do {
-            records = try await resolvedDatabase().allRecords(inZone: Self.zoneID)
+            records = try await resolvedDatabase().allRecords(matching: Self.ledgerQuery(), inZone: Self.zoneID)
         } catch {
             if Self.isUnknownItem(error) || (error as? CKError)?.code == .zoneNotFound {
                 return []
