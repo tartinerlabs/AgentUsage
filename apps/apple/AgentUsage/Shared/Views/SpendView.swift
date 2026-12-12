@@ -401,12 +401,12 @@ struct SpendView: View {
         if let wrapped {
             Section {
                 NavigationLink {
-                    ClaudeWrappedView(summary: wrapped)
+                    WrappedView(summary: wrapped)
                         .navigationTitle("\(String(wrapped.year)) Wrapped")
                 } label: {
                     Label {
                         Text("\(String(wrapped.year)) Wrapped")
-                        Text("Your Claude year")
+                        Text("Your coding agent year")
                     } icon: {
                         Image(systemName: "gift")
                     }
@@ -420,12 +420,12 @@ struct SpendView: View {
         if let wrapped = viewModel.syncedWrapped {
             Section {
                 NavigationLink {
-                    ClaudeWrappedView(summary: wrapped.summary, sourceName: wrapped.deviceName)
+                    WrappedView(summary: wrapped.summary, sourceName: wrapped.deviceName)
                         .navigationTitle("\(String(wrapped.summary.year)) Wrapped")
                 } label: {
                     Label {
                         Text("\(String(wrapped.summary.year)) Wrapped")
-                        Text("Your Claude year, from \(wrapped.deviceName)")
+                        Text("Your coding agent year, from \(wrapped.deviceName)")
                     } icon: {
                         Image(systemName: "gift")
                     }

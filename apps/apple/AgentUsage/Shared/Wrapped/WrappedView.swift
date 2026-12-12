@@ -1,5 +1,5 @@
 //
-//  ClaudeWrappedView.swift
+//  WrappedView.swift
 //  AgentUsage
 //
 
@@ -7,7 +7,7 @@ import AgentUsageKit
 import SwiftUI
 import Charts
 
-/// "Claude Wrapped" — a year-in-review of Claude Code usage.
+/// "Wrapped" — a year-in-review of coding agent usage across providers.
 ///
 /// Renders whatever ``summary`` it is given. On the Mac that comes from
 /// ``WrappedSectionView``; on iPhone and iPad it is the summary a Mac shared
@@ -15,7 +15,7 @@ import Charts
 ///
 /// Visuals: `.regularMaterial` cards, neutral (`brandPrimary`)
 /// accents, rounded-bold headline numerals, and no gradients or shadows.
-struct ClaudeWrappedView: View {
+struct WrappedView: View {
     let summary: WrappedSummary
     /// The Mac the year came from, shown when the reader is another device.
     var sourceName: String?
@@ -55,7 +55,7 @@ struct ClaudeWrappedView: View {
             Text("Your \(String(summary.year)) Wrapped")
                 .font(.system(size: 28, weight: .bold, design: .rounded))
                 .multilineTextAlignment(.center)
-            Text("A year of building with Claude Code")
+            Text("A year of building with coding agents")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             if let sourceName {
@@ -166,7 +166,7 @@ struct ClaudeWrappedView: View {
                 ShareLink(
                     item: image,
                     preview: SharePreview(
-                        "My \(String(summary.year)) Claude Wrapped",
+                        "My \(String(summary.year)) Wrapped",
                         image: image
                     )
                 ) {
@@ -286,7 +286,7 @@ struct ClaudeWrappedView: View {
 }
 
 #if os(macOS)
-/// Loads this year's Wrapped from the Mac's Claude Code history and shows it,
+/// Loads this year's Wrapped from the Mac's coding agent logs and shows it,
 /// or an empty state when the year has no recorded usage.
 struct WrappedSectionView: View {
     @Environment(UsageViewModel.self) private var viewModel
@@ -298,14 +298,14 @@ struct WrappedSectionView: View {
     var body: some View {
         Group {
             if let summary {
-                ClaudeWrappedView(summary: summary)
+                WrappedView(summary: summary)
             } else if isLoading {
                 ProgressView()
             } else {
                 ContentUnavailableView(
                     "No \(String(year)) Wrapped yet",
                     systemImage: "gift",
-                    description: Text("Wrapped is built from the Claude Code usage recorded on this Mac.")
+                    description: Text("Wrapped is built from the coding agent usage recorded on this Mac.")
                 )
             }
         }
@@ -322,7 +322,7 @@ struct WrappedSectionView: View {
 #if DEBUG
 #Preview {
     NavigationStack {
-        ClaudeWrappedView(summary: .mock)
+        WrappedView(summary: .mock)
     }
 }
 #endif

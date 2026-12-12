@@ -149,6 +149,44 @@ actor TokenUsageService: TokenUsageServiceProtocol {
     }
 
     /// Bucket entries into a `days`-length daily cost series (oldest → newest).
+    /// Folds the builder's year of Codex, Grok, … usage into a Wrapped builder that already
+    /// holds the persisted Claude history. Reads the logs live: only Claude is persisted.
+    func addExtraProviderUsage(to builder: WrappedSummary.Builder) async -> WrappedSummary.Builder {
+        var builder = builder
+        guard let start = builder.calendar.date(from: DateComponents(year: builder.year)) else {
+            return builder
+        }
+        // What a cached token saved over a fresh input token, per provider and model.
+        var savingsPerCacheReadToken: [String: Double] = [:]
+        var seen = Set<String>()
+        let enabled = enabledProviders()
+        for source in extraSources where enabled.contains(source.provider) {
+            guard let entries = try? await source.fetchEntries(since: start) else { continue }
+            for entry in entries where enabled.contains(entry.provider) {
+                guard seen.insert(entry.dedupKey).inserted else { continue }
+                let key = "\(entry.pricingProviderKey)/\(entry.model)"
+                let savingsPerToken: Double
+                if let cached = savingsPerCacheReadToken[key] {
+                    savingsPerToken = cached
+                } else {
+                    let rates = ModelPricing.rates(forProvider: entry.pricingProviderKey, model: entry.model)
+                    savingsPerToken = rates.map { max(0, $0.inputPerMTok - $0.cacheReadPerMTok) / 1_000_000 } ?? 0
+                    savingsPerCacheReadToken[key] = savingsPerToken
+                }
+                builder.add(
+                    timestamp: entry.timestamp,
+                    modelName: entry.model,
+                    totalTokens: entry.tokens.totalTokens,
+                    cacheReadTokens: entry.tokens.cacheReadTokens,
+                    costUSD: cost(for: entry),
+                    cacheSavingsUSD: Double(entry.tokens.cacheReadTokens) * savingsPerToken,
+                    isFastMode: entry.fastMode
+                )
+            }
+        }
+        return builder
+    }
+
     private func dailyCosts(from entries: [ProviderUsageEntry], days: Int, todayStart: Date, calendar: Calendar) -> [Double] {
         var byDay: [Date: Double] = [:]
         for entry in entries {

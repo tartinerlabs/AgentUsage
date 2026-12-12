@@ -5,12 +5,12 @@
 
 import Foundation
 
-/// A year-in-review summary of Claude Code usage for the "Wrapped" section.
+/// A year-in-review summary of coding agent usage for the "Wrapped" section.
 ///
-/// Built by ``Builder`` from the Mac's persisted Claude Code history. Only
-/// Claude Code usage is persisted, so other providers are not part of the year
-/// (GitHub #41). A Mac shares its summary inside its ``DeviceUsageLedger`` so
-/// iPhone and iPad can show it.
+/// Built by ``Builder`` from every enabled provider with local token logs: the
+/// Mac's persisted Claude Code history plus this year's Codex and Grok Build logs,
+/// read when the summary is built. A Mac shares its summary inside its
+/// ``DeviceUsageLedger`` so iPhone and iPad can show it.
 public struct WrappedSummary: Codable, Equatable, Sendable {
     public struct ModelShare: Codable, Identifiable, Equatable, Sendable {
         /// Model name; stable identity for `ForEach`.
@@ -96,7 +96,7 @@ public struct WrappedSummary: Codable, Equatable, Sendable {
 extension WrappedSummary {
     /// Folds usage rows into a ``WrappedSummary`` one at a time, so a year of
     /// rows never has to be held in memory as a second array.
-    public struct Builder {
+    public struct Builder: Sendable {
         /// Models shown individually; the long tail is left out of the breakdown
         /// but still counts towards the totals.
         public static let maxModelShares = 5
@@ -231,7 +231,8 @@ extension WrappedSummary {
     }
 
     /// Turns a log model identifier into a readable name, so dated snapshots of
-    /// one model share a row: `claude-opus-4-5-20250514` becomes "Claude Opus 4.5".
+    /// one model share a row: `claude-opus-4-5-20250514` becomes "Claude Opus 4.5"
+    /// and `gpt-5.5-codex` becomes "GPT 5.5 Codex".
     public static func displayName(forModel model: String) -> String {
         var words: [String] = []
         var lastWasVersion = false
@@ -242,10 +243,17 @@ extension WrappedSummary {
             if isNumber, lastWasVersion, let last = words.popLast() {
                 words.append("\(last).\(part)")
             } else {
-                words.append(isNumber ? String(part) : part.prefix(1).uppercased() + part.dropFirst())
+                words.append(Self.displayWord(part, isNumber: isNumber))
             }
             lastWasVersion = isNumber
         }
         return words.isEmpty ? model : words.joined(separator: " ")
+    }
+
+    /// Acronyms stay upper-case; any other word is capitalised.
+    private static func displayWord(_ part: Substring, isNumber: Bool) -> String {
+        if isNumber { return String(part) }
+        if part.lowercased() == "gpt" { return "GPT" }
+        return part.prefix(1).uppercased() + part.dropFirst()
     }
 }

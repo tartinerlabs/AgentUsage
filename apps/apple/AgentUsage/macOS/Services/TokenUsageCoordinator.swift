@@ -23,8 +23,9 @@ protocol TokenUsageCoordinating {
     /// Claude's daily token cost for the last `days` days, oldest first.
     func dailyTokenPoints(days: Int) async throws -> [DailyTokenPoint]
     func providerDetails(using snapshot: TokenUsageSnapshot?) async -> [Provider: ProviderDetail]
-    /// The year in review, or `nil` when there is no store or no usage that year.
-    func wrappedSummary(year: Int) async throws -> WrappedSummary?
+    /// The year in review across every enabled provider with local logs, or `nil` when
+    /// that year has no usage. `includeClaude` adds the persisted Claude Code history.
+    func wrappedSummary(year: Int, includeClaude: Bool) async throws -> WrappedSummary?
 }
 
 /// Coordinates local-log imports and SwiftData queries without owning observable UI state.
@@ -91,8 +92,15 @@ final class TokenUsageCoordinator: TokenUsageCoordinating {
         throw TokenUsageError.repositoryUnavailable
     }
 
-    func wrappedSummary(year: Int) async throws -> WrappedSummary? {
-        try await tokenQuerier?.fetchWrappedSummary(year: year)
+    func wrappedSummary(year: Int, includeClaude: Bool) async throws -> WrappedSummary? {
+        var builder = WrappedSummary.Builder(year: year)
+        if includeClaude, let tokenQuerier {
+            builder = try await tokenQuerier.fetchWrappedBuilder(year: year)
+        }
+        if let tokenService {
+            builder = await tokenService.addExtraProviderUsage(to: builder)
+        }
+        return builder.build()
     }
 
     func dailyTokenPoints(days: Int) async throws -> [DailyTokenPoint] {

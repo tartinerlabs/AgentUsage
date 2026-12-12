@@ -28,9 +28,13 @@ protocol TokenUsageServiceProtocol: Actor {
 
     /// Fetch session metadata for effort aggregation from non-Claude local sources.
     func fetchExtraProviderEffortSamples(since: Date) async -> [EffortUsageSample]
+
+    /// Add the builder's year of usage from non-Claude local sources to a Wrapped builder.
+    func addExtraProviderUsage(to builder: WrappedSummary.Builder) async -> WrappedSummary.Builder
 }
 
 extension TokenUsageServiceProtocol {
     func fetchExtraProviderEffortSamples(since _: Date) async -> [EffortUsageSample] { [] }
+    func addExtraProviderUsage(to builder: WrappedSummary.Builder) async -> WrappedSummary.Builder { builder }
 }
 #endif

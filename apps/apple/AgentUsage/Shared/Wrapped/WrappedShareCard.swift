@@ -49,7 +49,7 @@ struct WrappedShareCard: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Claude Wrapped")
+                Text("Wrapped")
                     .font(.system(size: 12, weight: .semibold))
                     .textCase(.uppercase)
                     .tracking(0.6)

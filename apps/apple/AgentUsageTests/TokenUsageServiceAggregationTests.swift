@@ -199,5 +199,42 @@ struct TokenUsageServiceAggregationTests {
             lastModified: result.newModified
         )
     }
+    /// Wrapped totals Codex and Grok alongside Claude: each logged request counts once,
+    /// and a provider turned off in Settings is left out.
+    @Test func addsEnabledExtraProvidersToWrapped() async throws {
+        LiteLLMPricingCache.shared.clearForTesting()
+        defer { LiteLLMPricingCache.shared.clearForTesting() }
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let march = try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: 4, hour: 12)))
+        let lastYear = try #require(calendar.date(from: DateComponents(year: 2025, month: 12, day: 31, hour: 12)))
+        func entry(_ provider: Provider, _ model: String, _ key: String, at date: Date) -> ProviderUsageEntry {
+            ProviderUsageEntry(
+                provider: provider,
+                model: model,
+                tokens: TokenCount(inputTokens: 1_000, outputTokens: 100, cacheCreationTokens: 0, cacheReadTokens: 0),
+                timestamp: date,
+                dedupKey: key
+            )
+        }
+        let codex = entry(.codex, "gpt-5.5", "codex:1", at: march)
+        let service = TokenUsageService(
+            extraSources: [
+                StaticUsageLogSource(provider: .codex, entries: [codex, entry(.codex, "gpt-5.5", "codex:old", at: lastYear)]),
+                StaticUsageLogSource(provider: .codex, entries: [codex]),
+                StaticUsageLogSource(provider: .grok, entries: [entry(.grok, "grok-4.6", "grok:1", at: march)]),
+            ],
+            isProviderEnabled: { $0 != .grok }
+        )
+
+        let builder = await service.addExtraProviderUsage(to: WrappedSummary.Builder(year: 2026, calendar: calendar))
+        let summary = try #require(builder.build())
+
+        #expect(summary.totalTokens == 1_100)
+        #expect(summary.modelShares.map(\.modelName) == ["GPT 5.5"])
+        #expect(summary.monthlyTokens[2].tokens == 1_100)
+        #expect(summary.totalCostUSD > 0)
+    }
 }
 #endif

@@ -399,13 +399,19 @@ actor TokenUsageQuerier {
 
     /// Aggregate one calendar year for Wrapped, or `nil` when the year has no usage.
     func fetchWrappedSummary(year: Int, useRollups: Bool = true) throws -> WrappedSummary? {
+        try fetchWrappedBuilder(year: year, useRollups: useRollups).build()
+    }
+
+    /// This store's Claude usage for one calendar year, folded into a Wrapped builder that
+    /// other providers' usage can still be added to.
+    func fetchWrappedBuilder(year: Int, useRollups: Bool = true) throws -> WrappedSummary.Builder {
         let calendar = calendar()
+        var builder = WrappedSummary.Builder(year: year, calendar: calendar)
         guard let start = calendar.date(from: DateComponents(year: year)),
               let end = calendar.date(from: DateComponents(year: year + 1))
         else {
-            return nil
+            return builder
         }
-        var builder = WrappedSummary.Builder(year: year, calendar: calendar)
         // What a cached token saved over a fresh input token, per model.
         var savingsPerCacheReadToken: [String: Double] = [:]
         for usage in try dailyUsage(from: start, before: end, useRollups: useRollups) {
@@ -429,7 +435,7 @@ actor TokenUsageQuerier {
                 fastModeRequestCount: usage.fastModeRequestCount
             )
         }
-        return builder.build()
+        return builder
     }
 
     /// Fetch complete snapshot for display.

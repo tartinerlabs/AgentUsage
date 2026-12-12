@@ -163,6 +163,8 @@ struct WrappedSummaryTests {
         ("claude-3-5-sonnet-20241022", "Claude 3.5 Sonnet"),
         ("claude-fable-5-2", "Claude Fable 5.2"),
         ("claude-haiku-4", "Claude Haiku 4"),
+        ("gpt-5.5-codex", "GPT 5.5 Codex"),
+        ("grok-4.6", "Grok 4.6"),
         ("<synthetic>", "<synthetic>"),
     ])
     func formatsModelNames(model: String, expected: String) {

@@ -842,6 +842,8 @@ final class UsageViewModel {
         guard updated != userDisabledProviders else { return }
         userDisabledProviders = updated
         removeDisabledProviderState()
+        // Wrapped totals every enabled provider, so the cached copy no longer matches.
+        ledgerWrapped = nil
 
         if enabled {
             Analytics.capture(.providerConnected, ["provider": provider.rawValue])
@@ -2123,11 +2125,13 @@ extension UsageViewModel {
         tokenUsageError = nil
     }
 
-    /// The year in review from this Mac's Claude Code history, or `nil` when
+    /// The year in review from this Mac's coding agent logs, or `nil` when
     /// there is nothing to show.
     func wrappedSummary(year: Int) async -> WrappedSummary? {
-        guard isProviderEnabled(.claude) else { return nil }
-        let summary = try? await tokenUsageCoordinator.wrappedSummary(year: year)
+        let summary = try? await tokenUsageCoordinator.wrappedSummary(
+            year: year,
+            includeClaude: isProviderEnabled(.claude)
+        )
         ledgerWrapped = (summary, year, Date())
         return summary
     }
@@ -2140,7 +2144,7 @@ extension UsageViewModel {
         let year = Calendar.current.component(.year, from: Date())
         if let ledgerWrapped, ledgerWrapped.year == year,
            Date().timeIntervalSince(ledgerWrapped.computedAt) < Self.ledgerWrappedLifetime {
-            return isProviderEnabled(.claude) ? ledgerWrapped.summary : nil
+            return ledgerWrapped.summary
         }
         return await wrappedSummary(year: year)
     }

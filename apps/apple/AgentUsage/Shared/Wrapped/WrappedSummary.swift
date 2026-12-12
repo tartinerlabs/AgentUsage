@@ -8,14 +8,14 @@ import AgentUsageKit
 
 #if DEBUG
 extension WrappedSummary {
-    /// Deterministic sample data for a heavy Claude Code year. Previews only.
+    /// Deterministic sample data for a year across several providers. Previews only.
     static let mock: WrappedSummary = {
         let year = 2026
 
         // (name, tokens, costUSD) — fractions are derived so they always agree.
         let rawShares: [(name: String, tokens: Int, cost: Double)] = [
             ("Claude Opus 4.8", 1_320_000_000, 980.40),
-            ("Claude Sonnet 4.5", 720_000_000, 178.20),
+            ("GPT 5.5 Codex", 720_000_000, 178.20),
             ("Claude Haiku 4.5", 300_000_000, 22.10),
             ("Claude Fable 5", 60_000_000, 8.30),
         ]

@@ -1154,7 +1154,7 @@ private final class StubTokenUsageCoordinator: TokenUsageCoordinating {
         return update
     }
 
-    func wrappedSummary(year: Int) async throws -> WrappedSummary? { nil }
+    func wrappedSummary(year: Int, includeClaude: Bool) async throws -> WrappedSummary? { nil }
 
     func dailyTokenPoints(days: Int) async throws -> [DailyTokenPoint] { [] }
 
