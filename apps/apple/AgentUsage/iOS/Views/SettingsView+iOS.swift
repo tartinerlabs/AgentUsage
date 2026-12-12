@@ -217,7 +217,11 @@ struct SettingsView: View {
         Section {
             if proStore.isUnlocked {
                 LabeledContent("Agent Usage Pro") {
-                    Label("Unlocked", systemImage: "checkmark.circle.fill")
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.tint)
+                        Text("Unlocked")
+                    }
                 }
             } else {
                 Button {
