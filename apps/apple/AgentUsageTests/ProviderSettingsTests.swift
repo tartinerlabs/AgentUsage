@@ -12,8 +12,8 @@ import Testing
 struct ProviderSettingsTests {
     @Test func shippedProvidersLeaveOutUnshippedOnes() {
         #expect(ProviderSettings.unshippedProviders == [.openCode, .openCodeGo])
-        #expect(ProviderSettings.shippedProviders == [.claude, .codex, .grok, .gemini, .antigravity])
-        #expect(ProviderSettings.shippedProviderNames == "Claude, Codex, Grok, Gemini CLI, and Antigravity")
+        #expect(ProviderSettings.shippedProviders == [.claude, .codex, .grok, .antigravity])
+        #expect(ProviderSettings.shippedProviderNames == "Claude, Codex, Grok, and Antigravity")
     }
 
     @Test func displayListJoinsNamesAsEnglishList() {

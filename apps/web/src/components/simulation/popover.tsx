@@ -123,9 +123,9 @@ export function Popover() {
             name="Grok"
           />
         </Group>
-        <Group id="gemini" name="Gemini CLI" p="ok" value="22%">
+        <Group id="antigravity" name="Antigravity" p="ok" value="22%">
           <Row
-            title="Pro models limit"
+            title="Gemini Models weekly limit"
             value="22%"
             pct={22}
             p="ok"
@@ -133,7 +133,7 @@ export function Popover() {
             words="Lasts to reset"
             reset="Resets 6:40 pm, in 8 hr, 19 min"
           />
-          <Plan line="$0.84 today · $12 in 30 days" name="Gemini CLI" />
+          <Plan line="Quota only · no token cost" name="Antigravity" />
         </Group>
       </div>
 

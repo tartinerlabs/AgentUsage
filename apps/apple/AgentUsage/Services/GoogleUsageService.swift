@@ -8,26 +8,8 @@ nonisolated struct GoogleUsageCredentials: Sendable, Equatable {
     var expiresAt: Date?
 }
 
-/// Reuses the tools' local Google sessions. Never writes their credential stores.
+/// Reuses Antigravity's local Google session. Never writes their credential stores.
 nonisolated enum GoogleUsageAuth {
-    static func gemini(at url: URL) -> GoogleUsageCredentials? {
-        let settings = url.deletingLastPathComponent().appendingPathComponent("settings.json")
-        if let data = try? Data(contentsOf: settings),
-           let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-           let security = json["security"] as? [String: Any],
-           let auth = security["auth"] as? [String: Any],
-           let type = auth["selectedType"] as? String, type != "oauth-personal" {
-            return nil // API-key and Vertex authentication have different quotas.
-        }
-        guard let data = try? Data(contentsOf: url),
-              let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              let token = json["access_token"] as? String, !token.isEmpty else { return nil }
-        return GoogleUsageCredentials(
-            accessToken: token,
-            expiresAt: (json["expiry_date"] as? Double).map { Date(timeIntervalSince1970: $0 / 1_000) }
-        )
-    }
-
     static func antigravity(at urls: [URL]) -> GoogleUsageCredentials? {
         for url in urls {
             var database: OpaquePointer?
@@ -179,10 +161,10 @@ nonisolated enum GoogleUsageAuth {
     }
 }
 
-/// Google Code Assist quota endpoints used by Gemini CLI and Antigravity.
-/// Each tool owns its token renewal; credentials are reloaded on every refresh.
+/// Google Code Assist quota endpoints used by Antigravity.
+/// Antigravity owns its token renewal; credentials are reloaded on every refresh.
 actor GoogleUsageService: ProviderUsageServiceProtocol {
-    nonisolated let provider: Provider
+    nonisolated let provider: Provider = .antigravity
     nonisolated enum UsageError: LocalizedError {
         case unauthorized(Provider)
         /// The tool's own cached access token has expired. Only the tool renews it.
@@ -194,10 +176,8 @@ actor GoogleUsageService: ProviderUsageServiceProtocol {
         var errorDescription: String? {
             switch self {
             case .unauthorized(let provider): "Sign in again in \(provider.displayName), then refresh usage."
-            case .sessionExpired(.antigravity):
+            case .sessionExpired:
                 "Antigravity's session has expired. Open Antigravity or run agy to renew it, then refresh usage."
-            case .sessionExpired(let provider):
-                "\(provider.displayName)'s session has expired. Run gemini to renew it, then refresh usage."
             case .forbidden(let provider): "Google has not granted this account access to \(provider.displayName) quotas."
             case .invalidResponse: "Google did not return usable model quotas."
             case .serverError(let code): "Google usage request failed (HTTP \(code))."
@@ -222,25 +202,17 @@ actor GoogleUsageService: ProviderUsageServiceProtocol {
     private let projectID: String?
 
     init(
-        provider: Provider,
         loadCredentials: (@Sendable () -> GoogleUsageCredentials?)? = nil,
         projectID: String? = nil,
         now: @escaping @Sendable () -> Date = { Date() },
         dataLoader: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse) = { try await URLSession.shared.data(for: $0) }
     ) {
-        precondition(provider == .gemini || provider == .antigravity)
-        self.provider = provider
         self.loadCredentials = loadCredentials ?? {
-            provider == .gemini
-                ? GoogleUsageAuth.gemini(at: Constants.geminiCredentialsURL)
-                : GoogleUsageAuth.antigravitySession(at: Constants.antigravityStateDirectories.map {
-                    $0.appendingPathComponent("state.vscdb")
-                })
+            GoogleUsageAuth.antigravitySession(at: Constants.antigravityStateDirectories.map {
+                $0.appendingPathComponent("state.vscdb")
+            })
         }
-        self.projectID = projectID ?? (provider == .gemini
-            ? ProcessInfo.processInfo.environment["GOOGLE_CLOUD_PROJECT"]
-                ?? ProcessInfo.processInfo.environment["GOOGLE_CLOUD_PROJECT_ID"]
-            : nil)
+        self.projectID = projectID
         self.now = now
         self.dataLoader = dataLoader
     }
@@ -255,11 +227,11 @@ actor GoogleUsageService: ProviderUsageServiceProtocol {
 
     private func fetchQuotas(_ credentials: GoogleUsageCredentials) async throws -> ProviderUsageSnapshot {
         var body: [String: Any] = ["metadata": [
-            "ideType": provider == .gemini ? "GEMINI_CLI" : "ANTIGRAVITY",
+            "ideType": "ANTIGRAVITY",
             "pluginType": "GEMINI", "platform": "PLATFORM_UNSPECIFIED",
         ]]
         if let projectID { body["cloudaicompanionProject"] = projectID }
-        let userAgent = provider == .antigravity ? Self.antigravityUserAgent : nil
+        let userAgent = Self.antigravityUserAgent
         let account = try await request(
             method: "loadCodeAssist", token: credentials.accessToken, body: body, userAgent: userAgent
         )
@@ -268,33 +240,31 @@ actor GoogleUsageService: ProviderUsageServiceProtocol {
         let tier = (account["paidTier"] as? [String: Any]) ?? (account["currentTier"] as? [String: Any])
         let planName = tier?["name"] as? String
         let quotaBody: [String: Any] = project.map { ["project": $0] } ?? [:]
-        if provider == .antigravity {
-            do {
-                let summary = try await request(
-                    method: "retrieveUserQuotaSummary", token: credentials.accessToken,
-                    body: quotaBody, userAgent: userAgent
-                )
-                if let snapshot = Self.mapQuotaSummary(summary, provider: provider, planName: planName, now: now()) {
-                    return snapshot
-                }
-            } catch UsageError.forbidden {
-                // Older accounts have no summary. The model catalog is the fallback.
+        do {
+            let summary = try await request(
+                method: "retrieveUserQuotaSummary", token: credentials.accessToken,
+                body: quotaBody, userAgent: userAgent
+            )
+            if let snapshot = Self.mapQuotaSummary(summary, provider: provider, planName: planName, now: now()) {
+                return snapshot
             }
+        } catch UsageError.forbidden {
+            // Older accounts have no summary. The model catalog is the fallback.
         }
         let quota: [String: Any]
         do {
             quota = try await request(
-                method: provider == .gemini ? "retrieveUserQuota" : "fetchAvailableModels",
+                method: "fetchAvailableModels",
                 token: credentials.accessToken, body: quotaBody, userAgent: userAgent
             )
-        } catch UsageError.forbidden where provider == .antigravity {
+        } catch UsageError.forbidden {
             let fallback = try await request(
                 method: "retrieveUserQuota", token: credentials.accessToken, body: quotaBody, userAgent: userAgent
             )
             return try Self.mapQuota(fallback, provider: provider, planName: planName, now: now())
         }
         let snapshot = try Self.mapQuota(quota, provider: provider, planName: planName, now: now())
-        if provider == .antigravity, snapshot.windows.allSatisfy({ $0.utilization <= 0.1 }) {
+        if snapshot.windows.allSatisfy({ $0.utilization <= 0.1 }) {
             // Some accounts receive placeholder full allowances from the model
             // catalog. Verify those against the actual quota buckets.
             do {
@@ -372,7 +342,7 @@ actor GoogleUsageService: ProviderUsageServiceProtocol {
                 displayName: "\(row.label) limit", totalDuration: 0,
                 scope: UsageWindowScope(model: row.id)
             )
-            // Gemini may report input and output buckets for the same model.
+            // Quota buckets may report input and output separately for the same model.
             if let previous = windows[row.id], previous.utilization >= window.utilization { continue }
             windows[row.id] = window
         }

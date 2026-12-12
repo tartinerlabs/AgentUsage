@@ -7,10 +7,9 @@ import { Mark, type ProviderId } from "./icons";
 // Example figures only. Grok shows "Estimated"; the others show a token count
 // (millions of tokens per dollar, made up).
 const PROVIDERS: [ProviderId, string, number, number | null][] = [
-  ["claude", "Claude", 0.78, 0.11],
+  ["claude", "Claude", 0.81, 0.11],
   ["codex", "Codex", 0.14, 0.12],
   ["grok", "Grok", 0.05, null],
-  ["gemini", "Gemini CLI", 0.03, 0.15],
 ];
 
 // Daily bars up to 30 days, weekly for 90 and 180, monthly for 12 months.
@@ -25,7 +24,7 @@ const PERIODS = [
 
 const SIDEBAR = [
   ["Usage", "Spend", "History"],
-  ["Providers", "Claude", "Codex", "Grok", "Gemini CLI"],
+  ["Providers", "Claude", "Codex", "Grok", "Antigravity"],
   [
     "Settings",
     "General",

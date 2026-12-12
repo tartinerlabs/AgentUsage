@@ -111,6 +111,28 @@ struct WidgetDataStorageTests {
         #expect(payload.snapshot(for: .claude)?.windows.first?.utilization == 88)
     }
 
+    @Test func payloadSkipsSnapshotsForRemovedProviders() throws {
+        let modern = ProviderUsageSnapshot(
+            provider: .claude,
+            windows: [UsageWindow(utilization: 42, resetsAt: Date().addingTimeInterval(3_600), windowType: .session)],
+            fetchedAt: Date()
+        )
+        let encoded = try JSONEncoder().encode(WidgetUsagePayload(snapshot: nil, providerSnapshots: [modern]))
+        var json = try #require(try JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        var snapshots = try #require(json["providerSnapshots"] as? [[String: Any]])
+        var removed = try #require(snapshots.first)
+        removed["provider"] = "gemini"
+        snapshots.append(removed)
+        json["providerSnapshots"] = snapshots
+
+        let payload = try JSONDecoder().decode(
+            WidgetUsagePayload.self,
+            from: JSONSerialization.data(withJSONObject: json)
+        )
+
+        #expect(payload.providerSnapshots.map(\.provider) == [.claude])
+    }
+
     @Test func corruptModernPayloadFallsBackToLegacySnapshot() throws {
         let fixture = try StorageFixture()
         defer { fixture.clear() }

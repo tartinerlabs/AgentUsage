@@ -66,7 +66,7 @@ struct MenuBarSettingsManagerTests {
     @Test @MainActor func compositionRootRegistersRateWindowProvidersUnconditionally() {
         let services = DependencyContainer.createProviderUsageServices()
 
-        #expect(Set(services.keys) == [.codex, .grok, .gemini, .antigravity])
+        #expect(Set(services.keys) == [.codex, .grok, .antigravity])
     }
 
     @Test @MainActor func supportsEveryProviderWithRateWindows() {

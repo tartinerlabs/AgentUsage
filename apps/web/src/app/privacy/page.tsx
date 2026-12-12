@@ -17,11 +17,7 @@ const PROVIDERS: [string, string, string][] = [
   ["Claude", "api.anthropic.com", "Claude Code sign-in in your Keychain"],
   ["Codex", "chatgpt.com, auth.openai.com", "~/.codex/auth.json"],
   ["Grok", "cli-chat-proxy.grok.com, auth.x.ai", "~/.grok/auth.json"],
-  [
-    "Gemini CLI and Antigravity",
-    "cloudcode-pa.googleapis.com",
-    "Their local Google sign-ins",
-  ],
+  ["Antigravity", "cloudcode-pa.googleapis.com", "Its local Google sign-in"],
 ];
 
 const EVENTS: [string, string][] = [
@@ -63,7 +59,7 @@ export default function Privacy() {
           <h1 className="font-display text-[clamp(2.1rem,5.2vw,3.4rem)] leading-[0.98] font-bold tracking-[-0.035em]">
             Privacy Policy
           </h1>
-          <p className="text-ink-2">Last updated 11 December 2026</p>
+          <p className="text-ink-2">Last updated 12 December 2026</p>
           <p className="text-[1.08rem]">
             Agent Usage is made by Tartiner Labs. This policy covers the Agent
             Usage app for Mac, iPhone and iPad, its widgets, and this website.
@@ -81,11 +77,10 @@ export default function Privacy() {
           </p>
           <ul>
             <li>
-              <b>Usage logs</b> from Claude Code, Codex, Grok Build and Gemini
-              CLI, such as <Code>~/.claude/projects</Code> and{" "}
-              <Code>~/.codex/sessions</Code>. The app turns them into token
-              counts and estimated cost on your Mac. It keeps the totals, not
-              your prompts or code.
+              <b>Usage logs</b> from Claude Code, Codex and Grok Build, such as{" "}
+              <Code>~/.claude/projects</Code> and <Code>~/.codex/sessions</Code>
+              . The app turns them into token counts and estimated cost on your
+              Mac. It keeps the totals, not your prompts or code.
             </li>
             <li>
               <b>Sign-ins</b> those tools have already saved, such as Claude

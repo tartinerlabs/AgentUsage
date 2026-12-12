@@ -28,7 +28,7 @@ final class SandboxFolderAccessService {
     /// Providers whose logs or local session state require disk access.
     /// `.openCodeGo` is remote-only, so it is not included.
     /// `.openCode` stays listed while unshipped so legacy bookmarks still resolve.
-    static let grantableProviders: [Provider] = [.claude, .codex, .openCode, .grok, .gemini, .antigravity]
+    static let grantableProviders: [Provider] = [.claude, .codex, .openCode, .grok, .antigravity]
 
     /// Grantable providers named in user-facing copy: unshipped ones are left out.
     static var shippedGrantableProviders: [Provider] {
@@ -73,7 +73,6 @@ final class SandboxFolderAccessService {
         case .codex: Constants.codexHomeDirectory
         case .openCode, .openCodeGo: Constants.openCodeHomeDirectory
         case .grok: Constants.grokHomeDirectory
-        case .gemini: Constants.geminiHomeDirectory
         case .antigravity: Constants.antigravityStateDirectory
         }
     }

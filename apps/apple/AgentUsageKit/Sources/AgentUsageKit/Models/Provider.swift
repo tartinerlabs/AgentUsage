@@ -16,7 +16,6 @@ public enum Provider: String, Sendable, Codable, CaseIterable, Identifiable {
     case openCode
     case openCodeGo
     case grok
-    case gemini
     case antigravity
 
     public var id: String { rawValue }
@@ -29,7 +28,6 @@ public enum Provider: String, Sendable, Codable, CaseIterable, Identifiable {
         case .openCode: "OpenCode Zen"
         case .openCodeGo: "OpenCode Go"
         case .grok: "Grok"
-        case .gemini: "Gemini CLI"
         case .antigravity: "Antigravity"
         }
     }
@@ -41,7 +39,6 @@ public enum Provider: String, Sendable, Codable, CaseIterable, Identifiable {
         case .codex: "chevron.left.forwardslash.chevron.right"
         case .openCode, .openCodeGo: "curlybraces"
         case .grok: "bolt.fill"
-        case .gemini: "sparkle"
         case .antigravity: "triangle"
         }
     }
@@ -53,7 +50,6 @@ public enum Provider: String, Sendable, Codable, CaseIterable, Identifiable {
         case .codex: "CodexProviderMark"
         case .openCode, .openCodeGo: "OpenCodeProviderMark"
         case .grok: "GrokProviderMark"
-        case .gemini: "GeminiProviderMark"
         case .antigravity: "AntigravityProviderMark"
         }
     }
@@ -73,8 +69,6 @@ public enum Provider: String, Sendable, Codable, CaseIterable, Identifiable {
             ]
         case .openCode, .openCodeGo:
             []
-        case .gemini:
-            [ProviderLink(label: "Usage", urlString: "https://aistudio.google.com/usage")]
         case .antigravity:
             [ProviderLink(label: "Plans", urlString: "https://antigravity.google/docs/plans")]
         case .grok:
@@ -103,7 +97,6 @@ public enum Provider: String, Sendable, Codable, CaseIterable, Identifiable {
         case .openCode: [.rateWindows, .tokenCost]
         case .openCodeGo: [.rateWindows, .tokenCost]
         case .grok: [.rateWindows, .tokenCost]
-        case .gemini: [.rateWindows, .tokenCost]
         case .antigravity: [.rateWindows]
         }
     }
@@ -122,7 +115,7 @@ public enum Provider: String, Sendable, Codable, CaseIterable, Identifiable {
         case .codex: "openai"
         case .openCode, .openCodeGo: "openai"
         case .grok: "xai"
-        case .gemini, .antigravity: "gemini"
+        case .antigravity: "gemini"
         }
     }
 

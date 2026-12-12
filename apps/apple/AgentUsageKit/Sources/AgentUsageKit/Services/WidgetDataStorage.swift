@@ -11,7 +11,7 @@ import Foundation
 ///
 /// `UsageSnapshot` predates multi-provider support and has fixed Claude fields.
 /// Keeping the widget payload separate lets WidgetKit render provider-defined
-/// windows (including Grok's and Gemini's dynamic identifiers) without changing that legacy
+/// windows (including Grok's and Antigravity's dynamic identifiers) without changing that legacy
 /// API model.
 public struct WidgetUsagePayload: Codable, Sendable {
     public static let currentSchemaVersion = 1
@@ -44,8 +44,8 @@ public struct WidgetUsagePayload: Codable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion)
             ?? Self.currentSchemaVersion
-        // Lossy, so a snapshot for a removed provider (such as Cursor) is dropped
-        // rather than discarding the whole payload.
+        // Lossy, so a snapshot for a removed provider (such as Cursor or Gemini CLI)
+        // is dropped rather than discarding the whole payload.
         let snapshots = try container.decode(LossyArray<ProviderUsageSnapshot>.self, forKey: .providerSnapshots).elements
         providerSnapshots = Self.normalized(snapshot: nil, providerSnapshots: snapshots)
     }

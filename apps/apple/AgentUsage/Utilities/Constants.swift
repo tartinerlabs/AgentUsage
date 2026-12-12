@@ -14,9 +14,6 @@ import AgentUsageKit
 nonisolated enum Constants {
     // MARK: - Google providers
     #if os(macOS)
-    static var geminiHomeDirectory: URL { realHomeDirectory.appendingPathComponent(".gemini") }
-    static var geminiSessionsDirectory: URL { geminiHomeDirectory.appendingPathComponent("tmp") }
-    static var geminiCredentialsURL: URL { geminiHomeDirectory.appendingPathComponent("oauth_creds.json") }
     static var antigravityStateDirectory: URL {
         antigravityStateDirectories.first { FileManager.default.fileExists(atPath: $0.path) }
             ?? antigravityStateDirectories[0]
@@ -40,7 +37,7 @@ nonisolated enum Constants {
     /// Covers every shipped provider; the wording still needs legal sign-off.
     static let notAffiliatedDisclaimer =
         "Claude belongs to Anthropic PBC, Codex to OpenAI, Grok to xAI, "
-            + "and Gemini CLI and Antigravity to Google. "
+            + "and Antigravity to Google. "
             + "\(appDisplayName) is not affiliated with or endorsed by any of them."
 
     // MARK: - Window IDs

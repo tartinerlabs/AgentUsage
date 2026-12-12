@@ -29,7 +29,6 @@ const PROVIDERS: [ProviderId, string, string, string | null][] = [
     "From local logs",
   ],
   ["grok", "Grok", "SuperGrok weekly limit", "Estimated from session logs"],
-  ["gemini", "Gemini CLI", "Model quotas", "Tokens, with estimated API cost"],
   ["antigravity", "Antigravity", "Model quotas", null],
 ];
 
@@ -106,7 +105,7 @@ export default function Home() {
             <p className="max-w-[34em] text-[1.2rem] leading-normal max-xs:text-[1.08rem]">
               Agent Usage puts your AI coding limits in the Mac menu bar and
               tells you, in plain words, whether each one lasts until it resets.
-              Claude, Codex, Grok, Gemini CLI and Antigravity, side by side.
+              Claude, Codex, Grok and Antigravity, side by side.
             </p>
             <p className="font-mono text-sm font-medium text-ink-2">
               <span aria-hidden="true" className="font-bold text-brand">

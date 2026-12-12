@@ -49,7 +49,7 @@ xcodebuild -project apps/apple/AgentUsage.xcodeproj -scheme AgentUsage -configur
 The app is not Claude-only. Usage is collected per provider through two seams:
 
 - `AgentUsageKit/Sources/AgentUsageKit/Models/Provider.swift` — `Provider` enum
-  (`claude`, `codex`, `openCode`, `openCodeGo`, `grok`, `gemini`, `antigravity`). Each carries a `Capability` set
+  (`claude`, `codex`, `openCode`, `openCodeGo`, `grok`, `antigravity`). Each carries a `Capability` set
   (`.rateWindows` for live quota windows, `.tokenCost` for token/cost from local
   logs), a `pricingProviderKey` ("anthropic" / "openai" / "xai"), and a `family` rollup.
   Check capabilities before assuming a provider surfaces a given kind of data.

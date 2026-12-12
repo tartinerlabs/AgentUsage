@@ -35,7 +35,7 @@ Multi-platform app that monitors Claude Code API usage in real-time. Tracks sess
 - Live Activity for Dynamic Island
 - Full dashboard app with tabs
 
-For Gemini CLI and Antigravity setup and supported data, see [Google providers](docs/google-providers.md).
+For Antigravity setup and supported data, see [Antigravity](docs/google-providers.md).
 
 ## Requirements
 

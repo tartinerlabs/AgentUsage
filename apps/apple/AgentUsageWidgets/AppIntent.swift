@@ -33,7 +33,7 @@ enum MetricType: String, AppEnum {
 ///
 /// The identifier includes the provider because providers may use the same
 /// window ID. The remaining fields let WidgetKit preserve the selection without
-/// reducing dynamic Grok and Gemini windows to `UsageWindowType.custom`.
+/// reducing dynamic Grok and Antigravity windows to `UsageWindowType.custom`.
 struct WidgetUsageWindowEntity: AppEntity {
     static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Usage Window")
     static let defaultQuery = WidgetUsageWindowQuery()

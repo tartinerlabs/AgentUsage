@@ -18,7 +18,6 @@ nonisolated final class CLIActivityMonitor: @unchecked Sendable {
         Constants.claudeProjectsDirectories
             + Constants.codexSessionsDirectories
             + Constants.grokSessionsDirectories
-            + [Constants.geminiSessionsDirectory]
     }
 
     /// FSEvents coalesces writes over this window into one callback.

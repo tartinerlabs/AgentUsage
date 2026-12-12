@@ -200,7 +200,7 @@ extension WidgetEntry {
             let fallbackWindowID: UsageWindowID = switch selected {
             case .claude: "session"
             case .codex: "codexFiveHour"
-            case .openCode, .openCodeGo, .grok, .gemini, .antigravity: "custom"
+            case .openCode, .openCodeGo, .grok, .antigravity: "custom"
             }
             return UsageActivitySelection(provider: selected, windowID: fallbackWindowID)
         }
