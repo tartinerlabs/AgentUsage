@@ -180,7 +180,7 @@ struct SpendView: View {
                 #if os(iOS)
                 // A locked Mac opens the paywall and the picker stays on the main Mac.
                 if viewModel.isUsageSourceLocked(selection) {
-                    presentProPaywall()
+                    presentProPaywall(.usageSource)
                     return
                 }
                 #endif

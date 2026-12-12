@@ -18,9 +18,18 @@ import SwiftUI
 /// Opens the paywall in the current window. Each scene owns its sheet, so
 /// iPad windows don't open or close each other's paywall.
 struct PresentProPaywallAction {
-    var action: () -> Void = {}
+    var action: (PaywallSource) -> Void = { _ in }
 
-    func callAsFunction() { action() }
+    func callAsFunction(_ source: PaywallSource) { action(source) }
+}
+
+/// Where the paywall was opened from, sent with `paywall_viewed`.
+enum PaywallSource: String {
+    case settings
+    case pinAtLimit = "pin_at_limit"
+    case pinMenu = "pin_menu"
+    case usageSource = "usage_source"
+    case lockedWidget = "locked_widget"
 }
 
 extension EnvironmentValues {

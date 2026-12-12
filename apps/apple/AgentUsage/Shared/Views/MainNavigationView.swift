@@ -171,6 +171,7 @@ struct MainNavigationView: View {
     @State private var onboardingStore = OnboardingStore(platform: .mobile)
     @Environment(ProStore.self) private var proStore
     @State private var isPresentingPaywall = false
+    @State private var paywallSource = PaywallSource.settings
     #endif
 
     /// Whether the sidebar's Providers section is shown. iPhone and compact
@@ -236,14 +237,18 @@ struct MainNavigationView: View {
             )
             .environment(viewModel)
         }
-        .environment(\.presentProPaywall, PresentProPaywallAction { isPresentingPaywall = true })
+        .environment(\.presentProPaywall, PresentProPaywallAction { source in
+            paywallSource = source
+            isPresentingPaywall = true
+        })
         .sheet(isPresented: $isPresentingPaywall) {
-            ProPaywallView()
+            ProPaywallView(source: paywallSource)
                 .environment(proStore)
         }
         // Locked widgets open agentusage://pro.
         .onOpenURL { url in
             guard url.scheme == "agentusage", url.host() == "pro", !proStore.isUnlocked else { return }
+            paywallSource = .lockedWidget
             isPresentingPaywall = true
         }
         #endif

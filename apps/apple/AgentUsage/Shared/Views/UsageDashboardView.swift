@@ -334,7 +334,7 @@ struct UsageDashboardView: View {
                     snapshots: viewModel.availableProviderSnapshots,
                     now: context.date,
                     isProUnlocked: proStore.isUnlocked,
-                    onUnlock: { presentProPaywall() }
+                    onUnlock: { presentProPaywall(.pinMenu) }
                 )
             }
         }

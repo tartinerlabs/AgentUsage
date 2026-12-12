@@ -102,7 +102,7 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Part of Agent Usage Pro.")
                         Button("Unlock Agent Usage Pro…") {
-                            presentProPaywall()
+                            presentProPaywall(.pinAtLimit)
                         }
                         .font(.footnote)
                     }
@@ -230,7 +230,7 @@ struct SettingsView: View {
                 }
             } else {
                 Button {
-                    presentProPaywall()
+                    presentProPaywall(.settings)
                 } label: {
                     LabeledContent("Agent Usage Pro", value: "Unlock")
                 }

@@ -13,6 +13,7 @@ import StoreKit
 import SwiftUI
 
 struct ProPaywallView: View {
+    let source: PaywallSource
     @Environment(ProStore.self) private var proStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -61,7 +62,7 @@ struct ProPaywallView: View {
                 }
             }
         }
-        .onAppear { Analytics.capture(.paywallViewed) }
+        .onAppear { Analytics.capture(.paywallViewed, ["source": source.rawValue]) }
         .onChange(of: proStore.isUnlocked) { _, unlocked in
             if unlocked { dismiss() }
         }
@@ -572,7 +573,7 @@ private struct PinnedPurchaseBar: ViewModifier {
 }
 
 #Preview {
-    ProPaywallView()
+    ProPaywallView(source: .settings)
         .environment(ProStore())
 }
 #endif
