@@ -12,6 +12,7 @@ export const metadata: Metadata = {
 };
 
 const ISSUES = "https://github.com/tartinerlabs/AgentUsage/issues";
+const REPORT_A_PROBLEM = "https://reportaproblem.apple.com";
 
 const PROVIDERS: [string, string, string][] = [
   ["Claude", "api.anthropic.com", "Claude Code sign-in in your Keychain"],
@@ -233,6 +234,17 @@ export default function Privacy() {
           <p>
             Agent Usage is a tool for software developers and is not directed at
             children.
+          </p>
+        </Section>
+
+        <Section title="Purchases and refunds">
+          <p>
+            Purchases are made through the App Store and handled by Apple. We
+            never see your payment details. To ask for a refund, use Apple's{" "}
+            <a href={REPORT_A_PROBLEM} className="underline hover:text-brand">
+              Report a Problem
+            </a>{" "}
+            page.
           </p>
         </Section>
 
