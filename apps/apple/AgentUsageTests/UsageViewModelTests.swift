@@ -2062,6 +2062,54 @@ struct UsageViewModelMobileContinuityTests {
         #expect(widgetStorage.isConnectionRevoked)
     }
 
+    @Test @MainActor func withoutProOnlyTheMainMacIsShown() async {
+        let syncService = MockUsageSyncService()
+        await syncService.configureFetchedSnapshot(Self.synced(Self.snapshot()))
+        await syncService.configureLedgers([
+            Self.monthLedger("laptop", name: "Laptop", cost: 4),
+            Self.monthLedger("work", name: "Work", cost: 20),
+        ])
+        let viewModel = Self.makeViewModel(syncService: syncService)
+        await viewModel.refresh(force: true)
+
+        // All Macs is the stored default, but without Pro only the main Mac shows.
+        #expect(viewModel.showsUsageSourcePicker)
+        #expect(viewModel.effectiveUsageSource == .mac(id: "work"))
+        #expect(viewModel.providerDetail(for: .claude)?.last30Days.costUSD == 20)
+        let locked = viewModel.usageSourceOptions.filter(\.isLocked).map(\.title)
+        #expect(locked == ["All Macs", "Laptop"])
+        #expect(viewModel.isUsageSourceLocked(.mac(id: "laptop")))
+        #expect(!viewModel.isUsageSourceLocked(.mac(id: "work")))
+
+        // A stored choice of another Mac does not get past the limit.
+        viewModel.usageSource = .mac(id: "laptop")
+        #expect(viewModel.effectiveUsageSource == .mac(id: "work"))
+    }
+
+    @Test @MainActor func proShowsEveryMacAndAllMacs() async {
+        let syncService = MockUsageSyncService()
+        await syncService.configureFetchedSnapshot(Self.synced(Self.snapshot()))
+        await syncService.configureLedgers([
+            Self.monthLedger("laptop", name: "Laptop", cost: 4),
+            Self.monthLedger("work", name: "Work", cost: 20),
+        ])
+        let viewModel = Self.makeViewModel(syncService: syncService)
+        await viewModel.refresh(force: true)
+
+        await viewModel.setProUnlocked(true)
+
+        #expect(viewModel.usageSourceOptions.allSatisfy { !$0.isLocked })
+        #expect(viewModel.effectiveUsageSource == .allMacs)
+        #expect(viewModel.providerDetail(for: .claude)?.last30Days.costUSD == 24)
+        viewModel.usageSource = .mac(id: "laptop")
+        #expect(viewModel.effectiveUsageSource == .mac(id: "laptop"))
+
+        // A refund brings the limit back without losing the stored choice.
+        await viewModel.setProUnlocked(false)
+        #expect(viewModel.effectiveUsageSource == .mac(id: "work"))
+        #expect(viewModel.usageSource == .mac(id: "laptop"))
+    }
+
     @MainActor
     private static func makeViewModel(
         syncService: MockUsageSyncService,
@@ -2110,6 +2158,25 @@ struct UsageViewModelMobileContinuityTests {
             snapshot: snapshot,
             planType: "Pro",
             fetchedAt: snapshot.fetchedAt
+        )
+    }
+
+    /// A ledger with only Claude's 30-day cost and input tokens set.
+    private static func monthLedger(_ id: String, name: String = "Mac", cost: Double, inputTokens: Int = 0) -> DeviceUsageLedger {
+        DeviceUsageLedger(
+            deviceID: id,
+            deviceName: name,
+            anchorDay: DeviceUsageLedger.dayKey(for: Date(), calendar: .current),
+            publishedAt: Date(),
+            providers: [ProviderLedger(
+                provider: .claude,
+                today: .zero,
+                yesterday: .zero,
+                last30Days: LedgerTotals(tokens: LedgerTokens(input: inputTokens), costUSD: cost),
+                byModel: [:],
+                dailyCosts: [],
+                lastUsedAt: nil
+            )]
         )
     }
 

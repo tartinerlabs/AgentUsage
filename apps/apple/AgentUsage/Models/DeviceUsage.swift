@@ -46,6 +46,9 @@ nonisolated enum UsageSourceSelection: Hashable, Sendable {
 nonisolated struct UsageSourceOption: Identifiable, Hashable, Sendable {
     let selection: UsageSourceSelection
     let title: String
+    /// Needs Agent Usage Pro: on iPhone and iPad without it, every Mac but the
+    /// main one, and All Macs.
+    var isLocked = false
     var id: String { selection.rawValue }
 }
 
@@ -77,6 +80,38 @@ nonisolated enum LocalDeviceIdentity {
 }
 
 nonisolated enum DeviceUsageMerge {
+    /// The Mac shown on iPhone and iPad without Agent Usage Pro: the one with
+    /// the most token cost over the last 30 days, then the most input and
+    /// output tokens, so the Mac used for daily work is the one shown. Days a
+    /// Mac published before that window don't count, the same as in Spend, so
+    /// a retired Mac's last total can't keep it the main Mac. Ties fall to the
+    /// device ID so the choice holds between refreshes.
+    static func mainDeviceID(
+        from ledgers: [DeviceUsageLedger],
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> String? {
+        func usage(_ ledger: DeviceUsageLedger) -> (cost: Double, tokens: Int) {
+            guard let rawOffset = DeviceUsageLedger.dayOffset(from: ledger.anchorDay, to: now, calendar: calendar),
+                  max(rawOffset, 0) < dailyCostDays
+            else { return (0, 0) }
+            let daysInWindow = dailyCostDays - max(rawOffset, 0)
+            return ledger.providers.filter(\.hasTokenUsage).reduce((cost: 0, tokens: 0)) { total, provider in
+                let month = provider.last30Days
+                let cost = provider.dailyCosts.isEmpty
+                    ? month.costUSD
+                    : provider.dailyCosts.suffix(daysInWindow).reduce(0, +)
+                return (total.cost + cost, total.tokens + month.tokens.input + month.tokens.output)
+            }
+        }
+        return ledgers.max { lhs, rhs in
+            let left = usage(lhs), right = usage(rhs)
+            if left.cost != right.cost { return left.cost < right.cost }
+            if left.tokens != right.tokens { return left.tokens < right.tokens }
+            return lhs.deviceID > rhs.deviceID
+        }?.deviceID
+    }
+
     /// Days of daily cost carried per provider, matching `ProviderDetail.dailyCosts`.
     static let dailyCostDays = 30
 

@@ -18,6 +18,32 @@ struct DeviceUsageMergeTests {
 
     private static let now = calendar.date(from: DateComponents(year: 2026, month: 3, day: 10, hour: 12))!
 
+    /// A ledger with only Claude's 30-day cost and input tokens set.
+    private static func monthLedger(
+        _ id: String,
+        name: String = "Mac",
+        cost: Double,
+        inputTokens: Int = 0,
+        anchorDay: String = "2026-03-10",
+        dailyCosts: [Double] = []
+    ) -> DeviceUsageLedger {
+        DeviceUsageLedger(
+            deviceID: id,
+            deviceName: name,
+            anchorDay: anchorDay,
+            publishedAt: Date(),
+            providers: [ProviderLedger(
+                provider: .claude,
+                today: .zero,
+                yesterday: .zero,
+                last30Days: LedgerTotals(tokens: LedgerTokens(input: inputTokens), costUSD: cost),
+                byModel: [:],
+                dailyCosts: dailyCosts,
+                lastUsedAt: nil
+            )]
+        )
+    }
+
     @Test func ledgerLeavesOutDetailsWithoutUsage() {
         let effortOnly = ProviderDetail(
             today: Self.summary(0, period: .today),
@@ -169,6 +195,45 @@ struct DeviceUsageMergeTests {
         #expect(merged.dailyCosts.isEmpty)
         #expect(merged.effortSummary(for: .last30Days) == nil)
         #expect(merged.effortSummary(for: .last90Days)?.totalSessionCount == 5)
+    }
+
+    @Test func mainMacHasTheMostThirtyDayCost() {
+        #expect(DeviceUsageMerge.mainDeviceID(from: []) == nil)
+        #expect(DeviceUsageMerge.mainDeviceID(from: [
+            Self.monthLedger("laptop", cost: 4, inputTokens: 900),
+            Self.monthLedger("work", cost: 20),
+        ], now: Self.now, calendar: Self.calendar) == "work")
+        // Without cost (e.g. Cursor-only Macs) tokens decide, then the ID, so
+        // the main Mac holds between refreshes.
+        #expect(DeviceUsageMerge.mainDeviceID(from: [
+            Self.monthLedger("b", cost: 0, inputTokens: 10),
+            Self.monthLedger("a", cost: 0, inputTokens: 50),
+        ], now: Self.now, calendar: Self.calendar) == "a")
+        #expect(DeviceUsageMerge.mainDeviceID(from: [
+            Self.monthLedger("b", cost: 1),
+            Self.monthLedger("a", cost: 1),
+        ], now: Self.now, calendar: Self.calendar) == "a")
+    }
+
+    @Test func retiredMacStopsBeingTheMainMac() {
+        // Studio last published 40 days ago with a big month; the MacBook is in use.
+        #expect(DeviceUsageMerge.mainDeviceID(from: [
+            Self.monthLedger("studio", cost: 300, anchorDay: "2026-01-29"),
+            Self.monthLedger("macbook", cost: 80),
+        ], now: Self.now, calendar: Self.calendar) == "macbook")
+        // Only days still inside the window count: Studio published 20 days
+        // ago, so only its last ten days ($10) count against the MacBook's $80.
+        let studio = Self.monthLedger(
+            "studio",
+            cost: 300,
+            anchorDay: "2026-02-18",
+            dailyCosts: Array(repeating: 29, count: 10) + Array(repeating: 1, count: 20)
+        )
+        #expect(DeviceUsageMerge.mainDeviceID(
+            from: [studio, Self.monthLedger("macbook", cost: 80)],
+            now: Self.now,
+            calendar: Self.calendar
+        ) == "macbook")
     }
 
     @Test func usageSourceSelectionRoundTrips() {
