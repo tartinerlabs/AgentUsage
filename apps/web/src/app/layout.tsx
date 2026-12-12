@@ -12,7 +12,7 @@ const bricolage = Bricolage_Grotesque({
 export const metadata: Metadata = {
   title: "Agent Usage: AI Limit Tracker",
   description:
-    "Agent Usage keeps your AI coding limits in the Mac menu bar and on your iPhone, and tells you in plain words whether each one lasts until it resets. Claude, Codex, Grok and Antigravity.",
+    "Agent Usage keeps your AI coding limits in the Mac menu bar and on your iPhone, and tells you in plain words whether each one lasts until it resets. Claude and Codex.",
   // Open Graph title and description are inherited from the document's.
   openGraph: { type: "website" },
 };

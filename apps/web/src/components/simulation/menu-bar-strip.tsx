@@ -5,7 +5,7 @@ import { clock, setPopoverOpen } from "@/lib/simulation";
 import { useSimulation } from "@/lib/use-simulation";
 import { Mark } from "../icons";
 
-/** The menu bar item: the default pins (Claude and Codex two each, then Grok) and the clock. */
+/** The menu bar item: the default pins (Claude and Codex two each) and the clock. */
 export function MenuBarStrip() {
   const s = useSimulation();
   const pct = Math.min(100, Math.floor(s.used));
@@ -34,12 +34,6 @@ export function MenuBarStrip() {
         </span>
         <Stack id="claude" top={`${pct}%`} bottom={`${weekly}%`} />
         <Stack id="codex" top="12%" bottom="31%" />
-        <span aria-hidden="true" className="flex items-center gap-1">
-          <Mark id="grok" className="text-[13px]" />
-          <span className="inline-block min-w-[4ch] text-right tabular-nums">
-            38%
-          </span>
-        </span>
       </button>
       <span
         aria-hidden="true"

@@ -108,33 +108,6 @@ export function Popover() {
           />
           <Plan line="Plus plan · $3.10 today · $41 in 30 days" name="Codex" />
         </Group>
-        <Group id="grok" name="Grok" p="ok" value="38%">
-          <Row
-            title="Week"
-            value="38%"
-            pct={38}
-            p="ok"
-            frac={0.69}
-            words="Lasts to reset"
-            reset="Resets Mon 8:00 am"
-          />
-          <Plan
-            line="SuperGrok plan · $1.92 today · $28 in 30 days"
-            name="Grok"
-          />
-        </Group>
-        <Group id="antigravity" name="Antigravity" p="ok" value="22%">
-          <Row
-            title="Gemini Models weekly limit"
-            value="22%"
-            pct={22}
-            p="ok"
-            frac={0.35}
-            words="Lasts to reset"
-            reset="Resets 6:40 pm, in 8 hr, 19 min"
-          />
-          <Plan line="Quota only · no token cost" name="Antigravity" />
-        </Group>
       </div>
 
       <footer className="flex flex-col gap-2.5 border-t border-line pt-3 text-[11.5px] text-ink-2">

@@ -4,12 +4,11 @@ import { clsx } from "clsx/lite";
 import { useState } from "react";
 import { Mark, type ProviderId } from "./icons";
 
-// Example figures only. Grok shows "Estimated"; the others show a token count
+// Example figures only: each provider's share of spend and a token count
 // (millions of tokens per dollar, made up).
-const PROVIDERS: [ProviderId, string, number, number | null][] = [
-  ["claude", "Claude", 0.81, 0.11],
-  ["codex", "Codex", 0.14, 0.12],
-  ["grok", "Grok", 0.05, null],
+const PROVIDERS: [ProviderId, string, number, number][] = [
+  ["claude", "Claude", 0.84, 0.11],
+  ["codex", "Codex", 0.16, 0.12],
 ];
 
 // Daily bars up to 30 days, weekly for 90 and 180, monthly for 12 months.
@@ -24,7 +23,7 @@ const PERIODS = [
 
 const SIDEBAR = [
   ["Usage", "Spend", "History"],
-  ["Providers", "Claude", "Codex", "Grok", "Antigravity"],
+  ["Providers", "Claude", "Codex"],
   [
     "Settings",
     "General",
@@ -149,20 +148,19 @@ export function SpendWindow() {
                 <span className="text-right font-bold tabular-nums">
                   {usd.format(cost)}
                   <small className="block text-[11px] font-normal text-ink-2">
-                    {perDollar === null
-                      ? "Estimated"
-                      : `${(cost * perDollar).toFixed(1)}M tokens`}
+                    {`${(cost * perDollar).toFixed(1)}M tokens`}
                   </small>
                 </span>
               </div>
             );
           })}
         </div>
-        <p className="text-xs text-ink-2">
-          {claudeOnly
-            ? `Only Claude's logs are kept beyond 30 days, so ${period.name} shows Claude on this Mac.`
-            : "Grok's cost is estimated from its session logs."}
-        </p>
+        {claudeOnly && (
+          <p className="text-xs text-ink-2">
+            Only Claude's logs are kept beyond 30 days, so {period.name} shows
+            Claude on this Mac.
+          </p>
+        )}
         <p className="-mb-2 text-xs font-semibold text-ink-2">Year in review</p>
         <div className="flex items-center justify-between border-t border-line pt-2.5">
           <span>

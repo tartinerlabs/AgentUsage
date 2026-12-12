@@ -1,7 +1,7 @@
 import { clsx } from "clsx/lite";
 import type { Pace } from "@/lib/simulation";
 
-export type ProviderId = "claude" | "codex" | "grok" | "antigravity";
+export type ProviderId = "claude" | "codex";
 
 /** A provider's mark from the sprite, drawn in the current text colour. */
 export function Mark({

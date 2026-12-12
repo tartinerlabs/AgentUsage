@@ -17,8 +17,6 @@ const REPORT_A_PROBLEM = "https://reportaproblem.apple.com";
 const PROVIDERS: [string, string, string][] = [
   ["Claude", "api.anthropic.com", "Claude Code sign-in in your Keychain"],
   ["Codex", "chatgpt.com, auth.openai.com", "~/.codex/auth.json"],
-  ["Grok", "cli-chat-proxy.grok.com, auth.x.ai", "~/.grok/auth.json"],
-  ["Antigravity", "cloudcode-pa.googleapis.com", "Its local Google sign-in"],
 ];
 
 const EVENTS: [string, string][] = [
@@ -78,7 +76,7 @@ export default function Privacy() {
           </p>
           <ul>
             <li>
-              <b>Usage logs</b> from Claude Code, Codex and Grok Build, such as{" "}
+              <b>Usage logs</b> from Claude Code and Codex, such as{" "}
               <Code>~/.claude/projects</Code> and <Code>~/.codex/sessions</Code>
               . The app turns them into token counts and estimated cost on your
               Mac. It keeps the totals, not your prompts or code.
