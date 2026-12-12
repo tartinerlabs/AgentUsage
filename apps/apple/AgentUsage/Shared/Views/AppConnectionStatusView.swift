@@ -245,7 +245,8 @@ private struct AnimatedLinkLine: View {
     let reduceMotion: Bool
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+        // Paused when the line is static, or the timeline redraws at 30 fps for nothing.
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isActive || reduceMotion)) { timeline in
             GeometryReader { proxy in
                 let progress = animationProgress(at: timeline.date)
 
