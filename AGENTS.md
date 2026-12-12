@@ -133,6 +133,11 @@ plus effort summaries; effort session counts add up across Macs, and
 published. A new CloudKit record type or field must be deployed
 from the Development to the Production schema in CloudKit Console before a
 TestFlight or App Store build uses it.
+Each ledger also carries the publishing Mac's `featureLevel`
+(`ContinuityFeature` in `DeviceUsageLedger.swift`; missing decodes as 0). When a
+Mac starts publishing data an iPhone or iPad feature needs, raise
+`ContinuityFeature.currentLevel` and that feature's `requiredLevel`, so iOS
+points at the Mac to update beside that feature only, never app-wide.
 
 **New types are MainActor-isolated by default** —
 `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` is set project-wide. Mark types

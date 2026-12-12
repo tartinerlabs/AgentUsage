@@ -13,6 +13,30 @@
 
 import Foundation
 
+/// iPhone and iPad features that depend on what a Mac's build publishes.
+///
+/// Each ledger carries the publishing Mac's `featureLevel`. When a Mac starts
+/// sharing something a feature needs, raise `currentLevel` and point that
+/// feature's `requiredLevel` at it, so iOS can say which Mac to update.
+public enum ContinuityFeature: CaseIterable, Sendable {
+    case spend
+    case yearInReview
+    case newerProviders
+
+    /// The level this build publishes.
+    public static let currentLevel = 1
+
+    /// The lowest publishing level that carries everything the feature shows.
+    public var requiredLevel: Int {
+        switch self {
+        case .spend, .yearInReview, .newerProviders: 1
+        }
+    }
+
+    /// Providers a Mac below `newerProviders`' level may not report.
+    public static let newerProviderList: [Provider] = [.antigravity]
+}
+
 /// Token counts in a sync-stable shape, independent of the app's `TokenCount`.
 public struct LedgerTokens: Codable, Equatable, Sendable {
     public var input: Int
@@ -145,6 +169,8 @@ public struct DeviceUsageLedger: Codable, Equatable, Identifiable, Sendable {
     /// This Mac's year in review. Nil from Macs that predate Wrapped or have
     /// no Claude Code usage this year.
     public let wrapped: WrappedSummary?
+    /// What the publishing Mac's build shares. Zero from Macs that predate it.
+    public let featureLevel: Int
 
     public var id: String { deviceID }
 
@@ -154,7 +180,8 @@ public struct DeviceUsageLedger: Codable, Equatable, Identifiable, Sendable {
         anchorDay: String,
         publishedAt: Date,
         providers: [ProviderLedger],
-        wrapped: WrappedSummary? = nil
+        wrapped: WrappedSummary? = nil,
+        featureLevel: Int = ContinuityFeature.currentLevel
     ) {
         self.deviceID = deviceID
         self.deviceName = deviceName
@@ -162,10 +189,11 @@ public struct DeviceUsageLedger: Codable, Equatable, Identifiable, Sendable {
         self.publishedAt = publishedAt
         self.providers = providers
         self.wrapped = wrapped
+        self.featureLevel = featureLevel
     }
 
     private enum CodingKeys: String, CodingKey {
-        case deviceID, deviceName, anchorDay, publishedAt, providers, wrapped
+        case deviceID, deviceName, anchorDay, publishedAt, providers, wrapped, featureLevel
     }
 
     /// Drops provider entries a newer build added (e.g. an unknown `Provider`)
@@ -178,6 +206,12 @@ public struct DeviceUsageLedger: Codable, Equatable, Identifiable, Sendable {
         publishedAt = try container.decode(Date.self, forKey: .publishedAt)
         providers = try container.decode(LossyArray<ProviderLedger>.self, forKey: .providers).elements
         wrapped = try container.decodeIfPresent(WrappedSummary.self, forKey: .wrapped)
+        featureLevel = try container.decodeIfPresent(Int.self, forKey: .featureLevel) ?? 0
+    }
+
+    /// Whether this Mac's build publishes everything `feature` shows.
+    public func supports(_ feature: ContinuityFeature) -> Bool {
+        featureLevel >= feature.requiredLevel
     }
 
     public func provider(_ provider: Provider) -> ProviderLedger? {

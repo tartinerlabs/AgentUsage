@@ -1841,3 +1841,37 @@ struct UsageWindowLimitNameTests {
         #expect(unknown.limitName == "Total usage")
     }
 }
+
+@Suite("ContinuityFeature")
+struct ContinuityFeatureTests {
+    private static func ledger(featureLevel: Int = ContinuityFeature.currentLevel) -> DeviceUsageLedger {
+        DeviceUsageLedger(
+            deviceID: "air",
+            deviceName: "MacBook Air",
+            anchorDay: "2026-12-12",
+            publishedAt: Date(timeIntervalSince1970: 1_000_000),
+            providers: [],
+            featureLevel: featureLevel
+        )
+    }
+
+    @Test func newLedgerCarriesTheCurrentLevel() throws {
+        let data = try JSONEncoder().encode(Self.ledger())
+        let decoded = try JSONDecoder().decode(DeviceUsageLedger.self, from: data)
+
+        #expect(decoded.featureLevel == ContinuityFeature.currentLevel)
+        #expect(ContinuityFeature.allCases.allSatisfy { decoded.supports($0) })
+    }
+
+    @Test func ledgerFromAnOlderMacDecodesAsLevelZero() throws {
+        let data = try JSONEncoder().encode(Self.ledger())
+        var json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        json["featureLevel"] = nil
+        let older = try JSONSerialization.data(withJSONObject: json)
+
+        let decoded = try JSONDecoder().decode(DeviceUsageLedger.self, from: older)
+
+        #expect(decoded.featureLevel == 0)
+        #expect(ContinuityFeature.allCases.allSatisfy { !decoded.supports($0) })
+    }
+}
