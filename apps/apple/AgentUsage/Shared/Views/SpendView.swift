@@ -2,7 +2,7 @@
 //  SpendView.swift
 //  AgentUsage
 //
-//  Token cost at list prices: "Usage from" first (it filters everything
+//  What token use would cost at API list prices (not the subscription fee): "Usage from" first (it filters everything
 //  beneath it), then the period, total and chart, each provider's share, and
 //  the year in review when one exists. The Mac adds 90 days, 180 days and
 //  12 months from its own logs; iPhone and iPad stop at the 30 days that
@@ -52,7 +52,7 @@ struct SpendView: View {
             ContentUnavailableView(
                 "No Spend Yet",
                 systemImage: "dollarsign.circle",
-                description: Text("Token cost appears once your Mac shares its local usage.")
+                description: Text("What your usage would cost on the API appears once your Mac shares its local usage.")
             )
         } else {
             form
@@ -87,7 +87,7 @@ struct SpendView: View {
                             .font(.largeTitle)
                             .bold()
                             .monospacedDigit()
-                        Text("Token cost at list prices. \(sourceText).")
+                        Text("What this would cost on the API. \(sourceText).")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -96,7 +96,9 @@ struct SpendView: View {
                 }
             } footer: {
                 #if os(iOS)
-                Text("90 days, 180 days and 12 months are on the Mac, which keeps the full logs.")
+                Text("Not what you paid. Your subscription is a flat fee; this prices the same tokens at each provider's API list rates. 90 days, 180 days and 12 months are on the Mac, which keeps the full logs.")
+                #else
+                Text("Not what you paid. Your subscription is a flat fee; this prices the same tokens at each provider's API list rates.")
                 #endif
             }
             #if os(macOS)

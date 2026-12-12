@@ -30,7 +30,7 @@ import SwiftUI
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
     /// The Usage screen. The raw value predates the rename and must stay.
     case dashboard
-    /// Token cost at list prices, by period and provider.
+    /// What token use would cost at API list prices, by period and provider.
     case spend
     /// Daily peak utilization per provider window. Mac only: the history is
     /// recorded locally and never synced.

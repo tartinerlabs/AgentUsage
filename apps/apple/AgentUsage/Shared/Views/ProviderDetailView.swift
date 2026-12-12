@@ -180,7 +180,9 @@ struct ProviderDetailView: View {
             Text(isSpendEstimated ? "Spend, estimated" : "Spend")
         } footer: {
             if isSpendEstimated {
-                Text("\(provider.displayName) does not log billed tokens. Estimated from how full the context is each turn.")
+                Text("What this would cost on the API, not what you paid. \(provider.displayName) does not log billed tokens. Estimated from how full the context is each turn.")
+            } else {
+                Text("What this would cost on the API, not what you paid.")
             }
         }
     }
