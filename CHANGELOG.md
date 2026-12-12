@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Redesign the widgets and Live Activity around one status vocabulary: the percent leads, the bar marks where you should be, and each status names when you run out, when you are back, or when the data was last fresh
 - Pin only limits that reset within eight hours as a Live Activity; weekly and monthly limits point you to a widget instead
 - Stop the Mac app freezing for several seconds whenever it refreshed local token usage
+- Keep the Mac app under about 160 MB while it refreshes local token usage, instead of climbing past 1 GB and staying there
 - Stop the iPhone and iPad connection status from redrawing 30 times a second while it shows no motion
 - Show a sample in the widget gallery instead of "No usage data"
 - Count the widget reset timer down to zero instead of back up once the reset passes

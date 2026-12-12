@@ -834,6 +834,42 @@ struct TokenUsageCoordinatorTests {
         #expect(await Self.runsOnMainThread(UsageHistoryRepository(modelContainer: container)) == false)
     }
 
+    /// The querier reads in pages keyed on `timestamp`. Rows sharing a timestamp must be visited
+    /// once each when they straddle a page boundary and when they fill a whole page. A paging
+    /// regression tends to loop forever, so the time limit turns it into a failure.
+    @Test(.timeLimit(.minutes(1))) func querierVisitsEveryRowAcrossPageBoundaries() async throws {
+        let container = try Self.makeContainer()
+        let context = ModelContext(container)
+        let pageSize = TokenUsageQuerier.pageSize
+        let base = Date().addingTimeInterval(-3_600)
+        let timestamps = (0..<(pageSize - 2)).map { base.addingTimeInterval(Double($0) / 1_000) }
+            + Array(repeating: base.addingTimeInterval(10), count: 5)
+            + Array(repeating: base.addingTimeInterval(20), count: pageSize + 1)
+            + [base.addingTimeInterval(30)]
+        for (index, timestamp) in timestamps.enumerated() {
+            context.insert(TokenLogEntry(
+                messageId: "m\(index)",
+                requestId: "r",
+                modelName: "claude-sonnet-4-5",
+                inputTokens: 1,
+                outputTokens: 0,
+                cacheCreationTokens: 0,
+                cacheReadTokens: 0,
+                timestamp: timestamp,
+                costUSD: 0,
+                sessionID: "s\(index)"
+            ))
+        }
+        try context.save()
+
+        let querier = TokenUsageQuerier(modelContainer: container)
+        let summary = try await querier.fetchSummary(for: .last30Days)
+        #expect(summary.tokens.inputTokens == timestamps.count)
+        let samples = try await querier.fetchEffortUsageSamples(since: base.addingTimeInterval(-1))
+        #expect(samples.count == timestamps.count)
+        #expect(Set(samples.map(\.sessionID)).count == timestamps.count)
+    }
+
     private static func runsOnMainThread(_ actor: isolated any Actor) -> Bool {
         pthread_main_np() != 0
     }

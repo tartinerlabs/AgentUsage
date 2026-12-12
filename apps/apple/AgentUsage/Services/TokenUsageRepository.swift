@@ -9,28 +9,75 @@ import AgentUsageKit
 import SwiftData
 
 /// Background actor for querying token usage data (non-blocking aggregations)
+///
+/// Not a `@ModelActor`; see `TokenUsageImporter`. Every read goes through `forEachEntry`.
 actor TokenUsageQuerier {
     private let modelContainer: ModelContainer
-    /// Created on first use, inside the actor. See `TokenUsageImporter` for why this isn't a `@ModelActor`.
-    private lazy var modelContext = ModelContext(modelContainer)
+
+    /// Rows fetched per page in `forEachEntry`. Internal so tests can straddle page boundaries.
+    static let pageSize = 5_000
 
     init(modelContainer: ModelContainer) {
         self.modelContainer = modelContainer
     }
 
+    /// Visits every entry in `[start, end)`, oldest first, one page at a time.
+    ///
+    /// A single `fetch` keeps a snapshot of about 3 KB per row alive until the scan ends, and so
+    /// does `enumerate(_:batchSize:)` (measured on macOS 27.3): about 400 MB for 30 days of heavy
+    /// use and over 1 GB for the full table. Each page here lives in its own context and is
+    /// released before the next, so the peak stays near one page.
+    ///
+    /// Pages are keyed on the indexed `timestamp` rather than an offset, so a concurrent cleanup
+    /// can't make the scan skip rows. Rows that share a page's last timestamp may continue past
+    /// the limit, so they are left for the next page, which starts at that timestamp.
+    private func forEachEntry(
+        from start: Date,
+        before end: Date = .distantFuture,
+        _ body: (TokenLogEntry) throws -> Void
+    ) throws {
+        var lowerBound = start
+        var includesLowerBound = true
+        while true {
+            let bound = lowerBound
+            let predicate = includesLowerBound
+                ? #Predicate<TokenLogEntry> { $0.timestamp >= bound && $0.timestamp < end }
+                : #Predicate<TokenLogEntry> { $0.timestamp > bound && $0.timestamp < end }
+            var descriptor = FetchDescriptor(predicate: predicate, sortBy: [SortDescriptor(\.timestamp)])
+            descriptor.fetchLimit = Self.pageSize
+            let page = try ModelContext(modelContainer).fetch(descriptor)
+            guard page.count == Self.pageSize, let last = page.last?.timestamp,
+                  let lastGroup = page.firstIndex(where: { $0.timestamp == last })
+            else {
+                for entry in page {
+                    try body(entry)
+                }
+                return
+            }
+            if lastGroup > 0 {
+                for entry in page[..<lastGroup] {
+                    try body(entry)
+                }
+                lowerBound = last
+                includesLowerBound = true
+            } else {
+                // The whole page shares one timestamp: read that instant without a limit, then move past it.
+                let instant = FetchDescriptor<TokenLogEntry>(predicate: #Predicate { $0.timestamp == last })
+                for entry in try ModelContext(modelContainer).fetch(instant) {
+                    try body(entry)
+                }
+                lowerBound = last
+                includesLowerBound = false
+            }
+        }
+    }
+
     /// Fetch aggregated summary for a period
     func fetchSummary(for period: UsagePeriod) throws -> TokenUsageSummary {
-        let startDate = period.startDate
-        let descriptor = FetchDescriptor<TokenLogEntry>(
-            predicate: #Predicate { $0.timestamp >= startDate }
-        )
-
-        let entries = try modelContext.fetch(descriptor)
-
         var totalTokens = TokenCount.zero
         var totalCost = 0.0
 
-        for entry in entries {
+        try forEachEntry(from: period.startDate) { entry in
             totalTokens = totalTokens + entry.tokenCount
             totalCost += entry.costUSD
         }
@@ -44,15 +91,8 @@ actor TokenUsageQuerier {
 
     /// Fetch usage breakdown by model for a period
     func fetchByModel(for period: UsagePeriod) throws -> [String: TokenCount] {
-        let startDate = period.startDate
-        let descriptor = FetchDescriptor<TokenLogEntry>(
-            predicate: #Predicate { $0.timestamp >= startDate }
-        )
-
-        let entries = try modelContext.fetch(descriptor)
-
         var byModel: [String: TokenCount] = [:]
-        for entry in entries {
+        try forEachEntry(from: period.startDate) { entry in
             let existing = byModel[entry.modelName] ?? .zero
             byModel[entry.modelName] = existing + entry.tokenCount
         }
@@ -65,14 +105,10 @@ actor TokenUsageQuerier {
         let calendar = Calendar.current
         let todayStart = calendar.startOfDay(for: Date())
         let startDate = calendar.date(byAdding: .day, value: -(days - 1), to: todayStart) ?? todayStart
-        let descriptor = FetchDescriptor<TokenLogEntry>(
-            predicate: #Predicate { $0.timestamp >= startDate }
-        )
-        let entries = try modelContext.fetch(descriptor)
 
         var costByDay: [Date: Double] = [:]
         var tokensByDay: [Date: Int] = [:]
-        for entry in entries {
+        try forEachEntry(from: startDate) { entry in
             let day = calendar.startOfDay(for: entry.timestamp)
             costByDay[day, default: 0] += entry.costUSD
             tokensByDay[day, default: 0] += entry.tokenCount.totalTokens
@@ -86,29 +122,28 @@ actor TokenUsageQuerier {
 
     /// Fetch normalized Claude effort samples for session-level aggregation.
     func fetchEffortUsageSamples(since startDate: Date) throws -> [EffortUsageSample] {
-        let descriptor = FetchDescriptor<TokenLogEntry>(
-            predicate: #Predicate { $0.timestamp >= startDate }
-        )
-        return try modelContext.fetch(descriptor).compactMap { entry in
+        var samples: [EffortUsageSample] = []
+        try forEachEntry(from: startDate) { entry in
             guard let sessionID = entry.sessionID?
                 .trimmingCharacters(in: .whitespacesAndNewlines),
                 !sessionID.isEmpty
             else {
-                return nil
+                return
             }
-            return EffortUsageSample(
+            samples.append(EffortUsageSample(
                 provider: .claude,
                 sessionID: sessionID,
                 effortLevel: entry.effortLevel,
                 timestamp: entry.timestamp,
                 isSubagentSession: entry.isSubagentSession ?? false
-            )
+            ))
         }
+        return samples
     }
 
     /// Aggregate one calendar year for Wrapped, or `nil` when the year has no usage.
     ///
-    /// Rows are folded in batches, so a year of entries is never materialized at once.
+    /// Rows are folded a page at a time, so a year of entries is never materialized at once.
     func fetchWrappedSummary(year: Int) throws -> WrappedSummary? {
         let calendar = Calendar.current
         guard let start = calendar.date(from: DateComponents(year: year)),
@@ -116,14 +151,10 @@ actor TokenUsageQuerier {
         else {
             return nil
         }
-        let descriptor = FetchDescriptor<TokenLogEntry>(
-            predicate: #Predicate { $0.timestamp >= start && $0.timestamp < end }
-        )
-
         var builder = WrappedSummary.Builder(year: year, calendar: calendar)
         // What a cached token saved over a fresh input token, per model.
         var savingsPerCacheReadToken: [String: Double] = [:]
-        try modelContext.enumerate(descriptor, batchSize: 5_000) { entry in
+        try forEachEntry(from: start, before: end) { entry in
             let model = entry.modelName
             let savingsPerToken: Double
             if let cached = savingsPerCacheReadToken[model] {
@@ -154,16 +185,11 @@ actor TokenUsageQuerier {
     func fetchSnapshot() throws -> TokenUsageSnapshot {
         let today = try fetchSummary(for: .today)
 
-        let startDate = UsagePeriod.last30Days.startDate
-        let descriptor = FetchDescriptor<TokenLogEntry>(
-            predicate: #Predicate { $0.timestamp >= startDate }
-        )
-
         var totalTokens = TokenCount.zero
         var totalCost = 0.0
         var byModel: [String: TokenCount] = [:]
         var lastUsedAt: Date?
-        for entry in try modelContext.fetch(descriptor) {
+        try forEachEntry(from: UsagePeriod.last30Days.startDate) { entry in
             let tokens = entry.tokenCount
             totalTokens = totalTokens + tokens
             totalCost += entry.costUSD
