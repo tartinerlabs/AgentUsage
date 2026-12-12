@@ -4,7 +4,7 @@ App Store Connect holds the notes App Review reads, under App Review Information
 
 ## iOS and iPadOS 1.0 (in App Store Connect)
 
-1,425 characters, measured with `wc -m`. The limit is 4,000.
+1,749 characters, measured with `wc -m`. The limit is 4,000.
 
 ```
 Agent Usage on iPhone and iPad shows usage that the Agent Usage Mac app publishes to the user's private iCloud database. The iPhone and iPad app never signs in to an AI provider and has no account of its own, so no demo account is needed. Without a Mac running Agent Usage on the same iCloud account, it shows setup steps ("Finish setup on your Mac") instead of usage.
@@ -17,12 +17,14 @@ To reach the purchase screen: open the Settings tab and tap Agent Usage Pro, or 
 
 Until Pro is unlocked, Home Screen widgets show a sample labelled Sample with an Unlock line, and Lock Screen widgets show a lock. After purchase they show the user's own usage.
 
+Compliance: we intend Agent Usage to meet the App Review Guidelines in full. On iPhone and iPad it shows only the user's own usage, never signs in to an AI provider, and is not affiliated with Anthropic, OpenAI, xAI or Google. If anything does not meet a guideline, please tell us and we will change or remove it promptly.
+
 Privacy policy: in the app under Settings > About, and on the purchase screen.
 ```
 
 ## macOS 1.0 (in App Store Connect)
 
-1,114 characters, measured with `wc -m`. The limit is 4,000.
+1,437 characters, measured with `wc -m`. The limit is 4,000.
 
 ```
 Agent Usage is a menu bar app that shows how much of each AI coding subscription limit is used (Claude Code, Codex, Grok Build, Antigravity) and whether it lasts until it resets. It has no account of its own, so no demo account is needed.
@@ -34,6 +36,8 @@ It reads data that those command-line tools already keep on the Mac:
 On a Mac without any of these tools installed, onboarding still completes and the app shows each provider as not connected. Usage appears once one of the tools has been signed in and used.
 
 Optional: if the user is signed in to iCloud, the Mac publishes usage totals to the user's private iCloud database so the iPhone and iPad app can show them. The Mac app is free and has no in-app purchases.
+
+Compliance: we intend Agent Usage to meet the App Review Guidelines in full. The app is sandboxed, shows only the user's own usage, never changes the data it reads, and is not affiliated with Anthropic, OpenAI, xAI or Google. If anything does not meet a guideline, please tell us and we will change or remove it promptly.
 
 Privacy policy: right-click the menu bar icon and choose About Agent Usage.
 ```
@@ -48,7 +52,7 @@ The Agent Usage Mac menu bar app shows the user's own subscription limit use in 
 HOW IT WORKS
 - No sign-in in our app. It reuses the token the user's installed tool stored on their Mac and asks that provider for the user's own usage only.
 - It never asks for passwords or changes any plan, billing or account setting. Credential files, databases and Keychain items are opened read-only and never modified. It never refreshes tokens or logs in for the user: if a stored token is expired or rejected, it shows no data until the user signs in again in that tool.
-- Some requests identify as the provider's own client: Claude (User-Agent claude-cli), Codex reset credits (originator Codex Desktop), Grok (x-grok-client-surface grok-build), Antigravity (ideType ANTIGRAVITY and an Antigravity User-Agent).
+- Claude and Codex requests identify as Agent Usage (User-Agent AgentUsage/1.0). Some requests still identify as the provider's own client: Grok (x-grok-client-surface grok-build), Antigravity (ideType ANTIGRAVITY and an Antigravity User-Agent).
 - From local logs it extracts only token counts, model names, timestamps and session or effort metadata. Prompt and response text is not stored or sent.
 - Tokens go only to that provider's own servers. Usage figures (no credentials) sync to the user's private iCloud. A public price list comes from GitHub with no user data.
 - Anonymous product analytics (PostHog, EU) record a few events such as app launch, onboarding completed and settings changed. No tokens, file paths, account names or usage figures, no user identity, no IP-based location. Settings > Share Anonymous Analytics turns it off.
@@ -97,8 +101,8 @@ Each item matches a placeholder above or a risk that the Notes text does not ful
 
    Add a supporting-material line back only for a provider where you have real written permission or a clear terms clause. Otherwise consider leaving that provider out of the review build. Never let a line imply permission that does not exist.
 2. **Requests that present as the provider's own client.** The Notes now disclose these. The alternative is to remove them before submitting (send `AgentUsage/1.0` and give up the data they unlock). Do not submit Notes that call these neutral reads while the headers stay.
-   - **Claude:** `User-Agent: claude-cli/<version> (external, cli)` (ClaudeAPIService.swift:131-133). The version comes from `~/.claude/sessions/*.json` (:387-407), with fallback 2.1.280 (Constants.swift:68-70). This is deliberate, to get cedar_ember data. It is the biggest 5.2.2 risk.
-   - **Codex:** the reset-credits request sends `originator: Codex Desktop` and `OpenAI-Beta: codex-1` (CodexUsageService.swift:621-622).
+   - **Claude: resolved.** Sends `User-Agent: AgentUsage/1.0` (ClaudeAPIService.swift). The app no longer reads `~/.claude/sessions/*.json`. Cost: `cedar_ember` now returns `eligible: false`, `ineligible_reason: "surface"`, so Claude banked limit resets are no longer shown. Checked live on 12 December 2026; the usage limits themselves are unaffected.
+   - **Codex: resolved.** The reset-credits request no longer sends `originator` or `OpenAI-Beta`. Checked live on 12 December 2026: the endpoint returns the same fields without them.
    - **Grok:** `x-grok-client-surface: grok-build` plus the installed CLI's version (GrokUsageService.swift:276-277). The User-Agent does say AgentUsage/1.0.
    - **Antigravity:** the request body has metadata `ideType: ANTIGRAVITY` (GoogleUsageService.swift:230), and every request sends the Antigravity User-Agent (`antigravityUserAgent`, :234). Cloud Code returns Antigravity quota only to that client family.
 3. **Token refresh: resolved in PR #189.** Grok no longer refreshes tokens, matching Codex (#186). The app only reads the access token each tool stored. A Grok 401 logs "re-auth required" and returns nil without calling auth.x.ai (GrokUsageService.swift:95-96). The Notes now say the app never refreshes tokens; that is only true once #189 is merged into the submitted build.
@@ -131,8 +135,8 @@ Paths are relative to `apps/apple/` unless they start with `AgentUsageKit/`. Lin
 | Never changes any plan, billing or account setting | Claude uses only GETs: usage sets GET explicitly (ClaudeAPIService.swift:124-133), and profile uses the URLRequest default GET (:181-189). Codex uses only GETs (CodexUsageService.swift:163, 617). Grok's billing calls are GETs (GrokUsageService.swift:272). Google calls are read-named `v1internal:` methods (GoogleUsageService.swift:258-296); see confirm item 8. No token refresh (confirm item 3). |
 | Opened read-only and never modified | Claude: Keychain read only (MacOSCredentialService.swift:29-33, 45). Codex: a grep found no write APIs; logs are opened with FileHandle(forReadingFrom:) (CodexLogSource.swift:335). Grok: never writes auth.json (GrokUsageService.swift:20-22). Google: SQLITE_OPEN_READONLY without immutable, read through WAL (GoogleUsageService.swift:11, 34, 41), and find-generic-password (:98); see confirm item 10. Claude logs are only read (TokenUsageService.swift:643-695). The only Keychain delete removes the app's own legacy item (KeychainHelper.swift:59-83; AgentUsageApp.swift:38). |
 | Never refreshes tokens or logs in for the user | Grok: GrokUsageService.swift:95-96 (401 returns nil). Codex: CodexUsageService.swift:20-24, 119-123. Claude: MacOSCredentialService.swift:29-33. Google: GoogleUsageService.swift:183, 244-246. Grep for oauth/token, auth.x.ai and grant_type in AgentUsage/Services on fix/release-1-0-low finds nothing. Needs PR #189. |
-| Requests that identify as the provider's own client | ClaudeAPIService.swift:131-133, 387-407; Constants.swift:68-70. CodexUsageService.swift:621-622. GrokUsageService.swift:276-277. GoogleUsageService.swift:203-211, 251-254, 316 |
-| Logs: only tokens, models, timestamps and session or effort metadata; no text stored or sent | The parsers decode whole log records, conversation content included, and keep only selected fields. Claude: TokenUsageService.swift:413-465 (also keeps sessionId, message id, requestId, effort and the fast-mode flag). Codex: CodexLogSource.swift:21-34. Grok: GrokLogSource.swift:146-210, 261-274, 309-314, 359. Effort summaries sync in the ledger. Separately, `~/.claude/sessions/*.json` files are read whole to get the Claude Code version (ClaudeAPIService.swift:391-401). |
+| Requests that identify as the provider's own client | Claude and Codex send `AgentUsage/1.0` and no client headers (ClaudeAPIService.performRequest; CodexUsageService.fetchResetCreditsDetails, covered by CodexUsageServiceTests.resetCreditsDetailsIdentifiesAsThisApp). Still identifying as the provider's client: GrokUsageService.swift:203-204. GoogleUsageService.swift:203-211, 251-254, 316 |
+| Logs: only tokens, models, timestamps and session or effort metadata; no text stored or sent | The parsers decode whole log records, conversation content included, and keep only selected fields. Claude: TokenUsageService.swift:413-465 (also keeps sessionId, message id, requestId, effort and the fast-mode flag). Codex: CodexLogSource.swift:21-34. Grok: GrokLogSource.swift:146-210, 261-274, 309-314, 359. Effort summaries sync in the ledger. |
 | Tokens go only to the provider's own servers | Claude: ClaudeAPIService.swift:127, 186 (api.anthropic.com). Codex: CodexUsageService.swift:164-168, 618-624 (chatgpt.com). Grok: Constants.swift:104-106; GrokUsageService.swift:239-240 (grok.com, x.ai). Google: GoogleUsageService.swift:309 (googleapis.com) |
 | Usage figures sync to private iCloud, with no credentials | UsageSyncService.swift:766-767 (privateCloudDatabase), :261-282, :439-446. UsageData.swift:805-822. DeviceUsageLedger.swift:74-88. AGENTS.md says credentials are never mirrored. KeychainHelper.swift:59-76 deletes the legacy iCloud copy. |
 | Anonymous analytics: PostHog EU, a few events, no tokens/paths/accounts/usage, no identity or geo-IP, user toggle | Analytics.swift:4-9 (scope), :37-53 (EU host, identifiedOnly, disableGeoIp, no lifecycle, screen views or swizzling), :33-36 (Release only, not under XCTest, token required). Events: Analytics.swift:11-18; every `Analytics.capture` call passes only platform, provider, setting name and value, onboarding skipped/rerun, Wrapped year, or Live Activity provider and automatic. Toggle: GeneralSettingsPane.swift:51, SettingsView+iOS.swift:143. Privacy manifest: PrivacyInfo.xcprivacy:13, 25. |
