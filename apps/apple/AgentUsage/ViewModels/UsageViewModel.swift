@@ -442,6 +442,8 @@ final class UsageViewModel {
     private let tokenUsageCoordinator: any TokenUsageCoordinating
     private let menuBarSettingsManager: MenuBarSettingsManager
     private let providerUsageServices: [Provider: any ProviderUsageServiceProtocol]
+    /// Pulls Adaptive refresh in when a CLI starts writing session logs.
+    private var cliActivityMonitor: CLIActivityMonitor?
     #endif
     private var lastRefreshTime: Date?
     private let minRefreshInterval: TimeInterval = 30
@@ -685,6 +687,9 @@ final class UsageViewModel {
         loadCachedSnapshot()
         refreshScheduler.onRefresh = { [weak self] in
             await self?.refresh()
+        }
+        refreshScheduler.adaptiveInputs = { [weak self] in
+            self?.adaptiveRefreshInputs() ?? AdaptiveRefreshInputs()
         }
     }
     #else
@@ -1092,6 +1097,8 @@ extension UsageViewModel {
             }
         }
         await armResetNotifications()
+        // Pick up CLI folders granted or created since the watcher last started.
+        cliActivityMonitor?.start()
         return outcome
         #else
         return await refreshClaudeViaSync()
@@ -2127,11 +2134,49 @@ extension UsageViewModel {
 
     func startAutoRefresh() {
         refreshScheduler.startAutoRefresh()
+        #if os(macOS)
+        if cliActivityMonitor == nil {
+            cliActivityMonitor = CLIActivityMonitor { [weak self] in
+                Task { @MainActor in self?.refreshScheduler.noteActivity() }
+            }
+        }
+        cliActivityMonitor?.start()
+        #endif
     }
 
     func stopAutoRefresh() {
         refreshScheduler.stopAutoRefresh()
+        #if os(macOS)
+        cliActivityMonitor?.stop()
+        cliActivityMonitor = nil
+        #endif
     }
+
+    #if os(macOS)
+    /// Every live rate window, and when every quota provider is in a 429
+    /// cooldown, the earliest time one may be asked again.
+    private func adaptiveRefreshInputs(now: Date = Date()) -> AdaptiveRefreshInputs {
+        var windows: [AdaptiveRefreshInputs.Window] = []
+        var quotaProviders: [Provider] = []
+        for provider in Provider.allCases where isProviderEnabled(provider) {
+            guard let snapshot = usageSnapshot(for: provider) else { continue }
+            let live = snapshot.windows.filter { !$0.isOneTime && !$0.hasRolledOver(from: now) }
+            guard !live.isEmpty else { continue }
+            quotaProviders.append(provider)
+            windows += live.map {
+                AdaptiveRefreshInputs.Window(
+                    key: "\(provider.rawValue)/\($0.windowID.rawValue)",
+                    utilization: $0.utilization,
+                    resetsAt: $0.hasResetDate ? $0.resetsAt : nil,
+                    fetchedAt: snapshot.fetchedAt
+                )
+            }
+        }
+        let cooldowns = quotaProviders.compactMap { rateLimitedUntil[$0] }.filter { $0 > now }
+        let allCoolingDown = !quotaProviders.isEmpty && cooldowns.count == quotaProviders.count
+        return AdaptiveRefreshInputs(windows: windows, notBefore: allCoolingDown ? cooldowns.min() : nil)
+    }
+    #endif
 }
 
 #if DEBUG

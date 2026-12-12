@@ -39,7 +39,7 @@ struct UsageViewModelInitialStateTests {
         #expect(viewModel.availableProviders.isEmpty)
     }
 
-    @Test @MainActor func defaultRefreshIntervalIsFiveMinutes() async {
+    @Test @MainActor func defaultRefreshIntervalIsAdaptive() async {
         let testDefaults = TestUserDefaults()
         #if os(macOS)
         let mockCredentials = MockCredentialProvider()
@@ -53,7 +53,7 @@ struct UsageViewModelInitialStateTests {
         )
         #endif
 
-        #expect(viewModel.refreshInterval == .fiveMinutes)
+        #expect(viewModel.refreshInterval == .adaptive)
     }
 
     @Test @MainActor func cachedProviderSnapshotsLoadWithoutClaudeDependency() async {

@@ -34,7 +34,12 @@ struct GeneralSettingsPane: View {
                 }
                 Toggle("Show Extra Usage", isOn: $viewModel.showExtraUsageIndicators)
             } footer: {
-                Text("Extra usage adds the on-demand spend line, its meter and its cost to a provider when the provider reports it.")
+                VStack(alignment: .leading, spacing: 4) {
+                    if viewModel.refreshInterval == .adaptive {
+                        Text("Adaptive refreshes sooner while a limit is filling, as it nears an alert, just after it resets and when a CLI session starts. While usage holds still it waits longer, up to 15 minutes, and Low Power Mode slows it further.")
+                    }
+                    Text("Extra usage adds the on-demand spend line, its meter and its cost to a provider when the provider reports it.")
+                }
             }
 
             Section {

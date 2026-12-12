@@ -33,6 +33,10 @@ struct SettingsView: View {
                 }
             } header: {
                 Text("Auto Refresh")
+            } footer: {
+                if viewModel.refreshInterval == .adaptive {
+                    Text("Your Mac fetches usage at an adaptive pace, faster while a limit is filling. This device checks for what it shares every 5 minutes.")
+                }
             }
 
             Section {
