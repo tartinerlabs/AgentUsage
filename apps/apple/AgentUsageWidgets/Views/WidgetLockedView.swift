@@ -127,9 +127,9 @@ struct WidgetLockedPreview<Content: View>: View {
     private var badge: some View {
         switch family {
         case .accessoryRectangular:
-            // A word beside the lock, so the blur doesn't read as the
-            // system hiding data while the phone is locked.
-            Label("Pro", systemImage: "lock.fill")
+            // Words, not a lock, so the blur doesn't read as the system
+            // hiding data, and it doesn't repeat the circular widget's lock.
+            Text("Unlock Pro")
                 .font(.headline)
                 .widgetAccentable()
         case .accessoryCircular:
