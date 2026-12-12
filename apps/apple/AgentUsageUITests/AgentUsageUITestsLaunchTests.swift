@@ -2,7 +2,7 @@
 //  AgentUsageUITestsLaunchTests.swift
 //  AgentUsageUITests
 //
-//  Created by Ru Chern Chong on 31/12/25.
+//  Created by Tartiner Labs on 31/12/25.
 //
 
 import XCTest

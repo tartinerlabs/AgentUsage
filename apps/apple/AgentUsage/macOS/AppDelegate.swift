@@ -2,7 +2,7 @@
 //  AppDelegate.swift
 //  AgentUsage
 //
-//  Created by Ru Chern Chong on 3/1/26.
+//  Created by Tartiner Labs on 3/1/26.
 //
 
 #if os(macOS)
