@@ -36,8 +36,8 @@ nonisolated enum Constants {
     /// Not-affiliated disclaimer shared by the Mac About panel and iOS Settings.
     /// Covers every shipped provider; the wording still needs legal sign-off.
     static let notAffiliatedDisclaimer =
-        "Claude belongs to Anthropic PBC, Codex to OpenAI, Grok to xAI, "
-            + "and Antigravity to Google. "
+        "Claude belongs to Anthropic PBC, Codex to OpenAI, and Grok to xAI. "
+            // + "and Antigravity to Google. " // Restore with Antigravity (see DependencyContainer).
             + "\(appDisplayName) is not affiliated with or endorsed by any of them."
 
     /// Privacy policy, linked from iOS Settings, the Pro paywall and the Mac About

@@ -80,7 +80,7 @@ enum DependencyContainer {
         [
             .codex: CodexUsageService(),
             .grok: GrokUsageService(),
-            .antigravity: GoogleUsageService(),
+            // .antigravity: GoogleUsageService(), // Disabled: Cloud Code returns Antigravity quota only to requests that identify as Antigravity's own client.
             // .openCodeGo: OpenCodeGoLocalUsageService(), // Disabled: OpenCode usage is currently unreliable.
         ]
     }

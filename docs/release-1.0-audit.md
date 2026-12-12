@@ -160,5 +160,5 @@ The 1.0 version bump has not been made yet.
 - **Not profiled:** widget memory use.
 - **Possible App Review discussion points, not filed because they are deliberate:**
   - reading other apps' Keychain items through `/usr/bin/security`
-  - the Antigravity User-Agent and `ideType: ANTIGRAVITY` (the `claude-cli/<version>` User-Agent, the Codex client headers and the Grok client headers were removed on 12 December 2026)
+  - client impersonation: none left in 1.0. The `claude-cli/<version>` User-Agent and the Codex and Grok client headers were removed on 12 December 2026. Antigravity, which only answers to its own client identity, is commented out and unshipped
 - **Out-of-date docs:** AGENTS.md's provider list (gemini and antigravity are missing) and its DependencyContainer line numbers.

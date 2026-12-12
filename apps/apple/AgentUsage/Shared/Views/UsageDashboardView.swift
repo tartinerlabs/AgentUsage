@@ -287,7 +287,9 @@ struct UsageDashboardView: View {
     /// uses, so the note asks; one up-to-date Mac silences it.
     private var newerProvidersNote: String? {
         let shown = Set(orderedSnapshots.map(\.provider)).union(tokenOnlyProviders)
-        let missing = ContinuityFeature.newerProviderList.filter { !shown.contains($0) }
+        let missing = ContinuityFeature.newerProviderList.filter {
+            !shown.contains($0) && !ProviderSettings.unshippedProviders.contains($0)
+        }
         let behind = viewModel.deviceLedgers.filter {
             viewModel.featuresNeedingUpdate(on: $0).contains(.newerProviders)
         }

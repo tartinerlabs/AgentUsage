@@ -13,7 +13,8 @@ import AgentUsageKit
 nonisolated enum ProviderSettings {
     /// Providers the app does not ship yet. They are never fetched or shown, and
     /// user-facing copy leaves them out.
-    static let unshippedProviders: Set<Provider> = [.openCode, .openCodeGo]
+    /// Antigravity is held back: its quota is only served to requests posing as Antigravity's own client.
+    static let unshippedProviders: Set<Provider> = [.openCode, .openCodeGo, .antigravity]
 
     /// Providers the user can turn on and off, in canonical `Provider` order.
     static var shippedProviders: [Provider] {
