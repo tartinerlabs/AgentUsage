@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Credit Tartiner Labs in the copyright line in Settings › About on iPhone and iPad and in About Agent Usage on the Mac
 - Link the privacy policy from Settings › About on iPhone and iPad and from About Agent Usage on the Mac
 - Count Codex and Grok Build in Year in review alongside Claude Code, and call it Wrapped rather than Claude Wrapped
 - Stop the Wrapped share image cutting off its footer
