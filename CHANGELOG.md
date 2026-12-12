@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Point Pro refunds to Apple's Report a Problem, from Settings on iPhone and iPad and from the privacy policy
 - Label Spend as what your usage would cost on the API, not what your subscription charged
 - Say on Antigravity's card and detail that it reports quota only, so its missing token usage and cost is not mistaken for an error
 - Remove Gemini CLI, which Google retired for personal accounts in favour of Antigravity; Antigravity quotas are unchanged

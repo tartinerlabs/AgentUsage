@@ -241,6 +241,11 @@ struct SettingsView: View {
                 }
             }
             .disabled(proStore.isRestoring)
+
+            // Apple handles App Store refunds; the app cannot issue one.
+            if proStore.isUnlocked {
+                Link("Request a Refund", destination: URL(string: "https://reportaproblem.apple.com")!)
+            }
         } footer: {
             Text("Home Screen and Lock Screen widgets and Live Activities. A one-time purchase on iPhone and iPad.")
         }
