@@ -1611,6 +1611,8 @@ extension UsageViewModel {
                 Logger.viewModel.info("Ignored a macOS-synced snapshot older than the current one")
                 isUsingCachedData = Date().timeIntervalSince(oldFetchedAt) > Constants.syncFallbackThreshold
                 errorMessage = nil
+                // Ledgers are per Mac, so a stale shared snapshot says nothing about them.
+                deviceLedgers = await usageSyncService.fetchDeviceLedgers()
                 return .skipped
             }
             let oldProviderSnapshots = Dictionary(

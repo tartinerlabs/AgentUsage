@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Pin only limits that reset within eight hours as a Live Activity; weekly and monthly limits point you to a widget instead
 - Stop the Mac app freezing for several seconds whenever it refreshed local token usage
 - Keep the Mac app under about 160 MB while it refreshes local token usage, instead of climbing past 1 GB and staying there
+- Show token cost in Spend on iPhone and iPad again, instead of "No Spend Yet" while a Mac is sharing usage
 - Stop the iPhone and iPad connection status from redrawing 30 times a second while it shows no motion
 - Show a sample in the widget gallery instead of "No usage data"
 - Count the widget reset timer down to zero instead of back up once the reset passes
