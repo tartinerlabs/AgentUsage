@@ -55,6 +55,13 @@ final class ProStore {
         updatesTask = Task { [weak self] in
             for await result in Transaction.updates {
                 if case .verified(let transaction) = result {
+                    // A new purchase, not one Restore Purchases re-delivers.
+                    if transaction.productID == Self.productID,
+                       transaction.ownershipType == .purchased,
+                       transaction.revocationDate == nil,
+                       transaction.purchaseDate.timeIntervalSinceNow > -300 {
+                        Analytics.capture(.proPurchased)
+                    }
                     await transaction.finish()
                 }
                 await self?.refreshEntitlement()
@@ -89,6 +96,7 @@ final class ProStore {
             return "Couldn't reach the App Store. Check your connection and try again."
         }
         await refreshEntitlement()
+        Analytics.capture(.purchaseRestored, ["found": isUnlocked])
         return isUnlocked ? nil : "No Agent Usage Pro purchase was found for this Apple Account."
     }
 

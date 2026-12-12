@@ -15,6 +15,9 @@ enum Analytics {
         case settingChanged = "setting_changed"
         case liveActivityPinned = "live_activity_pinned"
         case wrappedShared = "wrapped_shared"
+        case paywallViewed = "paywall_viewed"
+        case proPurchased = "pro_purchased"
+        case purchaseRestored = "purchase_restored"
     }
 
     /// `UserDefaults.standard` key behind the Settings toggle. Defaults to on.

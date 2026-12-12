@@ -61,6 +61,7 @@ struct ProPaywallView: View {
                 }
             }
         }
+        .onAppear { Analytics.capture(.paywallViewed) }
         .onChange(of: proStore.isUnlocked) { _, unlocked in
             if unlocked { dismiss() }
         }
