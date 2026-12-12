@@ -14,32 +14,6 @@ import Testing
 struct MenuBarPopoverLayoutTests {
     private typealias Layout = MenuBarPopoverLayout
 
-    // MARK: - Height
-
-    @Test func listFitsItsContentUnderTheCap() {
-        #expect(Layout.scrollHeight(listContentHeight: 400, chromeHeight: 120) == 400)
-    }
-
-    @Test func shortListsAreNotPaddedOut() {
-        #expect(Layout.scrollHeight(listContentHeight: 60, chromeHeight: 120) == 60)
-    }
-
-    @Test func tallListsAreCappedSoThePopoverNeverExceedsTheMaximum() {
-        let chrome: CGFloat = 96 + 84
-        let height = Layout.scrollHeight(listContentHeight: 1_200, chromeHeight: chrome)
-        #expect(height + chrome == Layout.maxHeight)
-    }
-
-    @Test func unmeasuredListStartsAtTheCap() {
-        let chrome: CGFloat = 84
-        let height = Layout.scrollHeight(listContentHeight: nil, chromeHeight: chrome)
-        #expect(height + chrome == Layout.maxHeight)
-    }
-
-    @Test func chromeTallerThanTheCapLeavesNoListHeight() {
-        #expect(Layout.scrollHeight(listContentHeight: 200, chromeHeight: 700) == 0)
-    }
-
     // MARK: - Plan and spend
 
     private let enUS = Locale(identifier: "en_US")

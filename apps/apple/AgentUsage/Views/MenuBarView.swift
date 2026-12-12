@@ -21,12 +21,6 @@ struct MenuBarView: View {
     private let expansionStore = MenuBarExpansionStore.shared
     @State private var lastRefreshTap: Date?
     @State private var now = Date()
-    /// Natural height of the provider list (padding included); `nil` until measured.
-    @State private var listContentHeight: CGFloat?
-    /// The verdict and the divider under it.
-    @State private var topChromeHeight: CGFloat = 0
-    /// The footer and the divider above it.
-    @State private var bottomChromeHeight: CGFloat = 0
     private let uiThrottle: TimeInterval = 5
     private typealias Layout = MenuBarPopoverLayout
 
@@ -50,28 +44,18 @@ struct MenuBarView: View {
                     .padding(16)
                     Divider()
                 }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topChromeHeight = $0 }
             }
 
-            // A ScrollView has no natural height inside a `.window` MenuBarExtra, so
-            // measure the list it holds and give it that height, up to the cap.
-            ScrollView {
-                providerList
-                    .padding(16)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { updateListContentHeight($0) }
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .frame(height: scrollHeight)
+            providerList
+                .padding(16)
 
-            VStack(spacing: 0) {
-                Divider()
-                footer
-            }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomChromeHeight = $0 }
+            Divider()
+            footer
         }
-        // An explicit height: a `.window` MenuBarExtra sizes to its content, and a
-        // ScrollView has no natural height of its own (see `scrollHeight`).
-        .frame(width: Layout.width, height: popoverHeight, alignment: .top)
+        // No ScrollView: a `.window` MenuBarExtra sizes to its content, so the
+        // popover grows and shrinks with the list.
+        .frame(width: Layout.width)
+        .fixedSize(horizontal: false, vertical: true)
         .background { closeWindowShortcut }
         .task {
             await viewModel.refreshIfStale()
@@ -80,37 +64,6 @@ struct MenuBarView: View {
         .onChange(of: availableProviders) { syncExpansion() }
         .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { date in
             now = date
-        }
-    }
-
-    // MARK: - Layout
-
-    private var scrollHeight: CGFloat {
-        Layout.scrollHeight(
-            listContentHeight: listContentHeight,
-            chromeHeight: visibleTopChromeHeight + bottomChromeHeight
-        )
-    }
-
-    private var popoverHeight: CGFloat {
-        visibleTopChromeHeight + scrollHeight + bottomChromeHeight
-    }
-
-    /// The last measurement lingers after the verdict hides, so gate it here.
-    private var visibleTopChromeHeight: CGFloat {
-        availableProviders.isEmpty ? 0 : topChromeHeight
-    }
-
-    /// Animates later changes; the first measurement lands without animation so
-    /// the popover opens at its size.
-    private func updateListContentHeight(_ height: CGFloat) {
-        guard let current = listContentHeight else {
-            listContentHeight = height
-            return
-        }
-        guard abs(current - height) > 0.5 else { return }
-        withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) {
-            listContentHeight = height
         }
     }
 
@@ -523,18 +476,9 @@ private extension ProviderUsageSnapshot {
 
 // MARK: - Layout
 
-/// Sizing and copy for the menu bar popover. The provider list fits its content,
-/// never taller than `maxHeight` with the verdict and footer (taller lists scroll).
+/// Sizing and copy for the menu bar popover. Its height follows its content.
 nonisolated enum MenuBarPopoverLayout {
     static let width: CGFloat = 372
-    static let maxHeight: CGFloat = 560
-
-    /// Height for the list's ScrollView: its natural height, capped so the popover
-    /// (list + chrome) stays within `maxHeight`. An unmeasured list takes the cap.
-    static func scrollHeight(listContentHeight: CGFloat?, chromeHeight: CGFloat) -> CGFloat {
-        let available = max(maxHeight - chromeHeight, 0)
-        return min(listContentHeight ?? available, available)
-    }
 
     /// "Max 20x plan · $18.40 today · $412 in 30 days", with ", all Macs" (or the
     /// chosen Mac) when several Macs publish usage. Nil when there is nothing to say.
@@ -612,27 +556,25 @@ nonisolated enum MenuBarPopoverLayout {
         planName: "Max 20x",
         fetchedAt: now.addingTimeInterval(-1_080)
     )
-    ScrollView {
-        VStack(alignment: .leading, spacing: 12) {
-            DisclosureGroup(isExpanded: .constant(true)) {
-                MenuBarProviderGroupBody(
-                    provider: .claude,
-                    snapshot: snapshot,
-                    status: .rateLimited(until: now.addingTimeInterval(2_520)),
-                    now: now,
-                    showExtraUsage: true,
-                    planAndSpend: MenuBarPopoverLayout.planAndSpendText(
-                        planName: "Max 20x", today: 18.40, last30Days: 412.30, source: "all Macs"
-                    ),
-                    showDetails: {}
-                )
-                .padding(.top, 10)
-            } label: {
-                ProviderPaceSummary(snapshot: snapshot, now: now)
-            }
+    VStack(alignment: .leading, spacing: 12) {
+        DisclosureGroup(isExpanded: .constant(true)) {
+            MenuBarProviderGroupBody(
+                provider: .claude,
+                snapshot: snapshot,
+                status: .rateLimited(until: now.addingTimeInterval(2_520)),
+                now: now,
+                showExtraUsage: true,
+                planAndSpend: MenuBarPopoverLayout.planAndSpendText(
+                    planName: "Max 20x", today: 18.40, last30Days: 412.30, source: "all Macs"
+                ),
+                showDetails: {}
+            )
+            .padding(.top, 10)
+        } label: {
+            ProviderPaceSummary(snapshot: snapshot, now: now)
         }
-        .padding(16)
     }
-    .frame(width: MenuBarPopoverLayout.width, height: 420)
+    .padding(16)
+    .frame(width: MenuBarPopoverLayout.width)
 }
 #endif
