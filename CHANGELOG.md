@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-12
+
+The first App Store release, for Mac, iPhone and iPad. Tracks Claude Code and Codex; Grok and Antigravity are held back.
+
 - Hold Grok back from this release: Grok Build now signs in through Cursor, which the Grok billing API rejects, and no longer writes the session logs token estimates read
 - Hold Antigravity back from this release: Google only shares its quotas with Antigravity's own client, and Agent Usage no longer poses as one
 - Identify Claude, Codex and Grok requests as Agent Usage instead of as Claude Code, the Codex app or Grok Build. Claude banked limit resets are no longer shown, because Anthropic only shares them with Claude Code
@@ -687,7 +691,8 @@ Consolidates the untagged 0.29.1–0.32.1 builds.
 - OAuth token authentication from `~/.claude/.credentials.json`
 - xcconfig-based versioning with GitHub Actions automation
 
-[Unreleased]: https://github.com/tartinerlabs/AgentUsage/compare/v0.33.0...HEAD
+[Unreleased]: https://github.com/tartinerlabs/AgentUsage/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/tartinerlabs/AgentUsage/compare/v0.33.0...v1.0.0
 [0.33.0]: https://github.com/tartinerlabs/AgentUsage/compare/2dd14fe...v0.33.0
 [0.29.0]: https://github.com/tartinerlabs/AgentUsage/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/tartinerlabs/AgentUsage/compare/v0.27.0...v0.28.0
