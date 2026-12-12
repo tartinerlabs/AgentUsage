@@ -151,11 +151,13 @@ export default function Home() {
           <Split>
             <Copy>
               <Eyebrow>Spend</Eyebrow>
-              <Display>What the tokens would have cost.</Display>
+              <Display>What your usage would cost on the API.</Display>
               <p>
-                Spend adds up token cost at list prices, by period and by
-                provider, from the logs your CLIs already keep on the Mac. Run
-                it on several Macs and choose All Macs or any one Mac.
+                Spend prices your token use at each provider's API list rates,
+                by period and by provider, from the logs your CLIs already keep
+                on the Mac. It is not what you paid: your subscription stays a
+                flat fee. Run it on several Macs and choose All Macs or any one
+                Mac.
               </p>
               <p>
                 On the Mac it lives in one window with Usage, Spend and History.

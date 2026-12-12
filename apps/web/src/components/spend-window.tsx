@@ -113,7 +113,7 @@ export function SpendWindow() {
             {usd.format(period.total)}
           </span>
           <p className="text-xs text-ink-2">
-            Token cost at list prices. {source}.
+            What this would cost on the API. {source}.
           </p>
         </div>
         <div aria-hidden="true" className="flex h-17.5 items-end gap-0.75">
@@ -131,6 +131,10 @@ export function SpendWindow() {
             />
           ))}
         </div>
+        <p className="text-xs text-ink-2">
+          Not what you paid. Your subscription is a flat fee; this prices the
+          same tokens at each provider's API list rates.
+        </p>
         <p className="-mb-2 text-xs font-semibold text-ink-2">By provider</p>
         <div className="flex flex-col">
           {rows.map(([id, label, share, perDollar]) => {
