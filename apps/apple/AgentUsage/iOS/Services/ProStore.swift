@@ -15,10 +15,16 @@ import StoreKit
 import WidgetKit
 import SwiftUI
 
+/// Opens the paywall in the current window. Each scene owns its sheet, so
+/// iPad windows don't open or close each other's paywall.
+struct PresentProPaywallAction {
+    var action: () -> Void = {}
+
+    func callAsFunction() { action() }
+}
+
 extension EnvironmentValues {
-    /// Opens the paywall in the current window. Each scene owns its sheet, so
-    /// iPad windows don't open or close each other's paywall.
-    @Entry var presentProPaywall: () -> Void = {}
+    @Entry var presentProPaywall = PresentProPaywallAction()
 }
 
 @Observable

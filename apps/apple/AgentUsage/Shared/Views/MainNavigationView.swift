@@ -236,7 +236,7 @@ struct MainNavigationView: View {
             )
             .environment(viewModel)
         }
-        .environment(\.presentProPaywall, { isPresentingPaywall = true })
+        .environment(\.presentProPaywall, PresentProPaywallAction { isPresentingPaywall = true })
         .sheet(isPresented: $isPresentingPaywall) {
             ProPaywallView()
                 .environment(proStore)

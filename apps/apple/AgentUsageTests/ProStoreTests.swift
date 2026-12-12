@@ -31,19 +31,25 @@ struct ProStoreTests {
         #expect(!storage.isProUnlocked)
 
         let transaction = try await session.buyProduct(identifier: ProStore.productID)
-        await store.refreshEntitlement()
+        try await waitForEntitlement(true, in: store)
         #expect(store.isUnlocked)
         #expect(storage.isProUnlocked)
 
         try session.refundTransaction(identifier: UInt(transaction.id))
-        // The test session applies a refund asynchronously.
-        for _ in 0..<20 where store.isUnlocked {
-            try await Task.sleep(for: .milliseconds(100))
-            await store.refreshEntitlement()
-        }
+        try await waitForEntitlement(false, in: store)
         #expect(!store.isUnlocked)
         #expect(!storage.isProUnlocked)
         #expect(changes == [true, false])
+    }
+
+    /// The test session applies purchases and refunds asynchronously, and
+    /// slower on Xcode Cloud than locally.
+    private func waitForEntitlement(_ expected: Bool, in store: ProStore) async throws {
+        for _ in 0..<100 {
+            await store.refreshEntitlement()
+            if store.isUnlocked == expected { return }
+            try await Task.sleep(for: .milliseconds(100))
+        }
     }
 
     @Test func startsFromTheAppGroupMirror() {
