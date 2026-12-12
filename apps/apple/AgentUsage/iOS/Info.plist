@@ -6,6 +6,17 @@
 	<false/>
 	<key>PostHogProjectToken</key>
 	<string>$(POSTHOG_PROJECT_TOKEN)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.tartinerlabs.AgentUsage</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>agentusage</string>
+			</array>
+		</dict>
+	</array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>com.tartinerlabs.AgentUsage.refresh</string>

@@ -169,6 +169,8 @@ struct MainNavigationView: View {
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var onboardingStore = OnboardingStore(platform: .mobile)
+    @Environment(ProStore.self) private var proStore
+    @State private var isPresentingPaywall = false
     #endif
 
     /// Whether the sidebar's Providers section is shown. iPhone and compact
@@ -233,6 +235,16 @@ struct MainNavigationView: View {
                 onSkip: { onboardingStore.skip() }
             )
             .environment(viewModel)
+        }
+        .environment(\.presentProPaywall, PresentProPaywallAction { isPresentingPaywall = true })
+        .sheet(isPresented: $isPresentingPaywall) {
+            ProPaywallView()
+                .environment(proStore)
+        }
+        // Locked widgets open agentusage://pro.
+        .onOpenURL { url in
+            guard url.scheme == "agentusage", url.host() == "pro", !proStore.isUnlocked else { return }
+            isPresentingPaywall = true
         }
         #endif
     }
@@ -431,5 +443,8 @@ private struct LiquidGlassTabBarBehaviour: ViewModifier {
     #endif
     MainNavigationView()
         .environment(usageDashboardPreviewModel())
+        #if os(iOS)
+        .environment(ProStore())
+        #endif
 }
 #endif

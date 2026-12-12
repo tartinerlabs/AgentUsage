@@ -31,13 +31,16 @@ enum WidgetTimelineLoader {
 
     /// Cached usage, or in the widget gallery (`isPreview`) with nothing cached,
     /// a fabricated Claude sample so the gallery doesn't show "No usage data".
-    /// Never used for a placed widget's timeline.
+    /// Without Pro the gallery always shows the sample, so real usage never
+    /// reaches a widget surface. Never used for a placed widget's timeline.
     static func previewSnapshots(
         isPreview: Bool,
         cached: [ProviderUsageSnapshot] = WidgetDataManager.load(),
+        isLocked: Bool = isLocked,
         now: Date = .now
     ) -> [ProviderUsageSnapshot] {
-        guard isPreview, cached.isEmpty else { return cached }
+        guard isPreview else { return cached }
+        guard isLocked || cached.isEmpty else { return cached }
         return [gallerySample(now: now)]
     }
 
@@ -59,6 +62,24 @@ enum WidgetTimelineLoader {
             planName: "Max",
             fetchedAt: now
         )
+    }
+
+    /// Only the app writes the flag, after StoreKit confirms the purchase, and
+    /// reloads every timeline when it changes.
+    static var isLocked: Bool {
+        !WidgetDataStorage.shared.isProUnlocked
+    }
+
+    /// The gallery sample, labelled and linked to the paywall. No CloudKit
+    /// fetch, so no real usage reaches a locked widget. The configured window
+    /// is ignored because the sample only has Claude.
+    static func lockedEntry(now: Date = .now) -> WidgetEntry {
+        WidgetEntry(date: now, snapshots: [gallerySample(now: now)], isLocked: true)
+    }
+
+    static func lockedTimeline(now: Date = .now) -> Timeline<WidgetEntry> {
+        // The app reloads on purchase; the daily reload is only a safety net.
+        Timeline(entries: [lockedEntry(now: now)], policy: .after(now.addingTimeInterval(24 * 60 * 60)))
     }
 
     static func timeline(
@@ -129,7 +150,11 @@ struct HomeScreenTimelineProvider: AppIntentTimelineProvider {
     }
 
     func snapshot(for configuration: ConfigurationAppIntent, in context: Context) async -> WidgetEntry {
-        WidgetEntry(
+        // The gallery keeps its unlabelled sample, so people see what Pro shows.
+        if !context.isPreview, WidgetTimelineLoader.isLocked {
+            return WidgetTimelineLoader.lockedEntry()
+        }
+        return WidgetEntry(
             date: .now,
             snapshots: WidgetTimelineLoader.previewSnapshots(isPreview: context.isPreview),
             selection: configuration.selection
@@ -137,6 +162,9 @@ struct HomeScreenTimelineProvider: AppIntentTimelineProvider {
     }
 
     func timeline(for configuration: ConfigurationAppIntent, in context: Context) async -> Timeline<WidgetEntry> {
+        if WidgetTimelineLoader.isLocked {
+            return WidgetTimelineLoader.lockedTimeline()
+        }
         let snapshots = await WidgetTimelineLoader.currentSnapshots()
         return WidgetTimelineLoader.timeline(
             snapshots: snapshots,
@@ -151,7 +179,11 @@ struct LockScreenTimelineProvider: AppIntentTimelineProvider {
     }
 
     func snapshot(for configuration: ConfigurationAppIntent, in context: Context) async -> WidgetEntry {
-        WidgetEntry(
+        // The gallery keeps its unlabelled sample, so people see what Pro shows.
+        if !context.isPreview, WidgetTimelineLoader.isLocked {
+            return WidgetTimelineLoader.lockedEntry()
+        }
+        return WidgetEntry(
             date: .now,
             snapshots: WidgetTimelineLoader.previewSnapshots(isPreview: context.isPreview),
             selection: configuration.selection
@@ -159,6 +191,9 @@ struct LockScreenTimelineProvider: AppIntentTimelineProvider {
     }
 
     func timeline(for configuration: ConfigurationAppIntent, in context: Context) async -> Timeline<WidgetEntry> {
+        if WidgetTimelineLoader.isLocked {
+            return WidgetTimelineLoader.lockedTimeline()
+        }
         let snapshots = await WidgetTimelineLoader.currentSnapshots()
         return WidgetTimelineLoader.timeline(
             snapshots: snapshots,

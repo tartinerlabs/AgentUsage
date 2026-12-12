@@ -81,6 +81,10 @@ public final class WidgetDataStorage: Sendable {
     /// Mirrors the app's Disconnect state so widgets stop fetching and caching usage.
     public static let connectionRevokedKey = "appConnectionRevoked"
 
+    /// Mirrors the app's AgentUsage Pro entitlement. Only the app writes it,
+    /// after StoreKit confirms a purchase, restore or refund.
+    public static let proUnlockedKey = "proUnlocked"
+
     private let suiteName: String
 
     /// A custom suite is accepted so persistence and migration can be tested
@@ -167,6 +171,15 @@ public final class WidgetDataStorage: Sendable {
 
     public func setConnectionRevoked(_ revoked: Bool) {
         UserDefaults(suiteName: suiteName)?.set(revoked, forKey: Self.connectionRevokedKey)
+    }
+
+    /// Whether widgets may show usage. Locked widgets show a labelled sample.
+    public var isProUnlocked: Bool {
+        UserDefaults(suiteName: suiteName)?.bool(forKey: Self.proUnlockedKey) ?? false
+    }
+
+    public func setProUnlocked(_ unlocked: Bool) {
+        UserDefaults(suiteName: suiteName)?.set(unlocked, forKey: Self.proUnlockedKey)
     }
 
     private func loadLegacySnapshot(from defaults: UserDefaults) -> UsageSnapshot? {

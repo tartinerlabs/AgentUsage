@@ -17,6 +17,8 @@ struct LiveActivityPinMenu: View {
 
     let snapshots: [ProviderUsageSnapshot]
     let now: Date
+    let isProUnlocked: Bool
+    let onUnlock: () -> Void
 
     @Environment(\.openURL) private var openURL
     @State private var isPerformingAction = false
@@ -35,7 +37,18 @@ struct LiveActivityPinMenu: View {
                 }
             }
 
-            if !manager.activitiesEnabled {
+            if !isProUnlocked {
+                // Provider sections stay hidden while locked, so nothing
+                // looks broken.
+                Section("Pin to Lock Screen") {
+                    Button {
+                        onUnlock()
+                    } label: {
+                        Label("Pin with Pro…", systemImage: "lock")
+                        Text("Keep a window on your Lock Screen until it resets")
+                    }
+                }
+            } else if !manager.activitiesEnabled {
                 Section("Live Activities are off in iOS Settings") {
                     Button("Open Settings", systemImage: "gear") {
                         openSystemSettings()
@@ -159,7 +172,7 @@ struct LiveActivityPinMenu: View {
     }
 
     private func activate(_ selection: UsageActivitySelection) {
-        guard manager.activeSelection != selection else { return }
+        guard isProUnlocked, manager.activeSelection != selection else { return }
         isPerformingAction = true
         Task {
             await manager.activate(selection: selection, from: snapshots)
