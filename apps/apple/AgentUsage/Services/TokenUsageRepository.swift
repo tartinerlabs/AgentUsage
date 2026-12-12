@@ -9,8 +9,15 @@ import AgentUsageKit
 import SwiftData
 
 /// Background actor for querying token usage data (non-blocking aggregations)
-@ModelActor
 actor TokenUsageQuerier {
+    private let modelContainer: ModelContainer
+    /// Created on first use, inside the actor. See `TokenUsageImporter` for why this isn't a `@ModelActor`.
+    private lazy var modelContext = ModelContext(modelContainer)
+
+    init(modelContainer: ModelContainer) {
+        self.modelContainer = modelContainer
+    }
+
     /// Fetch aggregated summary for a period
     func fetchSummary(for period: UsagePeriod) throws -> TokenUsageSummary {
         let startDate = period.startDate
@@ -178,9 +185,19 @@ actor TokenUsageQuerier {
     }
 }
 
-/// Background actor for importing token usage data
-@ModelActor
+/// Background actor for importing token usage data.
+///
+/// A plain actor that owns its context, not a `@ModelActor`: `DefaultSerialModelExecutor`
+/// runs its jobs on the main thread (measured on macOS 27.3, whichever thread created the
+/// actor), so every import and query blocked the UI. A plain actor runs on the shared pool.
 actor TokenUsageImporter {
+    private let modelContainer: ModelContainer
+    private lazy var modelContext = ModelContext(modelContainer)
+
+    init(modelContainer: ModelContainer) {
+        self.modelContainer = modelContainer
+    }
+
     /// Import usage entries idempotently and refresh metadata on existing composite IDs.
     func importEntries(_ entries: [(entry: UsageEntry, messageId: String, requestId: String)]) throws -> Int {
         guard !entries.isEmpty else { return 0 }

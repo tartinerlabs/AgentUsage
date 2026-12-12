@@ -7,8 +7,16 @@ import Foundation
 import SwiftData
 import AgentUsageKit
 
-@ModelActor
+/// A plain actor that owns its context rather than a `@ModelActor`, whose executor runs on
+/// the main thread; see `TokenUsageImporter`.
 actor UsageHistoryRepository {
+    private let modelContainer: ModelContainer
+    private lazy var modelContext = ModelContext(modelContainer)
+
+    init(modelContainer: ModelContainer) {
+        self.modelContainer = modelContainer
+    }
+
     static let maxDays = 30
     private static let legacyStorageKey = "usageHistory"
     private static let migrationKey = "didMigrateUsageHistoryToSwiftData"

@@ -825,6 +825,19 @@ struct TokenUsageCoordinatorTests {
         #expect(details[.codex]?.hasTokenUsage == false)
     }
 
+    /// `@ModelActor`'s executor runs on the main thread, which froze the menu bar for seconds
+    /// on every refresh. Created here on the main actor, as the app does, these must not.
+    @Test @MainActor func storeActorsRunOffTheMainThread() async throws {
+        let container = try Self.makeContainer()
+        #expect(await Self.runsOnMainThread(TokenUsageQuerier(modelContainer: container)) == false)
+        #expect(await Self.runsOnMainThread(TokenUsageImporter(modelContainer: container)) == false)
+        #expect(await Self.runsOnMainThread(UsageHistoryRepository(modelContainer: container)) == false)
+    }
+
+    private static func runsOnMainThread(_ actor: isolated any Actor) -> Bool {
+        pthread_main_np() != 0
+    }
+
     private static func makeContainer() throws -> ModelContainer {
         let schema = Schema([TokenLogEntry.self, ImportedFile.self])
         let configuration = ModelConfiguration(
