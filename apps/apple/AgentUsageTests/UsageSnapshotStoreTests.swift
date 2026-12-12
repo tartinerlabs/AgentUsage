@@ -92,17 +92,17 @@ struct UsageSnapshotStoreTests {
         #expect(cachedProvider.effortSummary(for: .last7Days)?.totalSessionCount == 6)
     }
 
-    @Test @MainActor func roundTripsCursorDynamicWindowsAndExtraUsage() throws {
+    @Test @MainActor func roundTripsDynamicWindowsAndExtraUsage() throws {
         let testDefaults = TestUserDefaults()
         let store = UsageSnapshotStore(defaults: testDefaults.defaults)
         let fetchedAt = Date(timeIntervalSince1970: 1_750_000_000)
         let providerSnapshot = ProviderUsageSnapshot(
-            provider: .cursor,
+            provider: .antigravity,
             windows: [
                 UsageWindow(
                     utilization: 54,
                     resetsAt: fetchedAt.addingTimeInterval(31 * 24 * 3_600),
-                    windowID: "cursor.total",
+                    windowID: "antigravity.total",
                     displayName: "Total usage",
                     totalDuration: 31 * 24 * 3_600
                 ),
@@ -120,8 +120,8 @@ struct UsageSnapshotStoreTests {
         )
         let cached = try #require(store.load()?.providerSnapshots.first)
 
-        #expect(cached.provider == .cursor)
-        #expect(cached.windows.first?.windowID.rawValue == "cursor.total")
+        #expect(cached.provider == .antigravity)
+        #expect(cached.windows.first?.windowID.rawValue == "antigravity.total")
         #expect(cached.windows.first?.windowType == .custom)
         #expect(cached.extraUsage?.used == 8)
         #expect(cached.extraUsage?.limit == 50)

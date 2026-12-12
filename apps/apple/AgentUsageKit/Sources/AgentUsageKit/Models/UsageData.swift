@@ -554,10 +554,10 @@ public struct UsageShare: Sendable, Codable, Equatable, Identifiable {
 /// Decodes a JSON array element by element, dropping elements that fail to
 /// decode. Synced payloads from a newer build (for example an unknown
 /// `Provider` or `EffortPeriod`) keep their known entries instead of failing whole.
-struct LossyArray<Element: Decodable>: Decodable {
-    let elements: [Element]
+public struct LossyArray<Element: Decodable>: Decodable {
+    public let elements: [Element]
 
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         var container = try decoder.unkeyedContainer()
         var elements: [Element] = []
         while !container.isAtEnd {
@@ -820,7 +820,7 @@ public struct ProviderUsageSnapshot: Sendable, Codable, Identifiable {
     public let usageBreakdown: [UsageShare]
     public let fetchedAt: Date
     /// Newest local session or token-log timestamp. Nil when the provider has
-    /// quota data but no local activity we can date (for example Cursor).
+    /// quota data but no local activity we can date (for example Antigravity).
     public let lastUsedAt: Date?
 
     public var id: String { provider.id }

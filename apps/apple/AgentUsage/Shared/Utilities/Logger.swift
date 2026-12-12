@@ -32,9 +32,6 @@ nonisolated extension Logger {
     /// Codex live-usage service logging (ChatGPT /wham/usage fetch, token refresh)
     static let codex = Logger(subsystem: subsystem, category: "Codex")
 
-    /// Cursor live-usage service logging (dashboard usage and auth fallback)
-    static let cursor = Logger(subsystem: subsystem, category: "Cursor")
-
     /// Grok live-usage service logging (cli-chat-proxy billing fetch, token refresh)
     static let grok = Logger(subsystem: subsystem, category: "Grok")
 

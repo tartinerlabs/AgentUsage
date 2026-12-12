@@ -63,15 +63,14 @@ struct RefreshSchedulerTests {
 
 @Suite("MenuBarSettingsManager")
 struct MenuBarSettingsManagerTests {
-    @Test @MainActor func compositionRootRegistersCursorUnconditionally() {
+    @Test @MainActor func compositionRootRegistersRateWindowProvidersUnconditionally() {
         let services = DependencyContainer.createProviderUsageServices()
 
-        #expect(Set(services.keys) == [.codex, .cursor, .grok, .gemini, .antigravity])
+        #expect(Set(services.keys) == [.codex, .grok, .gemini, .antigravity])
     }
 
     @Test @MainActor func supportsEveryProviderWithRateWindows() {
         #expect(MenuBarSettingsManager.supportedProviders == Provider.allCases.filter { $0.supports(.rateWindows) })
-        #expect(MenuBarSettingsManager.supportedProviders.contains(.cursor))
         #expect(MenuBarSettingsManager.supportedProviders.contains(.grok))
     }
 
@@ -105,7 +104,6 @@ struct MenuBarSettingsManagerTests {
         #expect(settings.pinnedWindows(for: .claude) == ["session", "opus"])
         #expect(settings.pinnedWindows(for: .codex) == ["codexFiveHour", "codexWeekly"])
         #expect(settings.pinnedWindows(for: .grok) == ["grokWeekly", "grok.monthly"])
-        #expect(settings.pinnedWindows(for: .cursor) == ["cursor.total"])
         #expect(testDefaults.defaults.integer(forKey: "menuBarPinnedWindowsSchemaVersion") == 2)
     }
 
@@ -332,14 +330,14 @@ struct MenuBarStatusContentTests {
         #expect(content.groups[0].metrics.map(\.percentUsed) == [0])
     }
 
-    @Test @MainActor func cursorSnapshotRendersPinnedLiveWindow() {
-        let cursorSnapshot = ProviderUsageSnapshot(
-            provider: .cursor,
+    @Test @MainActor func antigravitySnapshotRendersPinnedLiveWindow() {
+        let antigravitySnapshot = ProviderUsageSnapshot(
+            provider: .antigravity,
             windows: [
                 UsageWindow(
                     utilization: 42,
                     resetsAt: now.addingTimeInterval(3_600),
-                    windowID: "cursor.total",
+                    windowID: "antigravity.total",
                     displayName: "Total usage",
                     totalDuration: 31 * 24 * 3_600
                 ),
@@ -348,12 +346,12 @@ struct MenuBarStatusContentTests {
         )
 
         let content = MenuBarStatusContentBuilder.build(
-            snapshots: [.cursor: cursorSnapshot],
-            pinnedWindows: [.cursor: ["cursor.total"]],
+            snapshots: [.antigravity: antigravitySnapshot],
+            pinnedWindows: [.antigravity: ["antigravity.total"]],
             now: now
         )
 
-        #expect(content.groups.map(\.id) == ["cursor"])
+        #expect(content.groups.map(\.id) == ["antigravity"])
         #expect(content.groups[0].metrics.map(\.label) == ["Total usage"])
         #expect(content.groups[0].metrics.map(\.percentUsed) == [42])
     }

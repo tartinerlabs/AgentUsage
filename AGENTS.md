@@ -49,7 +49,7 @@ xcodebuild -project apps/apple/AgentUsage.xcodeproj -scheme AgentUsage -configur
 The app is not Claude-only. Usage is collected per provider through two seams:
 
 - `AgentUsageKit/Sources/AgentUsageKit/Models/Provider.swift` — `Provider` enum
-  (`claude`, `codex`, `openCode`, `openCodeGo`, `cursor`, `grok`). Each carries a `Capability` set
+  (`claude`, `codex`, `openCode`, `openCodeGo`, `grok`, `gemini`, `antigravity`). Each carries a `Capability` set
   (`.rateWindows` for live quota windows, `.tokenCost` for token/cost from local
   logs), a `pricingProviderKey` ("anthropic" / "openai" / "xai"), and a `family` rollup.
   Check capabilities before assuming a provider surfaces a given kind of data.
@@ -81,12 +81,17 @@ it and why no folder grant is needed for auth.
 **Reading CLI logs does need a folder grant.**
 `macOS/Services/SandboxFolderAccessService.swift` resolves security-scoped
 bookmarks for `~/.claude`, `~/.codex`, `~/.local/share/opencode`, and `~/.grok` at launch and
-holds them for the process lifetime. It also grants read access to Cursor's
-`~/Library/Application Support/Cursor/User/globalStorage` session database; the
+holds them for the process lifetime; the
 user grants these paths in Settings → Local Data Access. Under the sandbox,
 `NSHomeDirectory()` returns the container — use
 `Constants.realHomeDirectory`, which resolves the true home via
 `getpwuid(getuid())` (`Constants.swift:133`).
+
+**Cursor was removed, not disabled.** Cursor became Grok Build on 30 November
+2026, so `Provider.cursor` and `CursorUsageService` were deleted. Older builds
+may have stored `"cursor"` snapshots: the widget payload and
+`UsageSnapshotStore` decode through `LossyArray`, which drops them instead of
+failing the whole cache. Keep those decoders lossy.
 
 **Grok subscription windows come from Grok Build's billing API.** `Provider.grok`
 is `.rateWindows` and `.tokenCost`. Live quota is `GET`

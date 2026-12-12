@@ -113,9 +113,6 @@ extension ProviderUsageSnapshot {
     /// date for its monthly limit, so it gets nil.
     nonisolated var extraUsageCapResetsAt: Date? {
         switch provider {
-        case .cursor:
-            // Every Cursor window is the billing cycle and resets at its end.
-            windows.first?.resetsAt
         case .grok:
             windows.first { $0.windowID.rawValue == "grok.monthly" }?.resetsAt
         default:

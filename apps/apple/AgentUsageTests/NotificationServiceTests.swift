@@ -300,13 +300,13 @@ struct NotificationServiceTests {
             ],
             fetchedAt: now
         )
-        let cursor = ProviderUsageSnapshot(
-            provider: .cursor,
+        let antigravity = ProviderUsageSnapshot(
+            provider: .antigravity,
             windows: [
                 UsageWindow(
                     utilization: 92,
                     resetsAt: resetsAt,
-                    windowID: "cursor.api",
+                    windowID: "antigravity.api",
                     displayName: "API usage",
                     totalDuration: 0
                 ),
@@ -318,7 +318,7 @@ struct NotificationServiceTests {
             from: [
                 providerSnapshot(provider: .claude, utilization: 95, resetsAt: resetsAt, type: .session, now: now),
                 codex,
-                cursor,
+                antigravity,
             ],
             now: now
         )

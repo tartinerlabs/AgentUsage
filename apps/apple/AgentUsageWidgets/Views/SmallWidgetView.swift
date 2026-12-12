@@ -65,7 +65,7 @@ struct SmallWidgetView: View {
     WidgetEntry.previewOverview()
     WidgetEntry.preview(provider: .claude)
     WidgetEntry.preview(provider: .codex)
-    WidgetEntry.preview(provider: .cursor)
+    WidgetEntry.preview(provider: .grok)
 }
 
 #Preview("Small — States", as: .systemSmall) {

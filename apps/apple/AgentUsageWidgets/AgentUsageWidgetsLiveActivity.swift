@@ -620,9 +620,9 @@ private extension AgentUsageLiveActivityAttributes.ContentState {
 
     /// On paid extra usage: full red bar, plum status, reset line unchanged.
     static let extraUsage = preview(
-        provider: .cursor,
-        windowID: "cursor-custom-monthly-requests",
-        windowName: "Monthly included agent requests",
+        provider: .grok,
+        windowID: "grok.monthly",
+        windowName: "Monthly limit",
         limitName: "Month",
         percentUsed: 135,
         elapsed: 0.85,

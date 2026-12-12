@@ -24,13 +24,13 @@ struct WidgetDataStorageTests {
         let fixture = try StorageFixture()
         defer { fixture.clear() }
         let reset = Date().addingTimeInterval(31 * 24 * 3_600)
-        let cursor = ProviderUsageSnapshot(
-            provider: .cursor,
+        let antigravity = ProviderUsageSnapshot(
+            provider: .antigravity,
             windows: [
                 UsageWindow(
                     utilization: 37.5,
                     resetsAt: reset,
-                    windowID: "cursor.total",
+                    windowID: "antigravity.total",
                     displayName: "Total usage",
                     totalDuration: 31 * 24 * 3_600,
                     scope: UsageWindowScope(model: "auto")
@@ -43,17 +43,38 @@ struct WidgetDataStorageTests {
         let codex = Self.providerSnapshot(provider: .codex, windowType: .codexWeekly)
 
         // Storage normalizes to Provider.allCases order, independent of input order.
-        #expect(fixture.storage.save([cursor, codex, claude]))
+        #expect(fixture.storage.save([antigravity, codex, claude]))
         let loaded = fixture.storage.loadProviderSnapshots()
 
-        #expect(loaded.map(\.provider) == [.claude, .codex, .cursor])
-        let loadedCursor = try #require(loaded.first { $0.provider == .cursor })
-        let window = try #require(loadedCursor.windows.first)
-        #expect(window.windowID.rawValue == "cursor.total")
+        #expect(loaded.map(\.provider) == [.claude, .codex, .antigravity])
+        let loadedAntigravity = try #require(loaded.first { $0.provider == .antigravity })
+        let window = try #require(loadedAntigravity.windows.first)
+        #expect(window.windowID.rawValue == "antigravity.total")
         #expect(window.displayName == "Total usage")
         #expect(window.totalDuration == 31 * 24 * 3_600)
         #expect(window.scope?.model == "auto")
-        #expect(loadedCursor.extraUsage?.used == 12)
+        #expect(loadedAntigravity.extraUsage?.used == 12)
+    }
+
+    @Test func payloadWithRemovedProviderKeepsKnownProviders() throws {
+        let fixture = try StorageFixture()
+        defer { fixture.clear() }
+        #expect(fixture.storage.save([Self.providerSnapshot(provider: .codex, windowType: .codexFiveHour)]))
+
+        // An older build wrote a Cursor snapshot next to Codex.
+        let data = try #require(fixture.defaults.data(forKey: WidgetDataStorage.payloadKey))
+        var payload = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var snapshots = try #require(payload["providerSnapshots"] as? [[String: Any]])
+        var removed = try #require(snapshots.first)
+        removed["provider"] = "cursor"
+        snapshots.append(removed)
+        payload["providerSnapshots"] = snapshots
+        fixture.defaults.set(
+            try JSONSerialization.data(withJSONObject: payload),
+            forKey: WidgetDataStorage.payloadKey
+        )
+
+        #expect(fixture.storage.loadProviderSnapshots().map(\.provider) == [.codex])
     }
 
     @Test func legacyUsageSnapshotLoadsAsClaudeProvider() throws {

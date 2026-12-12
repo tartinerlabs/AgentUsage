@@ -63,7 +63,7 @@ extension UsageWindow {
     ///
     /// nil when the window has no length (`totalDuration <= 0`), no reset date,
     /// is a one-time allowance, or has already reset. Decided by `totalDuration`
-    /// rather than `windowType`, because Cursor and Grok `.custom` windows carry
+    /// rather than `windowType`, because Grok and Gemini `.custom` windows carry
     /// real durations.
     public func elapsedFraction(at now: Date) -> Double? {
         guard totalDuration > 0, hasResetDate, !isOneTime, !isExpired(from: now) else {

@@ -116,7 +116,7 @@ struct LargeWidgetView: View {
     AgentUsageWidgets()
 } timeline: {
     WidgetEntry.previewOverview()
-    WidgetEntry.preview(provider: .cursor)
+    WidgetEntry.preview(provider: .grok)
     WidgetEntry.previewMixedFreshness()
     WidgetEntry.previewBlocked()
     WidgetEntry.previewStale()

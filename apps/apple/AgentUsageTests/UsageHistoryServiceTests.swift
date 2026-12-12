@@ -49,12 +49,12 @@ struct UsageHistoryServiceTests {
             fetchedAt: Date()
         ))
         await service.record(providerSnapshot: ProviderUsageSnapshot(
-            provider: .cursor,
+            provider: .antigravity,
             windows: [
                 UsageWindow(
                     utilization: 72,
                     resetsAt: Date().addingTimeInterval(31 * 24 * 3_600),
-                    windowID: "cursor.total",
+                    windowID: "antigravity.total",
                     displayName: "Total usage",
                     totalDuration: 31 * 24 * 3_600
                 ),
@@ -63,14 +63,14 @@ struct UsageHistoryServiceTests {
         ))
 
         let history = await service.getProviderHistory(days: 30)
-        #expect(history.providers == [.claude, .codex, .cursor])
+        #expect(history.providers == [.claude, .codex, .antigravity])
         #expect(peak(in: history, .codex, .session) == 64)
-        #expect(peak(in: history, .cursor, "cursor.total") == 72)
+        #expect(peak(in: history, .antigravity, "antigravity.total") == 72)
         // One line per provider, each collapsed to its worst window that day.
         let series = history.seriesByProvider()
         #expect(series.count == 3)
         #expect(series.first { $0.provider == .codex }?.points.first?.utilization == 64)
-        #expect(series.first { $0.provider == .cursor }?.points.first?.utilization == 72)
+        #expect(series.first { $0.provider == .antigravity }?.points.first?.utilization == 72)
     }
 
     @Test func migratesLegacyUserDefaultsHistoryToProviderPeaks() async throws {

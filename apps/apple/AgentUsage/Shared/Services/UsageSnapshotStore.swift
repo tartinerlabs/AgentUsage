@@ -31,7 +31,9 @@ struct UsageSnapshotStore {
             try? JSONDecoder().decode(UsageSnapshot.self, from: $0)
         }
         let providerSnapshots = defaults.data(forKey: Self.providerSnapshotsKey).flatMap {
-            try? JSONDecoder().decode([ProviderUsageSnapshot].self, from: $0)
+            // Lossy, so a cached snapshot for a removed provider (such as Cursor) is
+            // dropped rather than discarding the whole cache.
+            (try? JSONDecoder().decode(LossyArray<ProviderUsageSnapshot>.self, from: $0))?.elements
         } ?? []
 
         guard snapshot != nil || !providerSnapshots.isEmpty else {

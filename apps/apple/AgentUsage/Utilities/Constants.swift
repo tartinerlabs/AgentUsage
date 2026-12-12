@@ -39,7 +39,7 @@ nonisolated enum Constants {
     /// Not-affiliated disclaimer shared by the Mac About panel and iOS Settings.
     /// Covers every shipped provider; the wording still needs legal sign-off.
     static let notAffiliatedDisclaimer =
-        "Claude belongs to Anthropic PBC, Codex to OpenAI, Cursor to Anysphere, Grok to xAI, "
+        "Claude belongs to Anthropic PBC, Codex to OpenAI, Grok to xAI, "
             + "and Gemini CLI and Antigravity to Google. "
             + "\(appDisplayName) is not affiliated with or endorsed by any of them."
 
@@ -88,14 +88,6 @@ nonisolated enum Constants {
     /// headers the endpoint expects: `OpenAI-Beta: codex-1`, `originator: Codex Desktop`.
     static let codexResetCreditsURL = URL(string: "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits")!
 
-    // MARK: - Cursor (subscription live usage)
-    /// Cursor does not document a personal-usage API. These are the same
-    /// dashboard endpoints used by Cursor's own signed-in clients.
-    static let cursorUsageURL = URL(string: "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage")!
-    static let cursorPlanURL = URL(string: "https://api2.cursor.sh/aiserver.v1.DashboardService/GetPlanInfo")!
-    static let cursorUsageSummaryURL = URL(string: "https://cursor.com/api/usage-summary")!
-    static let cursorLegacyUsageURL = URL(string: "https://cursor.com/api/usage")!
-
     // MARK: - Grok (SuperGrok / Grok Build live usage)
     /// Same JSON billing endpoint Grok Build uses for `/usage`. Session OAuth from
     /// `~/.grok/auth.json`; this is not a grok.com HTML scrape.
@@ -105,10 +97,6 @@ nonisolated enum Constants {
     static let grokClientVersionHeader = "x-grok-client-version"
     static let grokClientSurface = "grok-build"
     static let grokClientVersionFallback = "1.0.0"
-    static let cursorConnectProtocolVersionHeader = "Connect-Protocol-Version"
-    static let cursorKeychainAccessTokenService = "cursor-access-token"
-    static let cursorStateAccessTokenKey = "cursorAuth/accessToken"
-    static let cursorStateMembershipTypeKey = "cursorAuth/stripeMembershipType"
 
     // MARK: - Network Configuration
     static let requestTimeout: TimeInterval = 30
@@ -182,9 +170,6 @@ nonisolated enum Constants {
     nonisolated static var openCodeHomeDirectory: URL {
         realHomeDirectory.appendingPathComponent(".local/share/opencode")
     }
-    nonisolated static var cursorStateDirectory: URL {
-        realHomeDirectory.appendingPathComponent("Library/Application Support/Cursor/User/globalStorage")
-    }
     /// Grok Build home (`GROK_HOME`, default `~/.grok`).
     nonisolated static var grokHomeDirectory: URL {
         let env = ProcessInfo.processInfo.environment
@@ -192,9 +177,6 @@ nonisolated enum Constants {
             return URL(fileURLWithPath: grokHome, isDirectory: true)
         }
         return realHomeDirectory.appendingPathComponent(".grok")
-    }
-    nonisolated static var cursorStateDBURLs: [URL] {
-        [cursorStateDirectory.appendingPathComponent("state.vscdb")]
     }
 
     /// Xcode's Coding Assistant bundles its own Claude Code and Codex agent homes,

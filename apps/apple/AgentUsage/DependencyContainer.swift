@@ -80,7 +80,6 @@ enum DependencyContainer {
     static func createProviderUsageServices(defaults: UserDefaults = .standard) -> [Provider: any ProviderUsageServiceProtocol] {
         [
             .codex: CodexUsageService(),
-            .cursor: CursorUsageService(),
             .grok: GrokUsageService(),
             .gemini: GoogleUsageService(provider: .gemini),
             .antigravity: GoogleUsageService(provider: .antigravity),

@@ -15,7 +15,6 @@ public enum Provider: String, Sendable, Codable, CaseIterable, Identifiable {
     case codex
     case openCode
     case openCodeGo
-    case cursor
     case grok
     case gemini
     case antigravity
@@ -29,7 +28,6 @@ public enum Provider: String, Sendable, Codable, CaseIterable, Identifiable {
         case .codex: "Codex"
         case .openCode: "OpenCode Zen"
         case .openCodeGo: "OpenCode Go"
-        case .cursor: "Cursor"
         case .grok: "Grok"
         case .gemini: "Gemini CLI"
         case .antigravity: "Antigravity"
@@ -42,7 +40,6 @@ public enum Provider: String, Sendable, Codable, CaseIterable, Identifiable {
         case .claude: "sparkles"
         case .codex: "chevron.left.forwardslash.chevron.right"
         case .openCode, .openCodeGo: "curlybraces"
-        case .cursor: "cursorarrow"
         case .grok: "bolt.fill"
         case .gemini: "sparkle"
         case .antigravity: "triangle"
@@ -55,7 +52,6 @@ public enum Provider: String, Sendable, Codable, CaseIterable, Identifiable {
         case .claude: "ClaudeProviderMark"
         case .codex: "CodexProviderMark"
         case .openCode, .openCodeGo: "OpenCodeProviderMark"
-        case .cursor: "CursorProviderMark"
         case .grok: "GrokProviderMark"
         case .gemini: "GeminiProviderMark"
         case .antigravity: "AntigravityProviderMark"
@@ -81,11 +77,6 @@ public enum Provider: String, Sendable, Codable, CaseIterable, Identifiable {
             [ProviderLink(label: "Usage", urlString: "https://aistudio.google.com/usage")]
         case .antigravity:
             [ProviderLink(label: "Plans", urlString: "https://antigravity.google/docs/plans")]
-        case .cursor:
-            [
-                ProviderLink(label: "Status", urlString: "https://status.cursor.com"),
-                ProviderLink(label: "Dashboard", urlString: "https://cursor.com/dashboard"),
-            ]
         case .grok:
             [
                 ProviderLink(label: "Status", urlString: "https://status.x.ai"),
@@ -111,7 +102,6 @@ public enum Provider: String, Sendable, Codable, CaseIterable, Identifiable {
         case .codex: [.rateWindows, .tokenCost]
         case .openCode: [.rateWindows, .tokenCost]
         case .openCodeGo: [.rateWindows, .tokenCost]
-        case .cursor: [.rateWindows]
         case .grok: [.rateWindows, .tokenCost]
         case .gemini: [.rateWindows, .tokenCost]
         case .antigravity: [.rateWindows]
@@ -131,7 +121,6 @@ public enum Provider: String, Sendable, Codable, CaseIterable, Identifiable {
         case .claude: "anthropic"
         case .codex: "openai"
         case .openCode, .openCodeGo: "openai"
-        case .cursor: "cursor"
         case .grok: "xai"
         case .gemini, .antigravity: "gemini"
         }

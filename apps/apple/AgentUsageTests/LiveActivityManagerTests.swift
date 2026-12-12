@@ -68,18 +68,18 @@ struct LiveActivityManagerTests {
         #expect(activity.content.state.paceWindow.pace(at: referenceDate) == .runsOutEarly)
     }
 
-    @Test func providerSelectionsRoundTripIncludingCursorCustomWindow() throws {
+    @Test func providerSelectionsRoundTripIncludingCustomWindow() throws {
         let selections = [
             UsageActivitySelection(provider: .claude, windowID: "session"),
             UsageActivitySelection(provider: .codex, windowID: "codex-weekly"),
-            UsageActivitySelection(provider: .cursor, windowID: "cursor.dynamic.usage-2026"),
+            UsageActivitySelection(provider: .antigravity, windowID: "antigravity.dynamic.usage-2026"),
         ]
 
         let encoded = try JSONEncoder().encode(selections)
         let decoded = try JSONDecoder().decode([UsageActivitySelection].self, from: encoded)
 
         #expect(decoded == selections)
-        #expect(decoded.last?.windowID.rawValue == "cursor.dynamic.usage-2026")
+        #expect(decoded.last?.windowID.rawValue == "antigravity.dynamic.usage-2026")
     }
 
     @Test func startsExactProviderWindowWithFreshnessDeadline() async throws {
@@ -145,36 +145,36 @@ struct LiveActivityManagerTests {
         let manager = LiveActivityManager(client: client, now: { referenceDate }, defaults: TestUserDefaults().defaults)
         let claude = UsageActivitySelection(provider: .claude, windowID: "session")
         let codex = UsageActivitySelection(provider: .codex, windowID: "codex-weekly")
-        let cursor = UsageActivitySelection(provider: .cursor, windowID: "cursor.total")
+        let antigravity = UsageActivitySelection(provider: .antigravity, windowID: "antigravity.total")
         let snapshots = [
             makeSnapshot(provider: .claude, windowID: claude.windowID),
             makeSnapshot(provider: .codex, windowID: codex.windowID),
-            makeSnapshot(provider: .cursor, windowID: cursor.windowID),
+            makeSnapshot(provider: .antigravity, windowID: antigravity.windowID),
         ]
 
         await manager.activate(selection: claude, from: snapshots)
         let activity = try #require(client.requestedActivities.first)
         let originalID = activity.id
         await manager.activate(selection: codex, from: snapshots)
-        await manager.activate(selection: cursor, from: snapshots)
+        await manager.activate(selection: antigravity, from: snapshots)
 
         #expect(client.requestCount == 1)
         #expect(activity.id == originalID)
         #expect(activity.updates.count == 2)
-        #expect(activity.content.state.selection == cursor)
-        #expect(manager.activeSelection == cursor)
+        #expect(activity.content.state.selection == antigravity)
+        #expect(manager.activeSelection == antigravity)
         #expect(activity.endCount == 0)
     }
 
     @Test func olderRefreshCannotOverwriteAcceptedContent() async throws {
         let client = FakeLiveActivityClient()
         let manager = LiveActivityManager(client: client, now: { referenceDate }, defaults: TestUserDefaults().defaults)
-        let selection = UsageActivitySelection(provider: .cursor, windowID: "cursor.total")
+        let selection = UsageActivitySelection(provider: .antigravity, windowID: "antigravity.total")
 
         await manager.activate(
             selection: selection,
             from: [makeSnapshot(
-                provider: .cursor,
+                provider: .antigravity,
                 windowID: selection.windowID,
                 utilization: 30,
                 fetchedAt: referenceDate
@@ -182,13 +182,13 @@ struct LiveActivityManagerTests {
         )
         let activity = try #require(client.requestedActivities.first)
         await manager.refresh(from: [makeSnapshot(
-            provider: .cursor,
+            provider: .antigravity,
             windowID: selection.windowID,
             utilization: 80,
             fetchedAt: referenceDate.addingTimeInterval(60)
         )])
         await manager.refresh(from: [makeSnapshot(
-            provider: .cursor,
+            provider: .antigravity,
             windowID: selection.windowID,
             utilization: 10,
             fetchedAt: referenceDate.addingTimeInterval(30)
@@ -202,10 +202,10 @@ struct LiveActivityManagerTests {
     @Test func missingWindowBecomesUnavailableAndLaterRecovers() async throws {
         let client = FakeLiveActivityClient()
         let manager = LiveActivityManager(client: client, now: { referenceDate }, defaults: TestUserDefaults().defaults)
-        let selection = UsageActivitySelection(provider: .cursor, windowID: "cursor.custom")
+        let selection = UsageActivitySelection(provider: .antigravity, windowID: "antigravity.custom")
         await manager.activate(
             selection: selection,
-            from: [makeSnapshot(provider: .cursor, windowID: selection.windowID)]
+            from: [makeSnapshot(provider: .antigravity, windowID: selection.windowID)]
         )
         let activity = try #require(client.requestedActivities.first)
 
@@ -218,8 +218,8 @@ struct LiveActivityManagerTests {
         #expect(activity.content.state.fetchedAt == referenceDate)
 
         await manager.refresh(from: [makeSnapshot(
-            provider: .cursor,
-            windowID: "cursor.other",
+            provider: .antigravity,
+            windowID: "antigravity.other",
             fetchedAt: referenceDate.addingTimeInterval(60)
         )])
 
@@ -229,7 +229,7 @@ struct LiveActivityManagerTests {
         #expect(activity.content.state.resetsAt == nil)
 
         await manager.refresh(from: [makeSnapshot(
-            provider: .cursor,
+            provider: .antigravity,
             windowID: selection.windowID,
             name: "Custom window",
             utilization: 67,
@@ -308,7 +308,7 @@ struct LiveActivityManagerTests {
 
     @Test func relaunchRetainsNewestActivityAndEndsDuplicates() async {
         let oldSelection = UsageActivitySelection(provider: .claude, windowID: "session")
-        let newSelection = UsageActivitySelection(provider: .cursor, windowID: "cursor.total")
+        let newSelection = UsageActivitySelection(provider: .antigravity, windowID: "antigravity.total")
         let old = existingActivity(id: "old", selection: oldSelection, fetchedAt: referenceDate)
         let newest = existingActivity(
             id: "newest",
@@ -351,7 +351,7 @@ struct LiveActivityManagerTests {
         let current = try #require(client.requestedActivities.first)
         let orphan = existingActivity(
             id: "orphan",
-            selection: UsageActivitySelection(provider: .cursor, windowID: "cursor.total"),
+            selection: UsageActivitySelection(provider: .antigravity, windowID: "antigravity.total"),
             fetchedAt: referenceDate
         )
         client.storedActivities.append(orphan)

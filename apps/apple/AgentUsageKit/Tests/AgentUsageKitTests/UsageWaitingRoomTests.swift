@@ -151,7 +151,7 @@ struct UsageWaitingRoomTests {
         let custom = UsageWindow(
             utilization: 100,
             resetsAt: now.addingTimeInterval(3600),
-            windowID: "cursor.dynamic.usage",
+            windowID: "antigravity.dynamic.usage",
             displayName: "Usage",
             totalDuration: 0
         )
@@ -172,14 +172,14 @@ struct UsageWaitingRoomTests {
         )
         #expect(
             !UsageWaitingRoom.isLiveActivityEligible(
-                provider: .cursor,
+                provider: .antigravity,
                 window: custom,
                 now: now
             )
         )
         #expect(
             UsageWaitingRoom.needsResetAlert(
-                provider: .cursor,
+                provider: .antigravity,
                 window: custom,
                 now: now
             )

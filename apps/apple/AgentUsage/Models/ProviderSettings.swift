@@ -20,7 +20,7 @@ nonisolated enum ProviderSettings {
         Provider.allCases.filter { !unshippedProviders.contains($0) }
     }
 
-    /// Shipped provider names for user-facing copy, e.g. "Claude, Codex, Cursor, and Grok".
+    /// Shipped provider names for user-facing copy, e.g. "Claude, Codex, and Grok".
     static var shippedProviderNames: String {
         displayList(shippedProviders)
     }

@@ -54,13 +54,13 @@ struct OutageClassificationTests {
     }
 
     #if os(macOS)
-    @Test func cursorServerErrorIsOutage() {
-        let error = CursorUsageService.CursorError.serverError(503)
+    @Test func googleServerErrorIsOutage() {
+        let error = GoogleUsageService.UsageError.serverError(503)
         #expect(UsageViewModel.isOutageError(error) == true)
     }
 
-    @Test func cursorUnauthorizedIsNotOutage() {
-        let error = CursorUsageService.CursorError.unauthorized
+    @Test func googleUnauthorizedIsNotOutage() {
+        let error = GoogleUsageService.UsageError.unauthorized(.antigravity)
         #expect(UsageViewModel.isOutageError(error) == false)
     }
     #endif

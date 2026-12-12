@@ -333,7 +333,7 @@ struct SpendView: View {
         #else
         let logs = viewModel.showsUsageSourcePicker ? "each Mac's" : "your Mac's"
         #endif
-        return "Cost is read from \(logs) local logs. Cursor reports no token cost."
+        return "Cost is read from \(logs) local logs."
     }
 
     #if os(macOS)

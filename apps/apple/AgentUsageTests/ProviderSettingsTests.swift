@@ -12,8 +12,8 @@ import Testing
 struct ProviderSettingsTests {
     @Test func shippedProvidersLeaveOutUnshippedOnes() {
         #expect(ProviderSettings.unshippedProviders == [.openCode, .openCodeGo])
-        #expect(ProviderSettings.shippedProviders == [.claude, .codex, .cursor, .grok, .gemini, .antigravity])
-        #expect(ProviderSettings.shippedProviderNames == "Claude, Codex, Cursor, Grok, Gemini CLI, and Antigravity")
+        #expect(ProviderSettings.shippedProviders == [.claude, .codex, .grok, .gemini, .antigravity])
+        #expect(ProviderSettings.shippedProviderNames == "Claude, Codex, Grok, Gemini CLI, and Antigravity")
     }
 
     @Test func displayListJoinsNamesAsEnglishList() {
@@ -102,11 +102,11 @@ struct UsageViewModelProviderSettingsTests {
         let apiService = MockAPIService()
         await apiService.setMockSnapshot(Self.makeUsageSnapshot())
         let codex = CountingProviderUsageService(provider: .codex)
-        let cursor = CountingProviderUsageService(provider: .cursor)
+        let antigravity = CountingProviderUsageService(provider: .antigravity)
         let viewModel = UsageViewModel(
             credentialProvider: credentials,
             apiService: apiService,
-            providerUsageServices: [.codex: codex, .cursor: cursor],
+            providerUsageServices: [.codex: codex, .antigravity: antigravity],
             usageHistoryService: UsageHistoryService(defaults: testDefaults.defaults),
             defaults: testDefaults.defaults
         )
@@ -114,12 +114,12 @@ struct UsageViewModelProviderSettingsTests {
         await viewModel.refresh(force: true)
 
         #expect(await codex.fetchCount == 0)
-        #expect(await cursor.fetchCount == 1)
+        #expect(await antigravity.fetchCount == 1)
         #expect(viewModel.usageSnapshot(for: .codex) == nil)
         #expect(viewModel.providerDetail(for: .codex) == nil)
         #expect(!viewModel.availableProviders.contains(.codex))
         #expect(viewModel.availableProviders.contains(.claude))
-        #expect(viewModel.availableProviders.contains(.cursor))
+        #expect(viewModel.availableProviders.contains(.antigravity))
     }
 
     @Test @MainActor func disabledClaudeSkipsCredentialsAndAPI() async {
@@ -127,11 +127,11 @@ struct UsageViewModelProviderSettingsTests {
         ProviderSettings.setEnabled(false, for: .claude, defaults: testDefaults.defaults)
         let credentials = MockCredentialProvider()
         let apiService = MockAPIService()
-        let cursor = CountingProviderUsageService(provider: .cursor)
+        let antigravity = CountingProviderUsageService(provider: .antigravity)
         let viewModel = UsageViewModel(
             credentialProvider: credentials,
             apiService: apiService,
-            providerUsageServices: [.cursor: cursor],
+            providerUsageServices: [.antigravity: antigravity],
             usageHistoryService: UsageHistoryService(defaults: testDefaults.defaults),
             defaults: testDefaults.defaults
         )
@@ -145,7 +145,7 @@ struct UsageViewModelProviderSettingsTests {
         #expect(viewModel.errorMessage == nil, "no missing-credentials error for a provider that is off")
         #expect(viewModel.tokenSnapshot == nil)
         #expect(viewModel.tokenUsageError == nil)
-        #expect(viewModel.availableProviders == [.cursor])
+        #expect(viewModel.availableProviders == [.antigravity])
     }
 
     @Test @MainActor func cachedClaudeSnapshotIsIgnoredWhileClaudeIsOff() {
@@ -176,7 +176,7 @@ struct UsageViewModelProviderSettingsTests {
             planType: "Free",
             providerSnapshots: [
                 Self.providerSnapshot(.codex, fetchedAt: fetchedAt),
-                Self.providerSnapshot(.cursor, fetchedAt: fetchedAt),
+                Self.providerSnapshot(.antigravity, fetchedAt: fetchedAt),
             ],
             fetchedAt: fetchedAt
         )
@@ -195,12 +195,12 @@ struct UsageViewModelProviderSettingsTests {
 
         #expect(!viewModel.isProviderEnabled(.codex))
         #expect(viewModel.usageSnapshot(for: .codex) == nil)
-        #expect(viewModel.availableProviders == [.cursor])
+        #expect(viewModel.availableProviders == [.antigravity])
         #expect(await codex.fetchCount == 0)
         let published = await syncService.lastPublishedProviderSnapshots()
-        #expect(published?.map(\.provider) == [.cursor])
+        #expect(published?.map(\.provider) == [.antigravity])
         let cached = UsageSnapshotStore(defaults: testDefaults.defaults).load()
-        #expect(cached?.providerSnapshots.map(\.provider) == [.cursor])
+        #expect(cached?.providerSnapshots.map(\.provider) == [.antigravity])
         #expect(ProviderSettings.userDisabledProviders(defaults: testDefaults.defaults) == [.codex])
     }
 

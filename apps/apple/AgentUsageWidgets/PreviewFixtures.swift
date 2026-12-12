@@ -55,27 +55,6 @@ extension ProviderUsageSnapshot {
                 fetchedAt: now
             ),
             ProviderUsageSnapshot(
-                provider: .cursor,
-                windows: [
-                    UsageWindow(
-                        utilization: 92,
-                        resetsAt: now.addingTimeInterval(12 * 24 * 60 * 60),
-                        windowID: "cursor.total",
-                        displayName: "Total usage",
-                        totalDuration: 30 * 24 * 60 * 60
-                    ),
-                    UsageWindow(
-                        utilization: 24,
-                        resetsAt: now.addingTimeInterval(12 * 24 * 60 * 60),
-                        windowID: "cursor.api",
-                        displayName: "API usage",
-                        totalDuration: 30 * 24 * 60 * 60
-                    ),
-                ],
-                planName: "Pro",
-                fetchedAt: now
-            ),
-            ProviderUsageSnapshot(
                 provider: .grok,
                 windows: [
                     UsageWindow(
@@ -197,12 +176,12 @@ extension WidgetEntry {
         )
     }
 
-    /// Fresh rows next to one provider (Cursor) whose fetch has been failing:
-    /// only Cursor's row is dimmed and reads "As of".
+    /// Fresh rows next to one provider (Grok) whose fetch has been failing:
+    /// only Grok's row is dimmed and reads "As of".
     static func previewMixedFreshness() -> WidgetEntry {
         let now = Date()
         let snapshots = ProviderUsageSnapshot.widgetPreviewSnapshots.map { snapshot in
-            guard snapshot.provider == .cursor else { return snapshot }
+            guard snapshot.provider == .grok else { return snapshot }
             return ProviderUsageSnapshot(
                 provider: snapshot.provider,
                 windows: snapshot.windows,
@@ -221,7 +200,6 @@ extension WidgetEntry {
             let fallbackWindowID: UsageWindowID = switch selected {
             case .claude: "session"
             case .codex: "codexFiveHour"
-            case .cursor: "cursor.total"
             case .openCode, .openCodeGo, .grok, .gemini, .antigravity: "custom"
             }
             return UsageActivitySelection(provider: selected, windowID: fallbackWindowID)

@@ -51,7 +51,7 @@ struct StatusItemMenuTests {
         #expect(settings.keyEquivalentModifierMask == .command)
     }
 
-    @Test("About credits carry the tagline, both links and the four-provider disclaimer")
+    @Test("About credits carry the tagline, both links and the provider disclaimer")
     func aboutPanelCredits() {
         let credits = AppDelegate.aboutPanelCredits()
         let string = credits.string
@@ -59,7 +59,7 @@ struct StatusItemMenuTests {
         #expect(string.contains("A local-first usage monitor for AI coding tools."))
         #expect(string.contains("Anthropic PBC"))
         #expect(string.contains("OpenAI"))
-        #expect(string.contains("Anysphere"))
+        #expect(!string.contains("Anysphere"))
         #expect(string.contains("xAI"))
         #expect(string.contains("not affiliated with or endorsed by any of them"))
 

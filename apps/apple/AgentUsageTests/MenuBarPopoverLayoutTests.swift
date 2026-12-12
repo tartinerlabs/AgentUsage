@@ -55,7 +55,7 @@ struct MenuBarPopoverLayoutTests {
     }
 
     @Test func planWithoutSpendHasNoSourceSuffix() {
-        // Cursor has no local token cost, so nothing is scoped to a Mac.
+        // Antigravity has no local token cost, so nothing is scoped to a Mac.
         let text = Layout.planAndSpendText(planName: "Pro", today: nil, last30Days: nil, source: "all Macs", locale: enUS)
         #expect(text == "Pro plan")
     }
@@ -133,13 +133,6 @@ struct MenuBarPopoverLayoutTests {
         let now = Date()
         let cycleEnd = now.addingTimeInterval(6 * 86_400)
         let extra = ExtraUsageCost(used: 5, limit: 20, currencyCode: "USD")
-        let cycle = UsageWindow(
-            utilization: 40, resetsAt: cycleEnd, windowID: "cursor.total",
-            displayName: "Total", totalDuration: 30 * 86_400
-        )
-        let cursor = ProviderUsageSnapshot(provider: .cursor, windows: [cycle], extraUsage: extra, fetchedAt: now)
-        #expect(cursor.extraUsageCapResetsAt == cycleEnd)
-
         let weekly = UsageWindow(
             utilization: 10, resetsAt: now.addingTimeInterval(86_400), windowID: "grok.weekly",
             displayName: "Weekly", totalDuration: 7 * 86_400
@@ -153,7 +146,7 @@ struct MenuBarPopoverLayoutTests {
         let grokNoMonthly = ProviderUsageSnapshot(provider: .grok, windows: [weekly], extraUsage: extra, fetchedAt: now)
         #expect(grokNoMonthly.extraUsageCapResetsAt == nil)
 
-        let claude = ProviderUsageSnapshot(provider: .claude, windows: [cycle], extraUsage: extra, fetchedAt: now)
+        let claude = ProviderUsageSnapshot(provider: .claude, windows: [monthly], extraUsage: extra, fetchedAt: now)
         #expect(claude.extraUsageCapResetsAt == nil)
     }
 

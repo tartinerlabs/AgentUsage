@@ -338,15 +338,11 @@ struct ProviderTests {
         #expect(Provider.openCode.markAssetName == "OpenCodeProviderMark")
         #expect(Provider.openCodeGo.markAssetName == "OpenCodeProviderMark")
 
-        #expect(Provider.cursor.displayName == "Cursor")
-        #expect(Provider.cursor.iconName == "cursorarrow")
-        #expect(Provider.cursor.markAssetName == "CursorProviderMark")
-
         #expect(Provider.grok.displayName == "Grok")
         #expect(Provider.grok.iconName == "bolt.fill")
         #expect(Provider.grok.markAssetName == "GrokProviderMark")
 
-        #expect(Set(Provider.allCases.map(\.markAssetName)).count == 7)
+        #expect(Set(Provider.allCases.map(\.markAssetName)).count == 6)
         for provider in Provider.allCases {
             #expect(provider.hasMarkAsset)
         }
@@ -363,12 +359,6 @@ struct ProviderTests {
         #expect(Provider.codex.links.map(\.urlString) == [
             "https://status.openai.com",
             "https://platform.openai.com/usage",
-        ])
-
-        #expect(Provider.cursor.links.map(\.label) == ["Status", "Dashboard"])
-        #expect(Provider.cursor.links.map(\.urlString) == [
-            "https://status.cursor.com",
-            "https://cursor.com/dashboard",
         ])
 
         #expect(Provider.grok.links.map(\.label) == ["Status", "Usage", "Console"])
@@ -388,14 +378,9 @@ struct ProviderTests {
         #expect(Provider.openCodeGo.displayName == "OpenCode Go")
     }
 
-    @Test func cursorIsAnAdditiveRateWindowOnlyProvider() throws {
-        #expect(Provider.cursor.displayName == "Cursor")
-        #expect(Provider.cursor.iconName == "cursorarrow")
-        #expect(Provider.cursor.capabilities == [.rateWindows])
-        #expect(Provider.cursor.supports(.tokenCost) == false)
-
-        let data = try JSONEncoder().encode(Provider.cursor)
-        #expect(try JSONDecoder().decode(Provider.self, from: data) == .cursor)
+    @Test func cursorIsNoLongerAProvider() {
+        // Cursor became Grok Build; stored "cursor" values must not decode.
+        #expect(Provider(rawValue: "cursor") == nil)
     }
 
     @Test func grokIsAnAdditiveRateWindowAndTokenCostProvider() throws {
@@ -412,32 +397,32 @@ struct ProviderTests {
 
 @Suite("UsageActivitySelection")
 struct UsageActivitySelectionTests {
-    @Test func providerSelectionsRoundTripIncludingCursorCustomWindow() throws {
+    @Test func providerSelectionsRoundTripIncludingCustomWindow() throws {
         let selections = [
             UsageActivitySelection(provider: .claude, windowID: "session"),
             UsageActivitySelection(provider: .codex, windowID: "codex-weekly"),
-            UsageActivitySelection(provider: .cursor, windowID: "cursor.dynamic.usage-2026"),
+            UsageActivitySelection(provider: .antigravity, windowID: "antigravity.dynamic.usage-2026"),
         ]
 
         let data = try JSONEncoder().encode(selections)
         let decoded = try JSONDecoder().decode([UsageActivitySelection].self, from: data)
 
         #expect(decoded == selections)
-        #expect(decoded.last?.windowID.rawValue == "cursor.dynamic.usage-2026")
+        #expect(decoded.last?.windowID.rawValue == "antigravity.dynamic.usage-2026")
     }
 
-    @Test func mostUrgentPrefersCriticalCursorOverClaude() {
+    @Test func mostUrgentPrefersCriticalAntigravityOverClaude() {
         let now = Date()
         let snapshots = [
             snapshot(provider: .claude, utilization: 45, resetsIn: 3_600, now: now, type: .session),
             snapshot(provider: .codex, utilization: 72, resetsIn: 3_600, now: now, type: .codexFiveHour),
-            snapshot(provider: .cursor, utilization: 92, resetsIn: 86_400, now: now, windowID: "cursor.monthly"),
+            snapshot(provider: .antigravity, utilization: 92, resetsIn: 86_400, now: now, windowID: "antigravity.monthly"),
         ]
 
         let selection = UsageActivitySelection.mostUrgent(in: snapshots, now: now)
 
-        #expect(selection?.provider == .cursor)
-        #expect(selection?.windowID.rawValue == "cursor.monthly")
+        #expect(selection?.provider == .antigravity)
+        #expect(selection?.windowID.rawValue == "antigravity.monthly")
     }
 
     @Test func mostUrgentIgnoresExpiredWindowsAndSkipsGrok() {
@@ -483,24 +468,24 @@ struct UsageActivitySelectionTests {
             type: .codexFiveHour,
             lastUsedAt: now.addingTimeInterval(-3_600)
         )
-        let cursor = snapshot(
-            provider: .cursor,
+        let antigravity = snapshot(
+            provider: .antigravity,
             utilization: 92,
             resetsIn: 86_400,
             now: now,
-            windowID: "cursor.monthly",
+            windowID: "antigravity.monthly",
             lastUsedAt: now.addingTimeInterval(-60)
         )
 
         let preferred = UsageActivitySelection(provider: .claude, windowID: "session")
         let glances = UsageActivitySelection.glanceWindows(
-            in: [cursor, claude, codex],
+            in: [antigravity, claude, codex],
             preferring: preferred,
             now: now
         )
 
-        #expect(glances.map(\.provider) == [.cursor, .codex, .claude])
-        #expect(glances.first?.window.windowID.rawValue == "cursor.monthly")
+        #expect(glances.map(\.provider) == [.antigravity, .codex, .claude])
+        #expect(glances.first?.window.windowID.rawValue == "antigravity.monthly")
         #expect(glances.last?.window.windowID.rawValue == "session")
         #expect(glances.contains { $0.provider == .grok } == false)
     }
@@ -508,12 +493,12 @@ struct UsageActivitySelectionTests {
     @Test func sortedByRecencyPutsDatedActivityFirstAndBreaksTiesCanonically() {
         let now = Date()
         let grok = ProviderUsageSnapshot(provider: .grok, windows: [], fetchedAt: now)
-        let cursor = snapshot(
-            provider: .cursor,
+        let antigravity = snapshot(
+            provider: .antigravity,
             utilization: 91,
             resetsIn: 3_600,
             now: now,
-            windowID: "cursor.monthly",
+            windowID: "antigravity.monthly",
             lastUsedAt: now.addingTimeInterval(-3_600)
         )
         let claude = snapshot(
@@ -533,22 +518,22 @@ struct UsageActivitySelectionTests {
         )
 
         let ordered = UsageActivitySelection.sortedByRecency(
-            [grok, cursor, expiredCodex, claude],
+            [grok, antigravity, expiredCodex, claude],
             now: now
         )
 
-        #expect(ordered.map(\.provider) == [.claude, .cursor, .codex, .grok])
+        #expect(ordered.map(\.provider) == [.claude, .antigravity, .codex, .grok])
     }
 
     @Test func sortedByRecencyUsesLiveUtilizationWhenActivityIsUnknown() {
         let now = Date()
         let grok = ProviderUsageSnapshot(provider: .grok, windows: [], fetchedAt: now)
-        let cursor = snapshot(
-            provider: .cursor,
+        let antigravity = snapshot(
+            provider: .antigravity,
             utilization: 91,
             resetsIn: 86_400,
             now: now,
-            windowID: "cursor.monthly"
+            windowID: "antigravity.monthly"
         )
         let claude = snapshot(
             provider: .claude,
@@ -566,21 +551,21 @@ struct UsageActivitySelectionTests {
         )
 
         let ordered = UsageActivitySelection.sortedByRecency(
-            [grok, cursor, expiredCodex, claude],
+            [grok, antigravity, expiredCodex, claude],
             now: now
         )
 
-        #expect(ordered.map(\.provider) == [.cursor, .claude, .codex, .grok])
+        #expect(ordered.map(\.provider) == [.antigravity, .claude, .codex, .grok])
     }
 
     @Test func sortedByRecencyPrefersSoonerResetWhenUtilizationTies() {
         let now = Date()
-        let cursor = snapshot(
-            provider: .cursor,
+        let antigravity = snapshot(
+            provider: .antigravity,
             utilization: 80,
             resetsIn: 86_400,
             now: now,
-            windowID: "cursor.monthly"
+            windowID: "antigravity.monthly"
         )
         let claude = snapshot(
             provider: .claude,
@@ -590,20 +575,20 @@ struct UsageActivitySelectionTests {
             type: .session
         )
 
-        let ordered = UsageActivitySelection.sortedByRecency([cursor, claude], now: now)
+        let ordered = UsageActivitySelection.sortedByRecency([antigravity, claude], now: now)
 
-        #expect(ordered.map(\.provider) == [.claude, .cursor])
+        #expect(ordered.map(\.provider) == [.claude, .antigravity])
     }
 
     @Test func sortedByUrgencyPutsLiveQuotaBeforeEmptyWindowsAndBreaksTiesCanonically() {
         let now = Date()
         let grok = ProviderUsageSnapshot(provider: .grok, windows: [], fetchedAt: now)
-        let cursor = snapshot(
-            provider: .cursor,
+        let antigravity = snapshot(
+            provider: .antigravity,
             utilization: 91,
             resetsIn: 3_600,
             now: now,
-            windowID: "cursor.monthly"
+            windowID: "antigravity.monthly"
         )
         let claude = snapshot(
             provider: .claude,
@@ -621,11 +606,11 @@ struct UsageActivitySelectionTests {
         )
 
         let ordered = UsageActivitySelection.sortedByUrgency(
-            [grok, cursor, expiredCodex, claude],
+            [grok, antigravity, expiredCodex, claude],
             now: now
         )
 
-        #expect(ordered.map(\.provider) == [.claude, .cursor, .codex, .grok])
+        #expect(ordered.map(\.provider) == [.claude, .antigravity, .codex, .grok])
     }
 
     @Test func primaryWindowFallsBackToMostUrgentWhenPreferredIsExpired() {
@@ -1507,13 +1492,13 @@ struct PaceTests {
 
     // MARK: Minimum elapsed floor
 
-    @Test func cursorEarlyInTheMonthIsTooEarlyToEstimate() {
-        // The spec's Cursor mock: 45% used, 19% of the month elapsed.
+    @Test func antigravityEarlyInTheMonthIsTooEarlyToEstimate() {
+        // A monthly quota mock: 45% used, 19% of the month elapsed.
         let month: TimeInterval = 30 * day
         let window = UsageWindow(
             utilization: 45,
             resetsAt: now.addingTimeInterval(month * 0.81),
-            windowID: "cursor-monthly",
+            windowID: "antigravity-monthly",
             displayName: "Month",
             totalDuration: month
         )
@@ -1723,7 +1708,7 @@ struct UsageVerdictTests {
             snapshot(.claude, [window("session", utilization: 20, elapsed: 0.5)]),
             snapshot(.codex, [window("weekly", utilization: 10, elapsed: 0.6)]),
             // 45% used with 19% elapsed: too early to estimate, so still green.
-            snapshot(.cursor, [window("month", utilization: 45, elapsed: 0.19, duration: 30 * 24 * hours)]),
+            snapshot(.antigravity, [window("month", utilization: 45, elapsed: 0.19, duration: 30 * 24 * hours)]),
         ], asOf: now)
         guard case .allClear = verdict else { Issue.record("Expected allClear, got \(verdict)"); return }
         #expect(verdict.pace == .onTrack)
@@ -1848,7 +1833,7 @@ struct UsageWindowLimitNameTests {
         #expect(scopedWeek.limitName == "Week, Opus")
 
         let unknown = UsageWindow(
-            utilization: 5, resetsAt: Date(), windowID: "cursor.total",
+            utilization: 5, resetsAt: Date(), windowID: "antigravity.total",
             displayName: "Total usage", totalDuration: 0
         )
         #expect(unknown.limitName == "Total usage")

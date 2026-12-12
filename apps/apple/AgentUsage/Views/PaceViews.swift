@@ -191,13 +191,6 @@ private enum PaceViewsPreviewData {
         fetchedAt: now
     )
 
-    static let cursor = ProviderUsageSnapshot(
-        provider: .cursor,
-        windows: [window("total", "Total usage", utilization: 45, elapsed: 0.19, hours: 720)],
-        planName: "Pro",
-        fetchedAt: now
-    )
-
     static let grok = ProviderUsageSnapshot(
         provider: .grok,
         windows: [window("grokWeekly", "Weekly limit", utilization: 100, elapsed: 0.69, hours: 168)],
@@ -205,7 +198,7 @@ private enum PaceViewsPreviewData {
         fetchedAt: now
     )
 
-    static let all = [claude, codex, cursor, grok]
+    static let all = [claude, codex, grok]
 
     static let extraUsage = window("session", "Current session", utilization: 112, elapsed: 0.8, hours: 5)
 }
@@ -215,7 +208,6 @@ private enum PaceViewsPreviewData {
     VStack(alignment: .leading, spacing: 20) {
         VerdictView(verdict: UsageCalculations.verdict(for: [data.claude, data.codex], asOf: data.now), now: data.now)
         VerdictView(verdict: UsageCalculations.verdict(for: data.all, asOf: data.now), now: data.now)
-        VerdictView(verdict: UsageCalculations.verdict(for: [data.codex, data.cursor], asOf: data.now), now: data.now)
         VerdictView(verdict: .limitReached(provider: .claude, window: data.extraUsage), now: data.now)
         VerdictView(verdict: .noData, now: data.now, font: .title3)
     }

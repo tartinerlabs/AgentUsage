@@ -229,12 +229,6 @@ final class UsageViewModel {
            case .serverError(let code) = googleError, (500...599).contains(code) {
             return code
         }
-        if let cursorError = error as? CursorUsageService.CursorError {
-            switch cursorError {
-            case .serverError(let code) where (500...599).contains(code): return code
-            default: return nil
-            }
-        }
         #endif
         return nil
     }
@@ -273,10 +267,6 @@ final class UsageViewModel {
         if let googleError = error as? GoogleUsageService.UsageError,
            case .rateLimited(let retryAfter) = googleError {
             return retryAfter ?? Constants.rateLimitCooldownFallback
-        }
-        if let cursorError = error as? CursorUsageService.CursorError,
-           case .rateLimited = cursorError {
-            return Constants.rateLimitCooldownFallback
         }
         #endif
         return nil
@@ -1069,7 +1059,7 @@ extension UsageViewModel {
             return .skipped
         }
         // Rate-limit cooldowns are per provider and checked inside each arm, so a
-        // throttled Claude endpoint never stops Codex, Cursor, or Grok from refreshing.
+        // throttled Claude endpoint never stops Codex or Grok from refreshing.
         // Gate the batch on when it last RAN, not on Claude's success. This keeps the
         // debounce while ensuring Claude's outcome never decides whether the other
         // providers may refresh.
@@ -1412,7 +1402,7 @@ extension UsageViewModel {
     // MARK: - Spend
 
     /// Providers on the Spend screen: those that report token cost and have
-    /// local usage for the Macs `usageSource` selects. Cursor has no token cost.
+    /// local usage for the Macs `usageSource` selects.
     var spendProviders: [Provider] {
         Provider.allCases.filter { provider in
             provider.supports(.tokenCost) && providerDetail(for: provider)?.hasTokenUsage == true
@@ -2016,7 +2006,7 @@ extension UsageViewModel {
     }
 
     #if os(macOS)
-    /// Refresh per-provider detail: Codex/Cursor/Grok rate-limit windows plus
+    /// Refresh per-provider detail: Codex/Grok rate-limit windows plus
     /// Claude/Codex/Grok token detail (today/yesterday/30-day, per-model, daily trend).
     private func refreshProviderUsage() async {
         for (provider, service) in providerUsageServices {

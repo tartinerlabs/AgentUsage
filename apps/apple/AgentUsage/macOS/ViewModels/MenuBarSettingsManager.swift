@@ -94,7 +94,6 @@ final class MenuBarSettingsManager {
         case .claude: [.session, .opus].map(id)
         case .codex: [.codexFiveHour, .codexWeekly].map(id)
         case .openCode, .openCodeGo: [.openCodeGoFiveHour, .openCodeGoWeekly].map(id)
-        case .cursor: ["cursor.total"]
         // SuperGrok reports a weekly pool; the monthly window appears only without one.
         case .grok: [id(.grokWeekly), "grok.monthly"]
         case .gemini, .antigravity: [] // Model quota IDs are discovered from the account.
