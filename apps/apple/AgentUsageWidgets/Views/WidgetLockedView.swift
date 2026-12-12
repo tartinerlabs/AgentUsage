@@ -85,7 +85,7 @@ struct WidgetLockedHomeView: View {
                 Spacer(minLength: 8)
                 WidgetSampleTag()
             }
-            sampleRows
+            WidgetSampleRows(entry: entry)
             Spacer(minLength: 0)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Widgets are part of Agent Usage Pro")
@@ -100,11 +100,13 @@ struct WidgetLockedHomeView: View {
     }
 }
 
-/// The large widget's own full-width rows, so the sample lines up with the
-/// header and footer the way the unlocked large widget does.
-private extension WidgetLockedHomeView {
-    @ViewBuilder
-    var sampleRows: some View {
+/// The first provider's windows as the Large widget's full-width rows, so a
+/// sample or placeholder lines up with its header the way the unlocked Large
+/// widget does.
+struct WidgetSampleRows: View {
+    let entry: WidgetEntry
+
+    var body: some View {
         if let glance = entry.glanceWindows.first {
             let others = entry.liveWindows(for: glance.provider)
                 .filter { $0.windowID != glance.window.windowID }

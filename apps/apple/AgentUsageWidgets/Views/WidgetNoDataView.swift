@@ -47,10 +47,17 @@ struct WidgetNoDataView: View {
                 WidgetProviderIdentity(provider: provider, font: .widgetFootnote)
             }
             Spacer(minLength: 4)
-            Image(systemName: copy.iconName)
-                .font(.title2)
-                .foregroundStyle(.secondary)
+            // A redacted gauge in place of the figure the widget will show.
+            if let usage = Self.placeholderEntry.selectedWindow {
+                VStack(alignment: .leading, spacing: 6) {
+                    WidgetPercentText(usage: usage, style: .title)
+                    WidgetRedactablePaceBar(usage: usage, now: .now)
+                }
+                .redacted(reason: .placeholder)
+                .opacity(0.6)
                 .accessibilityHidden(true)
+                Spacer(minLength: 4)
+            }
             Text(copy.title)
                 .font(.headline)
             Text(copy.hint)
@@ -62,31 +69,68 @@ struct WidgetNoDataView: View {
         .accessibilityUnavailableState(provider: provider, copy: copy)
     }
 
+    /// The message, then a placeholder of the widget it stands in for:
+    /// redacted rows with empty bars, so the space shows what will appear
+    /// without passing for real numbers.
     private var horizontal: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let provider {
+        VStack(alignment: .leading, spacing: family == .systemLarge ? 10 : 12) {
+            if family == .systemLarge {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Usage")
+                        .font(.headline)
+                    Spacer(minLength: 8)
+                    if let provider {
+                        WidgetProviderIdentity(provider: provider, font: .widgetFootnote)
+                    }
+                }
+            } else if let provider {
                 WidgetProviderIdentity(provider: provider, font: .widgetFootnote)
             }
-            Spacer(minLength: 0)
-            HStack(spacing: 12) {
-                Image(systemName: copy.iconName)
-                    .font(.title2)
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(copy.title)
-                        .font(.subheadline)
-                        .fontWeight(.semibold)
-                    Text(copy.hint)
-                        .font(.widgetCaption)
-                        .foregroundStyle(.secondary)
+            message
+
+            Group {
+                if family == .systemLarge {
+                    // Two groups fill the Large widget the way real usage does.
+                    VStack(alignment: .leading, spacing: 10) {
+                        WidgetSampleRows(entry: Self.placeholderEntry)
+                        WidgetSampleRows(entry: Self.placeholderEntry)
+                    }
+                } else {
+                    MediumWidgetView(entry: Self.placeholderEntry)
                 }
             }
+            .redacted(reason: .placeholder)
+            .opacity(0.6)
+            .accessibilityHidden(true)
+
             Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityUnavailableState(provider: provider, copy: copy)
+    }
+
+    private var message: some View {
+        HStack(spacing: 12) {
+            Image(systemName: copy.iconName)
+                .font(.title2)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(copy.title)
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+                Text(copy.hint)
+                    .font(.widgetCaption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// Only ever drawn redacted, so its numbers never show.
+    private static var placeholderEntry: WidgetEntry {
+        WidgetEntry(date: .now, snapshots: [WidgetTimelineLoader.gallerySample(now: .now)])
     }
 
     // MARK: - Accessory families
