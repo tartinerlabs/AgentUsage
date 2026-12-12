@@ -26,8 +26,17 @@ struct SpendView: View {
     private static let usd = FloatingPointFormatStyle<Double>.Currency(code: "USD").presentation(.narrow)
     private static let usdWhole = usd.precision(.fractionLength(0))
 
+    /// Pushed by value so the split view's detail path holds it, and picking
+    /// another sidebar row can pop it.
+    private enum Destination: Hashable {
+        case wrapped
+    }
+
     var body: some View {
         content
+            .navigationDestination(for: Destination.self) { _ in
+                wrappedDestination
+            }
             .navigationTitle("Spend")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
@@ -396,14 +405,26 @@ struct SpendView: View {
     // MARK: Year in review
 
     @ViewBuilder
+    private var wrappedDestination: some View {
+        #if os(macOS)
+        if let wrapped {
+            WrappedView(summary: wrapped)
+                .navigationTitle("\(String(wrapped.year)) Wrapped")
+        }
+        #else
+        if let wrapped = viewModel.syncedWrapped {
+            WrappedView(summary: wrapped.summary, sourceName: wrapped.deviceName)
+                .navigationTitle("\(String(wrapped.summary.year)) Wrapped")
+        }
+        #endif
+    }
+
+    @ViewBuilder
     private var yearInReviewSection: some View {
         #if os(macOS)
         if let wrapped {
             Section {
-                NavigationLink {
-                    WrappedView(summary: wrapped)
-                        .navigationTitle("\(String(wrapped.year)) Wrapped")
-                } label: {
+                NavigationLink(value: Destination.wrapped) {
                     Label {
                         Text("\(String(wrapped.year)) Wrapped")
                         Text("Your coding agent year")
@@ -419,10 +440,7 @@ struct SpendView: View {
         let note = updateNote(for: .yearInReview)
         if let wrapped = viewModel.syncedWrapped {
             Section {
-                NavigationLink {
-                    WrappedView(summary: wrapped.summary, sourceName: wrapped.deviceName)
-                        .navigationTitle("\(String(wrapped.summary.year)) Wrapped")
-                } label: {
+                NavigationLink(value: Destination.wrapped) {
                     Label {
                         Text("\(String(wrapped.summary.year)) Wrapped")
                         Text("Your coding agent year, from \(wrapped.deviceName)")

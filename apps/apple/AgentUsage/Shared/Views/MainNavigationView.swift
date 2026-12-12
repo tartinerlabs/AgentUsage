@@ -165,6 +165,9 @@ enum NavigationTarget: Hashable, RawRepresentable {
 struct MainNavigationView: View {
     @Environment(UsageViewModel.self) private var viewModel
     @AppStorage("selectedMainWindowTab") private var selection: NavigationTarget = .section(.dashboard)
+    /// The split view's detail stack. Cleared whenever the sidebar selection
+    /// changes, so a pushed view never outlives the row that opened it.
+    @State private var detailPath = NavigationPath()
 
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -313,12 +316,15 @@ struct MainNavigationView: View {
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
         } detail: {
-            NavigationStack {
+            // `.id` alone doesn't pop the detail column on iPad: the split view
+            // keeps the pushed view, so the path is cleared explicitly too.
+            NavigationStack(path: $detailPath) {
                 destination(for: tabSelection.wrappedValue)
             }
-            // A fresh stack per destination, so a pushed view never outlives
-            // the sidebar row that opened it.
             .id(tabSelection.wrappedValue)
+        }
+        .onChange(of: tabSelection.wrappedValue) {
+            detailPath = NavigationPath()
         }
     }
 

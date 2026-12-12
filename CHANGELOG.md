@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Count Codex and Grok Build in Year in review alongside Claude Code, and call it Wrapped rather than Claude Wrapped
 - Stop the Wrapped share image cutting off its footer
+- Close Wrapped on iPad when you pick another section in the sidebar, instead of leaving it on screen
 - Tell iPhone and iPad which Mac needs an Agent Usage update, next to the features it affects: Spend, Year in review, newer providers and the Macs list in Settings; everything else keeps working
 - Size the menu bar popover to its content as provider groups open and close, instead of scrolling once it reached a fixed height
 - Point Pro refunds to Apple's Report a Problem, from Settings on iPhone and iPad and from the privacy policy
