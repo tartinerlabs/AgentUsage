@@ -2,11 +2,11 @@
 //  WidgetFreshnessLabel.swift
 //  AgentUsageWidgets
 //
-//  Mirrors the app's `LastUpdatedLabel`: a compact "Updated X ago" that gains
-//  a clock glyph once the data is stale. It stays secondary grey, because
-//  orange and red mean pace. Widgets have no live view
-//  model to tell them they are offline, so staleness is derived purely from how
-//  long ago the Mac published the snapshot.
+//  Where the numbers come from and how fresh they are: "From your Mac, 2 min.
+//  ago", or once stale, the absolute "From your Mac, as of 2:10 pm" with a
+//  clock glyph. It stays secondary grey, because orange and red mean pace.
+//  Widgets have no live view model to tell them they are offline, so staleness
+//  is derived purely from how long ago the Mac published the snapshot.
 //
 
 import AgentUsageKit
@@ -31,16 +31,17 @@ struct WidgetFreshnessLabel: View {
         entry.isStale(fetchedAt: resolvedFetchedAt)
     }
 
-    private var lastUpdated: String {
-        entry.lastUpdatedDescription(for: resolvedFetchedAt)
+    private var text: String {
+        "From your Mac, \(entry.lastUpdatedDescription(for: resolvedFetchedAt))"
     }
 
     var body: some View {
         HStack(spacing: 3) {
             if isStale {
                 Image(systemName: "clock.arrow.circlepath")
+                    .imageScale(.small)
             }
-            Text("Updated \(lastUpdated)")
+            Text(text)
         }
         .font(font)
         // Freshness is neutral: orange and red belong to pace.
@@ -48,6 +49,6 @@ struct WidgetFreshnessLabel: View {
         .lineLimit(1)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(isStale ? "Showing stale data" : "Last updated")
-        .accessibilityValue("Updated \(lastUpdated)")
+        .accessibilityValue(text)
     }
 }

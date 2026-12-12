@@ -13,9 +13,12 @@ struct WidgetEntry: TimelineEntry {
     let provider: AgentUsageKit.Provider?
     let providerSnapshot: ProviderUsageSnapshot?
     let selection: UsageActivitySelection?
+    /// Whether the user picked a window, rather than the widget following the
+    /// most urgent one. Only a picked window pins its provider first.
+    let isConfigured: Bool
 
     /// How old a snapshot may be before the widget flags it.
-    private static let staleThreshold: TimeInterval = 45 * 60
+    static let staleThreshold: TimeInterval = 45 * 60
 
     init(
         date: Date,
@@ -27,6 +30,7 @@ struct WidgetEntry: TimelineEntry {
         let resolvedSelection = selection
             ?? UsageActivitySelection.mostUrgent(in: snapshots, now: date)
         self.selection = resolvedSelection
+        isConfigured = selection != nil
         provider = resolvedSelection?.provider
         providerSnapshot = resolvedSelection.flatMap { resolved in
             snapshots.first { $0.provider == resolved.provider }
@@ -49,12 +53,52 @@ struct WidgetEntry: TimelineEntry {
     }
 
     /// One live window per provider with quota data, most recently used first.
+    /// A configured provider is pinned first; the rest keep their order.
     var glanceWindows: [WidgetGlanceWindow] {
-        UsageActivitySelection.glanceWindows(
+        var glances = UsageActivitySelection.glanceWindows(
             in: snapshots,
             preferring: selection,
             now: date
         )
+        if isConfigured, let provider = selection?.provider,
+           let index = glances.firstIndex(where: { $0.provider == provider }) {
+            glances.insert(glances.remove(at: index), at: 0)
+        }
+        return glances
+    }
+
+    /// Another live window of `provider` that stops work while `window` still
+    /// has headroom: at its limit (or locked) and not on paid extra usage.
+    func blockingWindow(for window: UsageWindow, provider: AgentUsageKit.Provider?) -> UsageWindow? {
+        WidgetPace.blockingWindow(among: liveWindows(for: provider), excluding: window, now: date)
+    }
+
+    /// The glance status for `window` as of this entry: stale when its
+    /// snapshot is, and "<Week> limit reached" when another window of the same
+    /// provider blocks work and is not already on screen (`shown`).
+    func pace(
+        for window: UsageWindow,
+        provider: AgentUsageKit.Provider?,
+        fetchedAt: Date?,
+        shown: [UsageWindow] = []
+    ) -> WidgetPace {
+        let pace = WidgetPace(
+            usage: window,
+            now: date,
+            isStale: isStale(fetchedAt: fetchedAt),
+            fetchedAt: fetchedAt
+        )
+        guard [.lasts, .noForecast, .runsOut].contains(pace.kind),
+              let blocker = blockingWindow(for: window, provider: provider),
+              !shown.contains(where: { $0.id == blocker.id }) else {
+            return pace
+        }
+        return .blocked(by: blocker, base: pace, now: date)
+    }
+
+    /// The selected window's status, for Small and the Lock Screen.
+    func selectedPace(for window: UsageWindow) -> WidgetPace {
+        pace(for: window, provider: provider, fetchedAt: providerSnapshot?.fetchedAt)
     }
 
     /// Why a selected or summary presentation has no trustworthy value.
@@ -81,8 +125,13 @@ struct WidgetEntry: TimelineEntry {
         isStale(fetchedAt: providerSnapshot?.fetchedAt)
     }
 
+    /// The one freshness phrase: "just now", "2 min. ago" while fresh, and the
+    /// absolute "as of 2:10 pm" once stale, so it never reads as recent.
     func lastUpdatedDescription(for fetchedAt: Date?) -> String {
         guard let fetchedAt else { return "never" }
+        if isStale(fetchedAt: fetchedAt) {
+            return "as of \(fetchedAt.formatted(date: .omitted, time: .shortened))"
+        }
         if date.timeIntervalSince(fetchedAt) < 60 { return "just now" }
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .abbreviated

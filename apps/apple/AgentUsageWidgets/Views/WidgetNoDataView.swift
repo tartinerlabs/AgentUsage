@@ -40,21 +40,23 @@ struct WidgetNoDataView: View {
 
     // MARK: - System families
 
+    /// One left edge: glyph, title, and hint stacked, not a hanging `Label`.
     private var compact: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 4) {
             if let provider {
-                WidgetProviderIdentity(provider: provider, font: .widgetCaption)
+                WidgetProviderIdentity(provider: provider, font: .widgetFootnote)
             }
             Spacer(minLength: 4)
-            VStack(alignment: .leading, spacing: 4) {
-                unavailableLabel
-                    .font(.headline)
-                Text(copy.hint)
-                    .font(.widgetCaption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.leading)
-            }
-            Spacer(minLength: 4)
+            Image(systemName: copy.iconName)
+                .font(.title2)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(copy.title)
+                .font(.headline)
+            Text(copy.hint)
+                .font(.widgetCaption)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.leading)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .accessibilityUnavailableState(provider: provider, copy: copy)
@@ -63,7 +65,7 @@ struct WidgetNoDataView: View {
     private var horizontal: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let provider {
-                WidgetProviderIdentity(provider: provider, font: .headline)
+                WidgetProviderIdentity(provider: provider, font: .widgetFootnote)
             }
             Spacer(minLength: 0)
             HStack(spacing: 12) {
@@ -87,29 +89,23 @@ struct WidgetNoDataView: View {
         .accessibilityUnavailableState(provider: provider, copy: copy)
     }
 
-    private var unavailableLabel: some View {
-        Label(copy.title, systemImage: copy.iconName)
-            .foregroundStyle(.primary)
-    }
-
     // MARK: - Accessory families
 
+    /// No gauge, so it can't pass for 0%: the standard accessory background,
+    /// the reason's glyph, and a dash.
     private var circular: some View {
-        Gauge(value: 0) {
-            Group {
-                if let provider {
-                    ProviderIcon(provider, size: 12)
-                } else {
-                    Image(systemName: "chart.bar.xaxis")
-                }
+        ZStack {
+            AccessoryWidgetBackground()
+            VStack(spacing: 1) {
+                Image(systemName: copy.iconName)
+                    .font(.caption)
+                Text("–")
+                    .font(.body)
+                    .fontDesign(.rounded)
+                    .fontWeight(.bold)
             }
-            .accessibilityHidden(true)
-        } currentValueLabel: {
-            Image(systemName: copy.iconName)
-                .font(.widgetCaption)
+            .widgetAccentable()
         }
-        .gaugeStyle(.accessoryCircular)
-        .widgetAccentable()
         .accessibilityUnavailableState(provider: provider, copy: copy)
     }
 
@@ -126,21 +122,19 @@ struct WidgetNoDataView: View {
             Text(copy.hint)
                 .font(.widgetCaption2)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
+                // Without a provider row the hint has room for a second line.
+                .lineLimit(provider == nil ? 2 : 1)
+                .minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityUnavailableState(provider: provider, copy: copy)
     }
 
+    /// One sentence that names the app when no provider is known:
+    /// "Agent Usage: No data", "Claude: Awaiting refresh".
     private var inline: some View {
-        Group {
-            if let provider {
-                Text("\(provider.markImage) \(provider.displayName): \(copy.inlineTitle)")
-            } else {
-                Text(copy.inlineTitle)
-            }
-        }
-        .accessibilityUnavailableState(provider: provider, copy: copy)
+        Text("\(provider?.displayName ?? "Agent Usage"): \(copy.inlineTitle)")
+            .accessibilityUnavailableState(provider: provider, copy: copy)
     }
 
     private var copy: WidgetUnavailableCopy {
@@ -148,23 +142,23 @@ struct WidgetNoDataView: View {
         case .noData:
             WidgetUnavailableCopy(
                 title: "No usage data",
-                inlineTitle: "no data",
+                inlineTitle: "No data",
                 hint: "Open Agent Usage on your Mac",
                 iconName: "chart.bar.xaxis"
             )
         case .windowUnavailable:
             WidgetUnavailableCopy(
                 title: "Window unavailable",
-                inlineTitle: "window unavailable",
+                inlineTitle: "Window unavailable",
                 hint: "Choose another usage window",
                 iconName: "questionmark.circle"
             )
         case .awaitingRefresh:
             WidgetUnavailableCopy(
                 title: "Awaiting refresh",
-                inlineTitle: "awaiting refresh",
+                inlineTitle: "Awaiting refresh",
                 hint: "Open Agent Usage on your Mac",
-                iconName: "arrow.clockwise"
+                iconName: "arrow.clockwise.circle.fill"
             )
         }
     }

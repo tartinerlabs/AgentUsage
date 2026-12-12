@@ -28,7 +28,8 @@ struct LiveActivityPinMenu: View {
         Menu {
             if manager.isRunning {
                 Section(pinnedSectionTitle) {
-                    Button("Stop Live Activity", systemImage: "pin.slash", role: .destructive) {
+                    // Not destructive: stopping ends a display and deletes nothing.
+                    Button("Stop pinning", systemImage: "pin.slash") {
                         stop()
                     }
                 }
@@ -79,6 +80,7 @@ struct LiveActivityPinMenu: View {
         Menu {
             ForEach(Self.eligibleWindows(in: snapshot, now: now)) { window in
                 let selection = UsageActivitySelection(provider: snapshot.provider, windowID: window.windowID)
+                let isPinnable = Self.isPinnable(window, now: now)
                 Button {
                     activate(selection)
                 } label: {
@@ -87,8 +89,9 @@ struct LiveActivityPinMenu: View {
                     } else {
                         Text(window.limitName)
                     }
-                    Text(subtitle(for: window))
+                    Text(isPinnable ? subtitle(for: window) : tooLongSubtitle(for: window))
                 }
+                .disabled(!isPinnable)
             }
         } label: {
             Label {
@@ -108,6 +111,11 @@ struct LiveActivityPinMenu: View {
         return "\(value) · \(words)"
     }
 
+    /// "Resets Thu 09:00. Too long to pin; add a widget".
+    private func tooLongSubtitle(for window: UsageWindow) -> String {
+        "\(window.resetClockText(at: now)). Too long to pin; add a widget"
+    }
+
     private var pinnedSectionTitle: String {
         guard let selection = manager.activeSelection else { return "On Lock Screen" }
         let windowName = manager.activeWindowDisplayName ?? selection.windowID.rawValue
@@ -125,9 +133,18 @@ struct LiveActivityPinMenu: View {
         snapshots.filter { !eligibleWindows(in: $0, now: now).isEmpty }
     }
 
-    /// The windows a Live Activity can follow: those that have not reset yet.
+    /// The windows the menu lists: those that have not reset yet. Only the
+    /// `isPinnable` ones are enabled; the rest show why they cannot be pinned.
     static func eligibleWindows(in snapshot: ProviderUsageSnapshot, now: Date) -> [UsageWindow] {
         snapshot.windows.filter { !$0.isExpired(from: now) }
+    }
+
+    /// Whether a Live Activity can follow `window` to its reset: the same
+    /// eight-hour rule as auto-pin (`UsageWaitingRoom.liveActivityMaxDuration`),
+    /// because iOS ends a Live Activity after about eight hours.
+    static func isPinnable(_ window: UsageWindow, now: Date) -> Bool {
+        guard window.hasResetDate, !window.isExpired(from: now) else { return false }
+        return window.resetsAt.timeIntervalSince(now) <= UsageWaitingRoom.liveActivityMaxDuration
     }
 
     // MARK: - Actions

@@ -119,6 +119,58 @@ extension UsageWindow {
         return pace.label
     }
 
+    /// Whether the pace rests on a projection at `now`: enough of the window has
+    /// elapsed (`minimumElapsedFractionForEstimate`) to say whether it lasts.
+    /// False exactly when `paceLabel(at:)` reads "No estimate" or "Too early to
+    /// estimate" for a green window, and for a window past its reset. Glance
+    /// surfaces draw a green check only when this is true.
+    public func hasProjection(at now: Date) -> Bool {
+        guard let fraction = elapsedFraction(at: now) else { return false }
+        return fraction >= Self.minimumElapsedFractionForEstimate
+    }
+
+    /// Run-out phrase for a window that `runsOutEarly`: "Runs out 3:40 pm" today,
+    /// "Runs out Fri" within the coming week, "Runs out 1 Jan" after that.
+    /// `approximate` reads "Runs out about 3:40 pm" (the Live Activity's wording).
+    /// nil unless `pace(at:)` is `.runsOutEarly`.
+    public func runOutText(
+        at now: Date,
+        approximate: Bool = false,
+        calendar: Calendar = .current,
+        locale: Locale = .current
+    ) -> String? {
+        guard pace(at: now) == .runsOutEarly, let runOut = projectedRunOut(at: now) else { return nil }
+        let clock = Self.runOutClockLabel(for: runOut, now: now, calendar: calendar, locale: locale)
+        return approximate ? "Runs out about \(clock)" : "Runs out \(clock)"
+    }
+
+    /// Clock label of a projected run-out without a verb: the time alone today,
+    /// the weekday alone within the coming week, and the date alone after that.
+    public static func runOutClockLabel(
+        for runOut: Date,
+        now: Date,
+        calendar: Calendar = .current,
+        locale: Locale = .current
+    ) -> String {
+        var style: Date.FormatStyle
+        let days = calendar.dateComponents(
+            [.day],
+            from: calendar.startOfDay(for: now),
+            to: calendar.startOfDay(for: runOut)
+        ).day ?? 0
+        if days == 0 {
+            style = Date.FormatStyle(date: .omitted, time: .shortened)
+        } else if abs(days) < 7 {
+            style = Date.FormatStyle().weekday(.abbreviated)
+        } else {
+            style = Date.FormatStyle().day().month(.abbreviated)
+        }
+        style.calendar = calendar
+        style.timeZone = calendar.timeZone
+        style.locale = locale
+        return runOut.formatted(style)
+    }
+
     // MARK: Reset clock text
 
     /// Absolute reset phrase: "Resets 4:52 pm", "Resets Thu 9 am", "Resets 1 Jan".

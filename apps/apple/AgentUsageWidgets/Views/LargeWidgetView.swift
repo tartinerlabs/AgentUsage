@@ -7,100 +7,107 @@ import SwiftUI
 import AgentUsageKit
 import WidgetKit
 
+/// Every provider as a group: the glance window first, then as many of the
+/// provider's other windows as fit.
 struct LargeWidgetView: View {
+    /// The most further windows any layout tries; each extra one adds a
+    /// candidate layout for `ViewThatFits`.
+    private static let maxSecondaryWindows = 6
+
     let entry: WidgetEntry
 
     var body: some View {
         let glances = entry.glanceWindows
-        if glances.count >= 2 {
-            overview(glances)
-        } else if let glance = glances.first {
-            singleProvider(
-                windows: entry.liveWindows(for: glance.provider),
-                provider: glance.provider,
-                fetchedAt: glance.fetchedAt
-            )
-        } else {
+        if glances.isEmpty {
             WidgetNoDataView(reason: entry.unavailableReason, provider: entry.provider)
-        }
-    }
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                header(glances)
 
-    private func overview(_ glances: [WidgetGlanceWindow]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let fetchedAt = glances.map(\.fetchedAt).max(), entry.isStale(fetchedAt: fetchedAt) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Spacer(minLength: 0)
-                    WidgetFreshnessLabel(entry: entry, fetchedAt: fetchedAt, font: .widgetCaption)
+                // Graded fallback: drop further windows one at a time, last
+                // provider first, until the groups fit, rather than all at once.
+                let budget = min(secondaryWindowCount(glances), Self.maxSecondaryWindows)
+                ViewThatFits(in: .vertical) {
+                    ForEach((0...budget).reversed(), id: \.self) { count in
+                        providerList(glances, secondaryBudget: count)
+                    }
                 }
             }
-
-            // Large adds a second layer of the same content (HIG: larger sizes
-            // support additional layers). Smaller phones fall back to one
-            // window per provider rather than clipping.
-            ViewThatFits(in: .vertical) {
-                providerList(glances, secondaryWindows: true)
-                providerList(glances, secondaryWindows: false)
-            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .accessibilityElement(children: .contain)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .accessibilityElement(children: .contain)
     }
 
-    private func providerList(_ glances: [WidgetGlanceWindow], secondaryWindows: Bool) -> some View {
-        VStack(spacing: 10) {
-            ForEach(glances) { glance in
-                VStack(alignment: .leading, spacing: 5) {
-                    WidgetProviderGlanceRow(
-                        provider: glance.provider,
-                        usage: glance.window,
-                        now: entry.date,
-                        style: .regular
+    private func header(_ glances: [WidgetGlanceWindow]) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("Usage")
+                .font(.headline)
+            Spacer(minLength: 8)
+            if let fetchedAt = glances.map(\.fetchedAt).max() {
+                WidgetFreshnessLabel(entry: entry, fetchedAt: fetchedAt)
+            }
+        }
+    }
+
+    private func providerList(_ glances: [WidgetGlanceWindow], secondaryBudget: Int) -> some View {
+        let groups = groups(glances, secondaryBudget: secondaryBudget)
+        // Groups sit further apart than the rows inside a group.
+        return VStack(alignment: .leading, spacing: 14) {
+            ForEach(groups, id: \.glance.id) { group in
+                VStack(alignment: .leading, spacing: 8) {
+                    let shown = [group.glance.window] + group.secondary
+                    WidgetUsageRow(
+                        provider: group.glance.provider,
+                        usage: group.glance.window,
+                        pace: entry.pace(
+                            for: group.glance.window,
+                            provider: group.glance.provider,
+                            fetchedAt: group.glance.fetchedAt,
+                            shown: shown
+                        ),
+                        now: entry.date
                     )
-                    if secondaryWindows {
-                        ForEach(secondaryWindow(for: glance), id: \.windowID) { usage in
-                            WidgetSecondaryWindowRow(usage: usage, now: entry.date)
-                        }
+                    ForEach(group.secondary, id: \.windowID) { usage in
+                        WidgetUsageRow(
+                            provider: nil,
+                            usage: usage,
+                            pace: entry.pace(
+                                for: usage,
+                                provider: group.glance.provider,
+                                fetchedAt: group.glance.fetchedAt,
+                                shown: shown
+                            ),
+                            now: entry.date
+                        )
                     }
                 }
             }
         }
     }
 
-    /// The next live window after the glance, if the provider publishes more than one.
-    private func secondaryWindow(for glance: WidgetGlanceWindow) -> [UsageWindow] {
-        Array(
-            entry.liveWindows(for: glance.provider)
-                .filter { $0.windowID != glance.window.windowID }
-                .prefix(1)
-        )
+    /// Each provider's further windows, handed out in provider order until
+    /// `secondaryBudget` runs out.
+    private func groups(
+        _ glances: [WidgetGlanceWindow],
+        secondaryBudget: Int
+    ) -> [(glance: WidgetGlanceWindow, secondary: [UsageWindow])] {
+        var remaining = secondaryBudget
+        return glances.map { glance in
+            let others = otherWindows(for: glance)
+            let taken = Array(others.prefix(remaining))
+            remaining -= taken.count
+            return (glance, taken)
+        }
     }
 
-    private func singleProvider(
-        windows: [UsageWindow],
-        provider: AgentUsageKit.Provider,
-        fetchedAt: Date
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                WidgetProviderIdentity(provider: provider, font: .headline)
-                Spacer(minLength: 8)
-                if entry.isStale(fetchedAt: fetchedAt) {
-                    WidgetFreshnessLabel(entry: entry, fetchedAt: fetchedAt, font: .widgetCaption)
-                }
-            }
+    private func secondaryWindowCount(_ glances: [WidgetGlanceWindow]) -> Int {
+        glances.reduce(0) { $0 + otherWindows(for: $1).count }
+    }
 
-            VStack(spacing: windows.count > 4 ? 8 : 10) {
-                ForEach(windows, id: \.windowID) { usage in
-                    WidgetUsageRow(
-                        title: usage.displayName,
-                        usage: usage,
-                        now: entry.date
-                    )
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .accessibilityElement(children: .contain)
+    /// The provider's live windows other than its glance window, in published order.
+    private func otherWindows(for glance: WidgetGlanceWindow) -> [UsageWindow] {
+        entry.liveWindows(for: glance.provider)
+            .filter { $0.windowID != glance.window.windowID }
     }
 }
 
@@ -110,6 +117,9 @@ struct LargeWidgetView: View {
 } timeline: {
     WidgetEntry.previewOverview()
     WidgetEntry.preview(provider: .cursor)
+    WidgetEntry.previewMixedFreshness()
+    WidgetEntry.previewBlocked()
+    WidgetEntry.previewStale()
 }
 
 #Preview("Large — No data", as: .systemLarge) {

@@ -129,7 +129,7 @@ struct WidgetUsageWindowQuery: EntityQuery {
 struct ConfigurationAppIntent: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Select Usage Window"
     static let description = IntentDescription(
-        "Choose a window for Small and Lock Screen widgets. Medium and Large widgets show every provider."
+        "Choose a window for Small and Lock Screen widgets, or leave it empty to follow the most urgent one. Medium and Large widgets show every provider, with the chosen one first."
     )
 
     /// Kept under its original property name and raw enum values so WidgetKit can
@@ -139,7 +139,10 @@ struct ConfigurationAppIntent: WidgetConfigurationIntent {
 
     /// Optional so a widget can be added before the Mac has published data.
     /// Unconfigured widgets resolve to the most urgent live window.
-    @Parameter(title: "Usage Window")
+    @Parameter(
+        title: "Usage Window",
+        description: "Leave empty to follow whichever window is most urgent. In Medium and Large widgets, the chosen provider is listed first."
+    )
     var usageWindow: WidgetUsageWindowEntity?
 
     static var parameterSummary: some ParameterSummary {

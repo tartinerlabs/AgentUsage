@@ -440,6 +440,7 @@ final class LiveActivityManager: ObservableObject {
             let state = unavailableState(
                 selection: selection,
                 windowDisplayName: previousName ?? selection.windowID.rawValue,
+                windowLimitName: currentState?.selection == selection ? currentState?.windowLimitName : nil,
                 fetchedAt: fetchedAt
             )
             return RenderedContent(
@@ -461,7 +462,8 @@ final class LiveActivityManager: ObservableObject {
             fetchedAt: providerSnapshot.fetchedAt,
             availabilityRaw: availability.rawValue,
             totalDuration: window.isOneTime ? 0 : window.totalDuration,
-            isLocked: window.lockedReason != nil
+            isLocked: window.lockedReason != nil,
+            windowLimitName: window.limitName
         )
         let freshnessDeadline = providerSnapshot.fetchedAt.addingTimeInterval(
             Constants.syncFallbackThreshold
@@ -524,6 +526,7 @@ final class LiveActivityManager: ObservableObject {
     private func unavailableState(
         selection: UsageActivitySelection,
         windowDisplayName: String,
+        windowLimitName: String? = nil,
         fetchedAt: Date?
     ) -> AgentUsageLiveActivityAttributes.ContentState {
         AgentUsageLiveActivityAttributes.ContentState(
@@ -534,7 +537,8 @@ final class LiveActivityManager: ObservableObject {
             windowDisplayName: windowDisplayName,
             resetsAt: nil,
             fetchedAt: fetchedAt,
-            availabilityRaw: UsageActivityAvailability.unavailable.rawValue
+            availabilityRaw: UsageActivityAvailability.unavailable.rawValue,
+            windowLimitName: windowLimitName
         )
     }
 
@@ -550,7 +554,8 @@ final class LiveActivityManager: ObservableObject {
         let date = now()
         if let previousReset = currentState?.resetsAt {
             let remaining = previousReset.timeIntervalSince(date)
-            // Weekly/manual pins still hours away are not waiting-room activities.
+            // A pin still more than the waiting-room limit from its reset (one made
+            // before the pin menu capped manual pins) is not a waiting-room activity.
             if remaining > UsageWaitingRoom.liveActivityMaxDuration { return false }
         }
 
@@ -584,7 +589,10 @@ final class LiveActivityManager: ObservableObject {
             windowDisplayName: currentState?.windowDisplayName,
             resetsAt: currentState?.resetsAt,
             fetchedAt: currentState?.fetchedAt ?? date,
-            availabilityRaw: UsageActivityAvailability.reset.rawValue
+            availabilityRaw: UsageActivityAvailability.reset.rawValue,
+            // The window length lets the ending say when the next window resets.
+            totalDuration: currentState?.totalDuration,
+            windowLimitName: currentState?.windowLimitName
         )
         await activity.end(
             ActivityContent(state: finalState, staleDate: nil),

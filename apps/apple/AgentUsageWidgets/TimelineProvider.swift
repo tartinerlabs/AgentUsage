@@ -66,9 +66,9 @@ enum WidgetTimelineLoader {
         selection: UsageActivitySelection?,
         from now: Date = .now
     ) -> Timeline<WidgetEntry> {
-        let entries = stride(from: 0, through: entryHorizon, by: entryStride).map { offset in
+        let entries = entryDates(snapshots: snapshots, from: now).map { date in
             WidgetEntry(
-                date: now.addingTimeInterval(offset),
+                date: date,
                 snapshots: snapshots,
                 selection: selection
             )
@@ -77,6 +77,30 @@ enum WidgetTimelineLoader {
             entries: entries,
             policy: .after(now.addingTimeInterval(reloadInterval))
         )
+    }
+
+    /// Entry dates: every `entryStride` through `entryHorizon`, plus the moments
+    /// the presentation changes on its own. Each snapshot turns stale at
+    /// `fetchedAt + WidgetEntry.staleThreshold`, even past the horizon, because
+    /// WidgetKit keeps the last entry until it reloads, which can take hours.
+    /// A live window that resets within the horizon gets an entry just after
+    /// its reset.
+    static func entryDates(snapshots: [ProviderUsageSnapshot], from now: Date) -> [Date] {
+        var dates = stride(from: 0, through: entryHorizon, by: entryStride).map {
+            now.addingTimeInterval($0)
+        }
+        let horizon = now.addingTimeInterval(entryHorizon)
+        for snapshot in snapshots {
+            let staleAt = snapshot.fetchedAt.addingTimeInterval(WidgetEntry.staleThreshold + 1)
+            if staleAt > now {
+                dates.append(staleAt)
+            }
+            for window in snapshot.liveWindows(now: now) where window.resetsAt <= horizon {
+                // `isExpired` is strict, so step past the reset itself.
+                dates.append(window.resetsAt.addingTimeInterval(1))
+            }
+        }
+        return Array(Set(dates)).sorted()
     }
 
     private static func syncedPayload() async -> WidgetUsagePayload? {

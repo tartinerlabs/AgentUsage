@@ -52,6 +52,10 @@ nonisolated struct AgentUsageLiveActivityAttributes: ActivityAttributes {
         var totalDuration: TimeInterval?
         /// Whether the provider has locked the window. Optional for the same reason.
         var isLocked: Bool?
+        /// The window's short glance name (`UsageWindow.limitName`: "Session",
+        /// "Week", "5 hours"). Optional so earlier states decode; `paceWindow`
+        /// cannot always rebuild it because it drops the window's model scope.
+        var windowLimitName: String?
 
         var status: UsageStatus {
             UsageStatus(rawValue: statusRaw) ?? .onTrack
@@ -68,6 +72,13 @@ nonisolated struct AgentUsageLiveActivityAttributes: ActivityAttributes {
                 totalDuration: totalDuration ?? 0,
                 lockedReason: isLocked == true ? "locked" : nil
             )
+        }
+
+        /// Short window name for the glance header ("Claude · Session"), falling
+        /// back to the rebuilt window's name for states written before the field.
+        var limitName: String {
+            if let windowLimitName, !windowLimitName.isEmpty { return windowLimitName }
+            return paceWindow.limitName
         }
 
         var availability: UsageActivityAvailability {
@@ -97,6 +108,7 @@ nonisolated struct AgentUsageLiveActivityAttributes: ActivityAttributes {
             self.availabilityRaw = nil
             self.totalDuration = nil
             self.isLocked = nil
+            self.windowLimitName = nil
         }
 
         init(
@@ -109,7 +121,8 @@ nonisolated struct AgentUsageLiveActivityAttributes: ActivityAttributes {
             fetchedAt: Date? = nil,
             availabilityRaw: String? = nil,
             totalDuration: TimeInterval? = nil,
-            isLocked: Bool? = nil
+            isLocked: Bool? = nil,
+            windowLimitName: String? = nil
         ) {
             self.percentUsed = percentUsed
             self.timeUntilReset = timeUntilReset
@@ -121,6 +134,7 @@ nonisolated struct AgentUsageLiveActivityAttributes: ActivityAttributes {
             self.availabilityRaw = availabilityRaw
             self.totalDuration = totalDuration
             self.isLocked = isLocked
+            self.windowLimitName = windowLimitName
         }
 
         init(
@@ -139,7 +153,8 @@ nonisolated struct AgentUsageLiveActivityAttributes: ActivityAttributes {
                 fetchedAt: fetchedAt,
                 availabilityRaw: availability.rawValue,
                 totalDuration: window.isOneTime ? 0 : window.totalDuration,
-                isLocked: window.lockedReason != nil
+                isLocked: window.lockedReason != nil,
+                windowLimitName: window.limitName
             )
         }
     }

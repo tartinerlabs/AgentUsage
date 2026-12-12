@@ -71,7 +71,7 @@ private func expectResolvedColor(
 
 @Suite("AgentUsageColors")
 struct AgentUsageColorsTests {
-    @Test func fixedApplicationRolesMatchDesignSystem() {
+    @Test @MainActor func fixedApplicationRolesMatchDesignSystem() {
         expectSameColor(
             AgentUsageColors.iconPacificBlue,
             Color(red: 113 / 255, green: 151 / 255, blue: 212 / 255)
@@ -101,6 +101,29 @@ struct AgentUsageColorsTests {
             Color(red: 139 / 255, green: 94 / 255, blue: 131 / 255)
         )
         expectSameColor(extraUsageAccentColor, AgentUsageColors.extraUsageAccent)
+    }
+
+    @Test @MainActor func glanceSurfaceAndExtraUsageAdaptToAppearance() {
+        expectResolvedColor(
+            AgentUsageColors.widgetSurface,
+            AgentUsageColors.brandBackground,
+            colorScheme: .light
+        )
+        expectResolvedColor(
+            AgentUsageColors.widgetSurface,
+            AgentUsageColors.brandBackgroundDark,
+            colorScheme: .dark
+        )
+        expectResolvedColor(
+            AgentUsageColors.extraUsageAccent,
+            Color(red: 139 / 255, green: 94 / 255, blue: 131 / 255),
+            colorScheme: .light
+        )
+        expectResolvedColor(
+            AgentUsageColors.extraUsageAccent,
+            Color(red: 185 / 255, green: 138 / 255, blue: 176 / 255),
+            colorScheme: .dark
+        )
     }
 
     /// The app tint carries no hue — status colours are the only colour in the UI —
@@ -150,6 +173,37 @@ struct PaceBarTests {
         #expect(PaceBarGaugeStyle(elapsed: .nan, tint: .green).elapsed == 0)
         #expect(PaceBarGaugeStyle(elapsed: .infinity, tint: .green).elapsed == 0)
         #expect(PaceBarGaugeStyle(elapsed: nil, tint: .green).elapsed == nil)
+    }
+
+    @Test @MainActor func tickAtLimitFollowsTheGlanceOption() {
+        let inApp = PaceBarGaugeStyle(elapsed: 0.5, tint: .red)
+        #expect(inApp.showsElapsedRegion)
+        #expect(inApp.showsTick(value: 1))
+        let glance = PaceBarGaugeStyle(
+            elapsed: 0.5,
+            tint: .red,
+            showsElapsedRegion: false,
+            showsTickAtLimit: false
+        )
+        #expect(!glance.showsElapsedRegion)
+        #expect(glance.showsTick(value: 0.8))
+        #expect(!glance.showsTick(value: 1))
+        #expect(!PaceBarGaugeStyle(elapsed: nil, tint: .red).showsTick(value: 0.5))
+    }
+
+    @Test @MainActor func barTintOverrideKeepsTheValue() {
+        let duration: TimeInterval = 5 * 60 * 60
+        let usage = UsageWindow(
+            utilization: 30,
+            resetsAt: now.addingTimeInterval(duration * 0.9),
+            windowID: "session",
+            displayName: "Current session",
+            totalDuration: duration
+        )
+        let bar = PaceBar(usage: usage, now: now, tint: .secondary, showsElapsedRegion: false)
+        #expect(bar.progress == 0.3)
+        #expect(bar.tint == Color.secondary)
+        #expect(!bar.showsElapsedRegion)
     }
 
     @Test @MainActor func tickIsHiddenAtTheEndsAndForNonFiniteInput() {
@@ -1552,6 +1606,70 @@ struct PaceTests {
         #expect(!window(resettingAt: now.addingTimeInterval(day)).showsResetCountdown(at: now))
         #expect(!window(resettingAt: now.addingTimeInterval(-60)).showsResetCountdown(at: now))
         #expect(!window(resettingAt: .distantFuture).showsResetCountdown(at: now))
+    }
+
+    // MARK: Projection and run-out text
+
+    @Test func hasProjectionMatchesTheEstimateLabels() {
+        #expect(!session(utilization: 10, elapsed: 0.1).hasProjection(at: now))
+        #expect(session(utilization: 10, elapsed: 0.1).paceLabel(at: now) == UsageWindow.tooEarlyToEstimateLabel)
+        #expect(session(utilization: 10, elapsed: 0.25).hasProjection(at: now))
+        #expect(session(utilization: 0, elapsed: 0.6).hasProjection(at: now))
+        let noLength = UsageWindow(
+            utilization: 40,
+            resetsAt: now.addingTimeInterval(day),
+            windowID: "legacy",
+            displayName: "Usage",
+            totalDuration: 0
+        )
+        #expect(!noLength.hasProjection(at: now))
+        #expect(!UsageWindow(utilization: 40, resetsAt: .distantFuture, windowType: .session).hasProjection(at: now))
+        // Past its reset, a window has no projection.
+        #expect(!session(utilization: 50, elapsed: 0.5).hasProjection(at: now.addingTimeInterval(day)))
+    }
+
+    /// A window of `length` that resets at `resetsAt`.
+    private func window(utilization: Double, length: TimeInterval, resettingAt resetsAt: Date) -> UsageWindow {
+        UsageWindow(
+            utilization: utilization,
+            resetsAt: resetsAt,
+            windowID: "custom.window",
+            displayName: "Window",
+            totalDuration: length
+        )
+    }
+
+    @Test func runOutTextTodayShowsTheTime() {
+        // Started 07:30, 80% used by 10:00: runs out at 10:37:30, before the 12:30 reset.
+        let usage = window(utilization: 80, length: 5 * 60 * 60, resettingAt: date(hour: 12, minute: 30))
+        let now = date(hour: 10)
+        #expect(usage.runOutText(at: now, calendar: calendar, locale: locale) == "Runs out 10:37")
+        #expect(usage.runOutText(at: now, approximate: true, calendar: calendar, locale: locale)
+            == "Runs out about 10:37")
+    }
+
+    @Test func runOutTextWithinAWeekShowsTheWeekday() {
+        // Week from Sun 6 Dec 10:00, 50% used two days in: runs out Thu 10 Dec.
+        let usage = window(utilization: 50, length: 7 * day, resettingAt: date(day: 13, hour: 10))
+        #expect(usage.runOutText(at: date(hour: 10), calendar: calendar, locale: locale) == "Runs out Thu")
+    }
+
+    @Test func runOutTextAWeekOrMoreOutShowsTheDate() {
+        // Month from 30 Nov 10:00, 40% used eight days in: runs out 20 Dec.
+        let usage = window(utilization: 40, length: 30 * day, resettingAt: date(day: 30, hour: 10))
+        #expect(usage.runOutText(at: date(hour: 10), calendar: calendar, locale: locale) == "Runs out 20 Dec")
+    }
+
+    @Test func runOutTextIsNilUnlessRunningOutEarly() {
+        let now = date(hour: 10)
+        let lasting = window(utilization: 20, length: 5 * 60 * 60, resettingAt: date(hour: 12, minute: 30))
+        #expect(lasting.pace(at: now) == .onTrack)
+        #expect(lasting.runOutText(at: now) == nil)
+        let tooEarly = window(utilization: 90, length: 5 * 60 * 60, resettingAt: date(hour: 14, minute: 30))
+        #expect(tooEarly.runOutText(at: now) == nil)
+        let atLimit = window(utilization: 100, length: 5 * 60 * 60, resettingAt: date(hour: 12, minute: 30))
+        #expect(atLimit.pace(at: now) == .limitReached)
+        #expect(atLimit.runOutText(at: now) == nil)
     }
 }
 
