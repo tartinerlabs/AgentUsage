@@ -14,7 +14,8 @@ nonisolated enum ProviderSettings {
     /// Providers the app does not ship yet. They are never fetched or shown, and
     /// user-facing copy leaves them out.
     /// Antigravity is held back: its quota is only served to requests posing as Antigravity's own client.
-    static let unshippedProviders: Set<Provider> = [.openCode, .openCodeGo, .antigravity]
+    /// Grok is held back: Grok Build 2.0.15 signs in through Cursor, which the billing API rejects, and no longer writes the logs token estimates read.
+    static let unshippedProviders: Set<Provider> = [.openCode, .openCodeGo, .antigravity, .grok]
 
     /// Providers the user can turn on and off, in canonical `Provider` order.
     static var shippedProviders: [Provider] {

@@ -42,7 +42,7 @@ enum DependencyContainer {
     static func createTokenUsageService(defaults: UserDefaults = .standard) -> TokenUsageService {
         let sources: [any UsageLogSource] = [
             CodexLogSource(),
-            GrokLogSource(),
+            // GrokLogSource(), // Disabled: Grok Build 2.0.15 no longer writes the updates.jsonl logs this reads.
             // OpenCodeLogSource(), // Disabled: OpenCode usage is currently unreliable.
         ]
         // Providers turned off in Settings are skipped at read time, so a toggle
@@ -79,7 +79,7 @@ enum DependencyContainer {
     static func createProviderUsageServices(defaults: UserDefaults = .standard) -> [Provider: any ProviderUsageServiceProtocol] {
         [
             .codex: CodexUsageService(),
-            .grok: GrokUsageService(),
+            // .grok: GrokUsageService(), // Disabled: Grok Build 2.0.15 signs in through Cursor, and the billing API rejects that token.
             // .antigravity: GoogleUsageService(), // Disabled: Cloud Code returns Antigravity quota only to requests that identify as Antigravity's own client.
             // .openCodeGo: OpenCodeGoLocalUsageService(), // Disabled: OpenCode usage is currently unreliable.
         ]

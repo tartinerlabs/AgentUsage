@@ -60,7 +60,7 @@ struct StatusItemMenuTests {
         #expect(string.contains("Anthropic PBC"))
         #expect(string.contains("OpenAI"))
         #expect(!string.contains("Anysphere"))
-        #expect(string.contains("xAI"))
+        #expect(!string.contains("xAI"), "Grok is held back from 1.0")
         #expect(string.contains("not affiliated with or endorsed by any of them"))
 
         var links: [String: URL] = [:]

@@ -106,17 +106,16 @@ struct UsageViewModelInitialStateTests {
 
         #expect(viewModel.snapshot == nil)
         #expect(viewModel.usageSnapshot(for: .codex)?.planName == "Plus")
-        #expect(viewModel.usageSnapshot(for: .grok)?.planName == "Pro")
-        #expect(viewModel.usageSnapshot(for: .grok)?.extraUsage?.used == 7)
+        #expect(viewModel.usageSnapshot(for: .grok) == nil, "Grok is not shipped, so a cached snapshot stays hidden")
         #expect(viewModel.hasProviderData(.codex))
-        #expect(viewModel.hasProviderData(.grok))
+        #expect(!viewModel.hasProviderData(.grok))
         #expect(!viewModel.hasProviderData(.claude))
         // No local-activity timestamps on a quota-only cache, so order is canonical.
-        #expect(viewModel.availableProviderSnapshots.map(\.provider) == [.codex, .grok])
+        #expect(viewModel.availableProviderSnapshots.map(\.provider) == [.codex])
         #if os(macOS)
         #expect(viewModel.providerDetails[.codex]?.hasTokenUsage == false)
         #expect(viewModel.providerDetails[.codex]?.effortSummaries.isEmpty == true)
-        #expect(viewModel.providerDetails[.grok]?.hasTokenUsage == false)
+        #expect(viewModel.providerDetails[.grok] == nil)
         #endif
     }
 
@@ -181,8 +180,8 @@ struct UsageViewModelInitialStateTests {
         )
         #endif
 
-        #expect(viewModel.availableProviders == [.codex, .grok, .claude])
-        #expect(viewModel.availableProviderSnapshots.map(\.provider) == [.codex, .grok, .claude])
+        #expect(viewModel.availableProviders == [.codex, .claude])
+        #expect(viewModel.availableProviderSnapshots.map(\.provider) == [.codex, .claude])
         #expect(viewModel.usageSnapshot(for: .claude)?.planName == "Max")
         #expect(viewModel.usageSnapshot(for: .claude)?.windows.map(\.windowType) == [.session, .opus])
     }
@@ -249,12 +248,11 @@ struct UsageViewModelInitialStateTests {
         )
         #endif
 
-        #expect(viewModel.availableProviders == [.grok, .codex, .claude])
+        #expect(viewModel.availableProviders == [.codex, .claude])
         #if os(macOS)
-        #expect(viewModel.menuBarProviders == [.grok, .codex, .claude])
+        #expect(viewModel.menuBarProviders == [.codex, .claude])
         #endif
         #expect(viewModel.availableProviderSnapshots.map(\.lastUsedAt) == [
-            grokSnapshot.lastUsedAt,
             codexSnapshot.lastUsedAt,
             claudeSnapshot.lastUsedAt,
         ])
@@ -654,11 +652,9 @@ struct UsageViewModelRefreshGateTests {
         let mockCredentials = MockCredentialProvider()
         await mockCredentials.configure(credentials: MockCredentialProvider.validCredentials())
         let codex = MockProviderUsageService(provider: .codex)
-        let grok = MockProviderUsageService(provider: .grok)
-        let services: [Provider: any ProviderUsageServiceProtocol] = [.codex: codex, .grok: grok]
+        let services: [Provider: any ProviderUsageServiceProtocol] = [.codex: codex]
 
         await mockAPI.setMockError(ClaudeAPIService.APIError.rateLimited(retryAfter: 3600))
-        await grok.setError(GoogleUsageService.UsageError.rateLimited(nil))
         let first = UsageViewModel(
             credentialProvider: mockCredentials,
             apiService: mockAPI,
@@ -668,7 +664,6 @@ struct UsageViewModelRefreshGateTests {
         await first.refresh(force: true)
         #expect(await mockAPI.fetchCallCount == 1)
         #expect(await codex.fetchCount == 1)
-        #expect(await grok.fetchCount == 1)
 
         let relaunched = UsageViewModel(
             credentialProvider: mockCredentials,
@@ -679,7 +674,6 @@ struct UsageViewModelRefreshGateTests {
         // Manual refresh: cooldowns apply to it too, but only to throttled providers.
         await relaunched.refresh(force: true)
         #expect(await mockAPI.fetchCallCount == 1, "Claude is cooling down")
-        #expect(await grok.fetchCount == 1, "Grok is cooling down")
         #expect(await codex.fetchCount == 2, "Codex is not throttled and must still refresh")
         #expect(relaunched.usageSnapshot(for: .codex) != nil)
     }
@@ -712,29 +706,27 @@ struct UsageViewModelRefreshGateTests {
         }
     }
 
-    /// Status is per provider: Claude being rate limited and Grok failing must not
-    /// mark Codex, and a failing provider keeps its last snapshot visible.
+    /// Status is per provider: Claude being rate limited must not mark Codex, and a
+    /// failing provider keeps its last snapshot visible.
     @Test @MainActor func statusIsReportedPerProvider() async {
         let testDefaults = TestUserDefaults()
         let mockAPI = MockAPIService()
         let mockCredentials = MockCredentialProvider()
         await mockCredentials.configure(credentials: MockCredentialProvider.validCredentials())
         let codex = MockProviderUsageService(provider: .codex)
-        let grok = MockProviderUsageService(provider: .grok)
         let viewModel = UsageViewModel(
             credentialProvider: mockCredentials,
             apiService: mockAPI,
-            providerUsageServices: [.codex: codex, .grok: grok],
+            providerUsageServices: [.codex: codex],
             defaults: testDefaults.defaults
         )
 
         await mockAPI.setMockSnapshot(makeSnapshot())
         await viewModel.refresh(force: true)
         #expect(viewModel.status(for: .claude) == .fresh)
-        #expect(viewModel.status(for: .grok) == .fresh)
+        #expect(viewModel.status(for: .codex) == .fresh)
 
         await mockAPI.setMockError(ClaudeAPIService.APIError.rateLimited(retryAfter: 3600))
-        await grok.setError(GrokUsageService.GrokError.unauthorized)
         await viewModel.refresh(force: true)
 
         guard case .rateLimited = viewModel.status(for: .claude) else {
@@ -742,11 +734,15 @@ struct UsageViewModelRefreshGateTests {
             return
         }
         #expect(viewModel.status(for: .codex) == .fresh)
+
+        await codex.setError(CodexUsageService.CodexError.unauthorized)
+        await viewModel.refresh(force: true)
+
         #expect(
-            viewModel.status(for: .grok)
-                == .failed(message: GrokUsageService.GrokError.unauthorized.localizedDescription)
+            viewModel.status(for: .codex)
+                == .failed(message: CodexUsageService.CodexError.unauthorized.localizedDescription)
         )
-        #expect(viewModel.usageSnapshot(for: .grok) != nil, "a failing provider keeps its last snapshot")
+        #expect(viewModel.usageSnapshot(for: .codex) != nil, "a failing provider keeps its last snapshot")
     }
 
     /// Regression: a fresh Codex fetch made the footer read "Updated 4 min ago" while

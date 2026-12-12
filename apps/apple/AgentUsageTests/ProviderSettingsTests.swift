@@ -11,9 +11,9 @@ import Testing
 @Suite("ProviderSettings")
 struct ProviderSettingsTests {
     @Test func shippedProvidersLeaveOutUnshippedOnes() {
-        #expect(ProviderSettings.unshippedProviders == [.openCode, .openCodeGo, .antigravity])
-        #expect(ProviderSettings.shippedProviders == [.claude, .codex, .grok])
-        #expect(ProviderSettings.shippedProviderNames == "Claude, Codex, and Grok")
+        #expect(ProviderSettings.unshippedProviders == [.openCode, .openCodeGo, .antigravity, .grok])
+        #expect(ProviderSettings.shippedProviders == [.claude, .codex])
+        #expect(ProviderSettings.shippedProviderNames == "Claude and Codex")
     }
 
     @Test func displayListJoinsNamesAsEnglishList() {
@@ -37,36 +37,32 @@ struct ProviderSettingsTests {
     @Test func persistsDisabledProvidersAsRawValues() {
         let testDefaults = TestUserDefaults()
 
-        ProviderSettings.setEnabled(false, for: .grok, defaults: testDefaults.defaults)
         ProviderSettings.setEnabled(false, for: .codex, defaults: testDefaults.defaults)
 
-        #expect(
-            testDefaults.defaults.stringArray(forKey: Constants.disabledProvidersKey)
-                == ["codex", "grok"]
-        )
-        #expect(ProviderSettings.userDisabledProviders(defaults: testDefaults.defaults) == [.codex, .grok])
+        #expect(testDefaults.defaults.stringArray(forKey: Constants.disabledProvidersKey) == ["codex"])
+        #expect(ProviderSettings.userDisabledProviders(defaults: testDefaults.defaults) == [.codex])
         #expect(!ProviderSettings.isEnabled(.codex, defaults: testDefaults.defaults))
+        #expect(!ProviderSettings.enabledCheck(defaults: testDefaults.defaults)(.codex))
         #expect(ProviderSettings.isEnabled(.claude, defaults: testDefaults.defaults))
 
         ProviderSettings.setEnabled(true, for: .codex, defaults: testDefaults.defaults)
 
-        #expect(testDefaults.defaults.stringArray(forKey: Constants.disabledProvidersKey) == ["grok"])
+        #expect(testDefaults.defaults.stringArray(forKey: Constants.disabledProvidersKey) == [])
         #expect(ProviderSettings.enabledCheck(defaults: testDefaults.defaults)(.codex))
-        #expect(!ProviderSettings.enabledCheck(defaults: testDefaults.defaults)(.grok))
     }
 
     @Test func refusesToDisableTheLastEnabledProvider() {
         let testDefaults = TestUserDefaults()
-        for provider in ProviderSettings.shippedProviders where provider != .grok {
+        for provider in ProviderSettings.shippedProviders where provider != .codex {
             ProviderSettings.setEnabled(false, for: provider, defaults: testDefaults.defaults)
         }
         let disabled = ProviderSettings.userDisabledProviders(defaults: testDefaults.defaults)
 
-        #expect(!ProviderSettings.canDisable(.grok, userDisabled: disabled))
-        let result = ProviderSettings.setEnabled(false, for: .grok, defaults: testDefaults.defaults)
+        #expect(!ProviderSettings.canDisable(.codex, userDisabled: disabled))
+        let result = ProviderSettings.setEnabled(false, for: .codex, defaults: testDefaults.defaults)
 
-        #expect(result == Set(ProviderSettings.shippedProviders.filter { $0 != .grok }))
-        #expect(ProviderSettings.isEnabled(.grok, defaults: testDefaults.defaults))
+        #expect(result == Set(ProviderSettings.shippedProviders.filter { $0 != .codex }))
+        #expect(ProviderSettings.isEnabled(.codex, defaults: testDefaults.defaults))
     }
 
     @Test func storedValueDisablingEverythingIsIgnored() {
@@ -114,12 +110,12 @@ struct UsageViewModelProviderSettingsTests {
         await viewModel.refresh(force: true)
 
         #expect(await codex.fetchCount == 0)
-        #expect(await grok.fetchCount == 1)
+        #expect(await grok.fetchCount == 0, "Grok is not shipped")
         #expect(viewModel.usageSnapshot(for: .codex) == nil)
         #expect(viewModel.providerDetail(for: .codex) == nil)
         #expect(!viewModel.availableProviders.contains(.codex))
         #expect(viewModel.availableProviders.contains(.claude))
-        #expect(viewModel.availableProviders.contains(.grok))
+        #expect(!viewModel.availableProviders.contains(.grok))
     }
 
     @Test @MainActor func disabledClaudeSkipsCredentialsAndAPI() async {
@@ -127,11 +123,11 @@ struct UsageViewModelProviderSettingsTests {
         ProviderSettings.setEnabled(false, for: .claude, defaults: testDefaults.defaults)
         let credentials = MockCredentialProvider()
         let apiService = MockAPIService()
-        let grok = CountingProviderUsageService(provider: .grok)
+        let codex = CountingProviderUsageService(provider: .codex)
         let viewModel = UsageViewModel(
             credentialProvider: credentials,
             apiService: apiService,
-            providerUsageServices: [.grok: grok],
+            providerUsageServices: [.codex: codex],
             usageHistoryService: UsageHistoryService(defaults: testDefaults.defaults),
             defaults: testDefaults.defaults
         )
@@ -145,7 +141,7 @@ struct UsageViewModelProviderSettingsTests {
         #expect(viewModel.errorMessage == nil, "no missing-credentials error for a provider that is off")
         #expect(viewModel.tokenSnapshot == nil)
         #expect(viewModel.tokenUsageError == nil)
-        #expect(viewModel.availableProviders == [.grok])
+        #expect(viewModel.availableProviders == [.codex])
     }
 
     @Test @MainActor func cachedClaudeSnapshotIsIgnoredWhileClaudeIsOff() {
@@ -195,12 +191,12 @@ struct UsageViewModelProviderSettingsTests {
 
         #expect(!viewModel.isProviderEnabled(.codex))
         #expect(viewModel.usageSnapshot(for: .codex) == nil)
-        #expect(viewModel.availableProviders == [.grok])
+        #expect(viewModel.availableProviders.isEmpty, "a cached Grok snapshot stays hidden")
         #expect(await codex.fetchCount == 0)
         let published = await syncService.lastPublishedProviderSnapshots()
-        #expect(published?.map(\.provider) == [.grok])
+        #expect(published?.map(\.provider) == [])
         let cached = UsageSnapshotStore(defaults: testDefaults.defaults).load()
-        #expect(cached?.providerSnapshots.map(\.provider) == [.grok])
+        #expect((cached?.providerSnapshots ?? []).isEmpty)
         #expect(ProviderSettings.userDisabledProviders(defaults: testDefaults.defaults) == [.codex])
     }
 
@@ -229,16 +225,16 @@ struct UsageViewModelProviderSettingsTests {
             usageHistoryService: UsageHistoryService(defaults: testDefaults.defaults),
             defaults: testDefaults.defaults
         )
-        for provider in ProviderSettings.shippedProviders where provider != .grok {
+        for provider in ProviderSettings.shippedProviders where provider != .codex {
             await viewModel.setProviderEnabled(provider, enabled: false)
         }
 
-        #expect(!viewModel.canDisableProvider(.grok))
-        await viewModel.setProviderEnabled(.grok, enabled: false)
+        #expect(!viewModel.canDisableProvider(.codex))
+        await viewModel.setProviderEnabled(.codex, enabled: false)
 
-        #expect(viewModel.isProviderEnabled(.grok))
-        #expect(viewModel.userDisabledProviders == Set(ProviderSettings.shippedProviders.filter { $0 != .grok }))
-        #expect(viewModel.disabledProviders == Set(Provider.allCases.filter { $0 != .grok }))
+        #expect(viewModel.isProviderEnabled(.codex))
+        #expect(viewModel.userDisabledProviders == Set(ProviderSettings.shippedProviders.filter { $0 != .codex }))
+        #expect(viewModel.disabledProviders == Set(Provider.allCases.filter { $0 != .codex }))
     }
 
     private static func makeUsageSnapshot() -> UsageSnapshot {
