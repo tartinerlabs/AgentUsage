@@ -525,7 +525,7 @@ struct CodexUsageServiceTests {
         #expect(credits.expirations.isEmpty)
     }
 
-    @Test func resetCreditsDetailsSendsExpectedHeaders() async throws {
+    @Test func resetCreditsDetailsIdentifiesAsThisApp() async throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let body = """
         {"plan_type":"pro","rate_limit":{"primary_window":{"used_percent":5,"reset_at":\(Int(now.timeIntervalSince1970 + 60))},"secondary_window":null},"rate_limit_reset_credits":{"available_count":1}}
@@ -537,14 +537,17 @@ struct CodexUsageServiceTests {
                 capture.openAIBeta.withLock { $0 = request.value(forHTTPHeaderField: "OpenAI-Beta") }
                 capture.originator.withLock { $0 = request.value(forHTTPHeaderField: "originator") }
                 capture.authorization.withLock { $0 = request.value(forHTTPHeaderField: "Authorization") }
+                capture.userAgent.withLock { $0 = request.value(forHTTPHeaderField: "User-Agent") }
                 return (Self.response(url: Constants.codexResetCreditsURL, 200), Data(#"{"available_count":1,"credits":[]}"#.utf8))
             }
             return (Self.response(200), Data(body.utf8))
         }
         _ = try await service.fetchSnapshot()
 
-        #expect(capture.openAIBeta.withLock { $0 } == "codex-1")
-        #expect(capture.originator.withLock { $0 } == "Codex Desktop")
+        // No Codex client headers: the endpoint answers the same without them.
+        #expect(capture.openAIBeta.withLock { $0 } == nil)
+        #expect(capture.originator.withLock { $0 } == nil)
+        #expect(capture.userAgent.withLock { $0 } == "AgentUsage/1.0")
         #expect(capture.authorization.withLock { $0 } == "Bearer test-access")
     }
 
@@ -605,6 +608,7 @@ struct CodexUsageServiceTests {
         let openAIBeta = Mutex<String?>(nil)
         let originator = Mutex<String?>(nil)
         let authorization = Mutex<String?>(nil)
+        let userAgent = Mutex<String?>(nil)
     }
 
     private static let planWindowIDs = [

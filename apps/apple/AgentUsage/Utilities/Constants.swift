@@ -66,12 +66,12 @@ nonisolated enum Constants {
     static let apiUsagePath = "/api/oauth/usage"
     static let apiProfilePath = "/api/oauth/profile"
     static let anthropicBetaHeader = "oauth-2025-04-20"
-    /// Used in the `claude-cli/<version>` User-Agent when no installed Claude Code
-    /// version can be read from `~/.claude/sessions`.
-    static let claudeCodeVersionFallback = "2.1.280"
 
     /// Full URL for the Anthropic OAuth usage endpoint. `cedar_ember=1` asks it to
     /// include banked "reset your limits" grants; without it `cedar_ember` is null.
+    /// The server serves them only to the Claude Code CLI, so with this app's own
+    /// User-Agent it answers `eligible: false` and no banked resets are shown. Do not
+    /// restore a `claude-cli` User-Agent to get them back.
     static var usageURL: URL {
         URL(string: apiBaseURL + apiUsagePath + "?cedar_ember=1")!
     }
@@ -85,8 +85,7 @@ nonisolated enum Constants {
     static let codexSecondaryUsedPercentHeader = "x-codex-secondary-used-percent"
 
     /// Dedicated reset-credits endpoint (per-credit expiry). Best-effort: the usage body's
-    /// `rate_limit_reset_credits.available_count` is the count-only fallback. Requires extra
-    /// headers the endpoint expects: `OpenAI-Beta: codex-1`, `originator: Codex Desktop`.
+    /// `rate_limit_reset_credits.available_count` is the count-only fallback.
     static let codexResetCreditsURL = URL(string: "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits")!
 
     // MARK: - Grok (SuperGrok / Grok Build live usage)

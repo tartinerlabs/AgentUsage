@@ -611,15 +611,13 @@ actor CodexUsageService: ProviderUsageServiceProtocol {
 
     /// Best-effort GET of the dedicated reset-credits endpoint (per-credit expiry).
     /// Never throws — returns nil on any failure so callers fall back to the
-    /// usage-body count. Requires extra headers the endpoint expects.
+    /// usage-body count.
     private func fetchResetCreditsDetails(accessToken: String, accountID: String?) async -> ResetCreditsDetails? {
         var request = URLRequest(url: Constants.codexResetCreditsURL)
         request.httpMethod = "GET"
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("AgentUsage/1.0", forHTTPHeaderField: "User-Agent")
-        request.setValue("codex-1", forHTTPHeaderField: "OpenAI-Beta")
-        request.setValue("Codex Desktop", forHTTPHeaderField: "originator")
         if let accountID, !accountID.isEmpty {
             request.setValue(accountID, forHTTPHeaderField: Constants.codexAccountIDHeader)
         }
