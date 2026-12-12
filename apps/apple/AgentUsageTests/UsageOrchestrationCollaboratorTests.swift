@@ -95,6 +95,9 @@ struct MenuBarSettingsManagerTests {
         #expect(options.map(\.id) == ["grok.monthly", "grok.legacy"])
         #expect(options.map(\.displayName) == ["Month", "grok.legacy"])
         #expect(MenuBarSettingsManager.windowOptions(snapshot: nil, pinned: []).isEmpty)
+
+        let stale = MenuBarSettingsManager.windowOptions(snapshot: nil, pinned: ["grokWeekly", "grok.monthly"])
+        #expect(stale.map(\.displayName) == ["Weekly limit", "Monthly limit"])
     }
 
     @Test @MainActor func untouchedInstallUsesPrimaryClaudeAndCodexPairs() {

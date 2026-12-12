@@ -112,10 +112,19 @@ final class MenuBarSettingsManager {
         for id in pinned where !options.contains(where: { $0.id == id }) {
             options.append(MenuBarWindowOption(
                 id: id,
-                displayName: UsageWindowType(rawValue: id.rawValue)?.displayName ?? id.rawValue
+                displayName: fallbackDisplayName(for: id)
             ))
         }
         return options
+    }
+
+    /// A readable name for a pinned window the live snapshot doesn't report.
+    /// Grok's monthly window has no `UsageWindowType`, so name it here rather
+    /// than show its raw ID.
+    private static func fallbackDisplayName(for id: UsageWindowID) -> String {
+        if let type = UsageWindowType(rawValue: id.rawValue) { return type.displayName }
+        if id.rawValue == "grok.monthly" { return "Monthly limit" }
+        return id.rawValue
     }
 
     func pinnedWindows(for provider: Provider) -> [UsageWindowID] {
