@@ -270,11 +270,35 @@ struct UsageDashboardView: View {
             Text(macFooterText(fetchedAt: fetchedAt, now: now))
         }
         #else
-        if let syncedAt = viewModel.lastSyncedAt {
-            Text("From your Mac, \(DateFormatters.relativeDescription(from: syncedAt, to: now))")
+        VStack(alignment: .leading, spacing: 6) {
+            if let syncedAt = viewModel.lastSyncedAt {
+                Text("From your Mac, \(DateFormatters.relativeDescription(from: syncedAt, to: now))")
+            }
+            if let note = newerProvidersNote {
+                Text(note)
+            }
         }
         #endif
     }
+
+    #if os(iOS)
+    /// Newer providers that are missing while every Mac sharing usage may be
+    /// too old to report them. iPhone can't tell which providers someone
+    /// uses, so the note asks; one up-to-date Mac silences it.
+    private var newerProvidersNote: String? {
+        let shown = Set(orderedSnapshots.map(\.provider)).union(tokenOnlyProviders)
+        let missing = ContinuityFeature.newerProviderList.filter { !shown.contains($0) }
+        let behind = viewModel.deviceLedgers.filter {
+            viewModel.featuresNeedingUpdate(on: $0).contains(.newerProviders)
+        }
+        guard !missing.isEmpty, !behind.isEmpty,
+              !viewModel.deviceLedgers.contains(where: { $0.supports(.newerProviders) })
+        else { return nil }
+        let names = missing.map(\.displayName).formatted(.list(type: .or))
+        let pronoun = missing.count == 1 ? "It needs" : "They need"
+        return "Not seeing \(names)? \(pronoun) the latest \(Constants.appDisplayName) on your Mac."
+    }
+    #endif
 
     #if os(macOS)
     private func macFooterText(fetchedAt: Date, now: Date) -> String {

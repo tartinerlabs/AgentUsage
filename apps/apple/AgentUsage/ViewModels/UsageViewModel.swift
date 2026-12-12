@@ -1379,13 +1379,41 @@ extension UsageViewModel {
     /// from" choice; with All Macs it is the Mac with the biggest year, because
     /// active days and streaks from separate Macs cannot be added together.
     var syncedWrapped: (summary: WrappedSummary, deviceName: String)? {
-        let candidates: [DeviceUsageLedger]
+        DeviceUsageMerge.wrapped(from: selectedDeviceLedgers)
+    }
+
+    /// The published ledgers the "Usage from" choice includes.
+    private var selectedDeviceLedgers: [DeviceUsageLedger] {
         if case .mac(let id) = effectiveUsageSource {
-            candidates = deviceLedgers.filter { $0.deviceID == id }
-        } else {
-            candidates = deviceLedgers
+            return deviceLedgers.filter { $0.deviceID == id }
         }
-        return DeviceUsageMerge.wrapped(from: candidates)
+        return deviceLedgers
+    }
+
+    // MARK: - Mac updates
+
+    /// How recently a Mac must have shared to be asked for an update, so a
+    /// retired Mac stops asking.
+    private static let macUpdateWindow: TimeInterval = 7 * 24 * 60 * 60
+
+    /// Features `ledger`'s Mac needs a newer build for. Empty for this Mac and
+    /// for a Mac that has not shared in a week.
+    func featuresNeedingUpdate(on ledger: DeviceUsageLedger, now: Date = .now) -> [ContinuityFeature] {
+        #if os(macOS)
+        if ledger.deviceID == localDeviceID { return [] }
+        #endif
+        guard now.timeIntervalSince(ledger.publishedAt) <= Self.macUpdateWindow else { return [] }
+        return ContinuityFeature.allCases.filter { !ledger.supports($0) }
+    }
+
+    /// Macs the "Usage from" choice includes whose build lacks what `feature` shows.
+    func macsNeedingUpdate(for feature: ContinuityFeature, now: Date = .now) -> [DeviceUsageLedger] {
+        selectedDeviceLedgers.filter { featuresNeedingUpdate(on: $0, now: now).contains(feature) }
+    }
+
+    /// Whether any Mac sharing usage needs a newer build for something.
+    var anyMacNeedsUpdate: Bool {
+        deviceLedgers.contains { !featuresNeedingUpdate(on: $0).isEmpty }
     }
 
     /// The stored choice, or All Macs when that Mac no longer publishes. On

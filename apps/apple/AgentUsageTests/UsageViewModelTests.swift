@@ -1358,6 +1358,46 @@ struct UsageViewModelVerifiedContinuitySyncTests {
         #expect(viewModel.deviceRemovalErrorMessage == nil)
     }
 
+    @Test @MainActor func olderMacIsAskedToUpdateOnlyForTheFeaturesItIncludes() async {
+        let syncService = MockUsageSyncService()
+        let studio = Self.remoteLedger(deviceID: "studio", name: "Studio", todayCost: 3, monthCost: 5)
+        let air = DeviceUsageLedger(
+            deviceID: "air",
+            deviceName: "MacBook Air",
+            anchorDay: studio.anchorDay,
+            publishedAt: studio.publishedAt,
+            providers: studio.providers,
+            featureLevel: 0
+        )
+        await syncService.configureLedgers([studio, air])
+        let viewModel = makeViewModel(syncService: syncService)
+        viewModel.snapshot = Self.snapshot()
+        viewModel.providerDetails[.claude] = Self.detail(todayCost: 2, monthCost: 10)
+        await viewModel.refreshContinuitySync()
+
+        #expect(viewModel.macsNeedingUpdate(for: .spend).map(\.deviceID) == ["air"])
+        #expect(viewModel.anyMacNeedsUpdate)
+        // An older Mac's usage still counts; the note only says some may be missing.
+        #expect(viewModel.providerDetail(for: .claude)?.today.costUSD == 8)
+
+        viewModel.usageSource = .mac(id: "studio")
+        #expect(viewModel.macsNeedingUpdate(for: .spend).isEmpty)
+
+        // This Mac is never asked, even if its ledger carries an older level.
+        let local = DeviceUsageLedger(
+            deviceID: viewModel.localDeviceID,
+            deviceName: "This Mac",
+            anchorDay: air.anchorDay,
+            publishedAt: air.publishedAt,
+            providers: [],
+            featureLevel: 0
+        )
+        #expect(viewModel.featuresNeedingUpdate(on: local).isEmpty)
+
+        let aWeekLater = air.publishedAt.addingTimeInterval(8 * 24 * 60 * 60)
+        #expect(viewModel.featuresNeedingUpdate(on: air, now: aWeekLater).isEmpty)
+    }
+
     @Test @MainActor func failedMacRemovalKeepsItAndExplains() async throws {
         let syncService = MockUsageSyncService()
         await syncService.configureLedgers([

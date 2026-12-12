@@ -147,7 +147,12 @@ struct SettingsView: View {
                 } header: {
                     Text("Macs")
                 } footer: {
-                    Text("Macs sharing token and cost usage. Remove one that no longer runs \(Constants.appDisplayName).")
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Macs sharing token and cost usage. Remove one that no longer runs \(Constants.appDisplayName).")
+                        if viewModel.anyMacNeedsUpdate {
+                            Text("To update a Mac, open the App Store on it and choose Updates. Its features fill in after it next shares.")
+                        }
+                    }
                 }
             }
 

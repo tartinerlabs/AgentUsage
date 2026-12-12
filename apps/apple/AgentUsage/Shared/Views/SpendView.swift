@@ -95,11 +95,16 @@ struct SpendView: View {
                     chart(buckets)
                 }
             } footer: {
-                #if os(iOS)
-                Text("Not what you paid. Your subscription is a flat fee; this prices the same tokens at each provider's API list rates. 90 days, 180 days and 12 months are on the Mac, which keeps the full logs.")
-                #else
-                Text("Not what you paid. Your subscription is a flat fee; this prices the same tokens at each provider's API list rates.")
-                #endif
+                VStack(alignment: .leading, spacing: 6) {
+                    #if os(iOS)
+                    Text("Not what you paid. Your subscription is a flat fee; this prices the same tokens at each provider's API list rates. 90 days, 180 days and 12 months are on the Mac, which keeps the full logs.")
+                    #else
+                    Text("Not what you paid. Your subscription is a flat fee; this prices the same tokens at each provider's API list rates.")
+                    #endif
+                    if let note = updateNote(for: .spend) {
+                        Text(note)
+                    }
+                }
             }
             #if os(macOS)
             if let error = viewModel.tokenUsageError {
@@ -362,6 +367,32 @@ struct SpendView: View {
     }
     #endif
 
+    // MARK: Mac updates
+
+    /// Names the Macs whose build lacks what `feature` shows, if any. Their
+    /// older ledgers still count; the note only says something may be missing.
+    private func updateNote(for feature: ContinuityFeature) -> String? {
+        #if os(macOS)
+        if period.isThisMacOnly { return nil }
+        #endif
+        let macs = viewModel.macsNeedingUpdate(for: feature)
+        guard let mac = macs.first else { return nil }
+        let app = Constants.appDisplayName
+        let one = macs.count == 1
+        switch feature {
+        case .spend:
+            return one
+                ? "May not include all of \(mac.deviceName)'s usage. Update \(app) on it to add the rest."
+                : "May not include all usage from \(macs.count) Macs. Update \(app) on them to add the rest."
+        case .yearInReview:
+            return one
+                ? "\(mac.deviceName) may need the latest \(app) to share its year in review."
+                : "\(macs.count) Macs may need the latest \(app) to share their year in review."
+        case .newerProviders:
+            return nil
+        }
+    }
+
     // MARK: Year in review
 
     @ViewBuilder
@@ -385,6 +416,7 @@ struct SpendView: View {
             }
         }
         #else
+        let note = updateNote(for: .yearInReview)
         if let wrapped = viewModel.syncedWrapped {
             Section {
                 NavigationLink {
@@ -402,6 +434,15 @@ struct SpendView: View {
                 Text("Year in review")
             } footer: {
                 Text("Shown once a Mac has shared one.")
+            }
+        } else if let note {
+            // Only when no year is shown: an older Mac's year, if it shared
+            // one, still appears above as usual.
+            Section {
+                Text(note)
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text("Year in review")
             }
         }
         #endif
@@ -463,7 +504,7 @@ private func spendPreviewModel(_ costs: [Provider: Double]) -> UsageViewModel {
 #if DEBUG && os(iOS)
 /// Two Macs' ledgers, one with a year in review, as iPhone and iPad receive them.
 @MainActor
-private func spendPreviewModelForPhone() -> UsageViewModel {
+private func spendPreviewModelForPhone(airFeatureLevel: Int = ContinuityFeature.currentLevel) -> UsageViewModel {
     let now = Date()
     func ledger(_ provider: Provider, scale: Double) -> ProviderLedger {
         let daily = (0..<30).map { scale * Double(4 + (($0 * 37) % 23)) }
@@ -493,7 +534,8 @@ private func spendPreviewModelForPhone() -> UsageViewModel {
             deviceName: "MacBook Air",
             anchorDay: DeviceUsageLedger.dayKey(for: now),
             publishedAt: now.addingTimeInterval(-3_600),
-            providers: [ledger(.claude, scale: 0.3), ledger(.grok, scale: 0.05)]
+            providers: [ledger(.claude, scale: 0.3), ledger(.grok, scale: 0.05)],
+            featureLevel: airFeatureLevel
         ),
     ])
     return viewModel
@@ -502,5 +544,10 @@ private func spendPreviewModelForPhone() -> UsageViewModel {
 #Preview("Spend · iPhone and iPad") {
     NavigationStack { SpendView() }
         .environment(spendPreviewModelForPhone())
+}
+
+#Preview("Spend · a Mac needs an update") {
+    NavigationStack { SpendView() }
+        .environment(spendPreviewModelForPhone(airFeatureLevel: 0))
 }
 #endif

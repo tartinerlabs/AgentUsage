@@ -71,6 +71,7 @@ struct ContinuityOnboardingView: View {
                 step(1, "Install \(Constants.appDisplayName) on your Mac", detail: "Search for it on the Mac App Store")
                 step(2, "Choose your home folder", detail: "So it can read your CLI usage logs")
                 step(3, "Use the same iCloud account", detail: "Usage then arrives here on its own")
+                step(4, "Keep it up to date", detail: "New features here need the latest version on your Mac")
             } footer: {
                 Label("Logs stay on your Mac. Only usage totals sync, through your private iCloud.", systemImage: "lock.fill")
             }

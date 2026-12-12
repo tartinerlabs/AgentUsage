@@ -42,6 +42,9 @@ struct SyncSettingsPane: View {
                 } footer: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Macs sharing token and cost usage. Remove one that no longer runs \(Constants.appDisplayName).")
+                        if viewModel.anyMacNeedsUpdate {
+                            Text("To update a Mac, open the App Store on it and choose Updates. Its features fill in after it next shares.")
+                        }
                         if let message = viewModel.deviceRemovalErrorMessage {
                             Text(message)
                                 .foregroundStyle(.red)
