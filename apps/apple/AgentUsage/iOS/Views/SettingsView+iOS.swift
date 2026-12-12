@@ -177,6 +177,9 @@ struct SettingsView: View {
                 LabeledContent("Version", value: Bundle.main.marketingVersion)
                 LabeledContent("Build", value: Bundle.main.buildNumber)
                     .monospacedDigit()
+                Link(destination: Constants.privacyPolicyURL) {
+                    Label("Privacy Policy", systemImage: "hand.raised")
+                }
                 Link(destination: URL(string: "https://github.com/tartinerlabs/AgentUsage")!) {
                     Label("GitHub", systemImage: "link")
                 }

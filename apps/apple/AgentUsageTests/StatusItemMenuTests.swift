@@ -51,7 +51,7 @@ struct StatusItemMenuTests {
         #expect(settings.keyEquivalentModifierMask == .command)
     }
 
-    @Test("About credits carry the tagline, both links and the provider disclaimer")
+    @Test("About credits carry the tagline, the three links and the provider disclaimer")
     func aboutPanelCredits() {
         let credits = AppDelegate.aboutPanelCredits()
         let string = credits.string
@@ -72,6 +72,7 @@ struct StatusItemMenuTests {
         #expect(links == [
             "GitHub Repository": AppDelegate.repositoryURL,
             "Report an Issue": AppDelegate.issuesURL,
+            "Privacy Policy": Constants.privacyPolicyURL,
         ])
     }
 }

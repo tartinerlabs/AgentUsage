@@ -21,7 +21,6 @@ struct ProPaywallView: View {
     @State private var contentWidth: CGFloat = 0
 
     private static let termsURL = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
-    private static let privacyURL = URL(string: "https://agent-usage-web.vercel.app/privacy")!
 
     /// At accessibility text sizes a pinned bar would cover most of the sheet,
     /// so the purchase area joins the scrolling content instead.
@@ -162,7 +161,7 @@ struct ProPaywallView: View {
 
             HStack(spacing: 16) {
                 Link("Terms of Use", destination: Self.termsURL)
-                Link("Privacy Policy", destination: Self.privacyURL)
+                Link("Privacy Policy", destination: Constants.privacyPolicyURL)
             }
             .font(.footnote)
         }

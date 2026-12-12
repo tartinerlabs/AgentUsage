@@ -272,8 +272,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         NSApp.orderFrontStandardAboutPanel(options: [.credits: aboutPanelCredits()])
     }
 
-    /// The About panel credits: the tagline, the GitHub Repository and Report an
-    /// Issue links, and the not-affiliated disclaimer, centred in the small
+    /// The About panel credits: the tagline, the GitHub Repository, Report an
+    /// Issue and Privacy Policy links, and the not-affiliated disclaimer, centred in the small
     /// system font.
     static func aboutPanelCredits() -> NSAttributedString {
         let paragraph = NSMutableParagraphStyle()
@@ -302,6 +302,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         credits.append(link("GitHub Repository", to: repositoryURL))
         credits.append(text("   "))
         credits.append(link("Report an Issue", to: issuesURL))
+        credits.append(text("   "))
+        credits.append(link("Privacy Policy", to: Constants.privacyPolicyURL))
         credits.append(text("\n"))
         credits.append(text(Constants.notAffiliatedDisclaimer, color: .secondaryLabelColor))
         return credits

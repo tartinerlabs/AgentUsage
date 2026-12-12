@@ -40,6 +40,10 @@ nonisolated enum Constants {
             + "and Antigravity to Google. "
             + "\(appDisplayName) is not affiliated with or endorsed by any of them."
 
+    /// Privacy policy, linked from iOS Settings, the Pro paywall and the Mac About
+    /// panel (Guideline 5.1.1(i)). Must match the Privacy Policy URL in App Store Connect.
+    static let privacyPolicyURL = URL(string: "https://agent-usage-web.vercel.app/privacy")!
+
     // MARK: - Window IDs
     static let mainWindowID = "main-window"
     static let onboardingWindowID = "onboarding-window"
