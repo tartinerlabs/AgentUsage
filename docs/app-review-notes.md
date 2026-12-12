@@ -1,8 +1,46 @@
-# App Review Notes: Guideline 5.2.2 draft
+# App Review Notes
 
-Paste the block below into App Store Connect, under App Review Information → Notes. It is 3,843 characters, measured with `wc -m`, so it is over the 3,500 target but under the 4,000 limit. The three `[...]` placeholders take up 82 of those characters. Fill them in, then count again, and keep it under 4,000.
+App Store Connect holds the notes App Review reads, under App Review Information → Notes on each 1.0 version. The two blocks below are copied verbatim from there, as of 12 December 2026. Change them in App Store Connect first (`asc review-details set <version-id> --notes …`), then copy the result back here so the two stay the same.
 
----
+## iOS and iPadOS 1.0 (in App Store Connect)
+
+1,425 characters, measured with `wc -m`. The limit is 4,000.
+
+```
+Agent Usage on iPhone and iPad shows usage that the Agent Usage Mac app publishes to the user's private iCloud database. The iPhone and iPad app never signs in to an AI provider and has no account of its own, so no demo account is needed. Without a Mac running Agent Usage on the same iCloud account, it shows setup steps ("Finish setup on your Mac") instead of usage.
+
+To see usage: install the Mac app (same app record, macOS 1.0) on a Mac signed in to the same iCloud account, grant it read access to the home folder when asked, and use any supported coding CLI (Claude Code, Codex, Grok Build or Antigravity). The iPhone or iPad fills in shortly after.
+
+Agent Usage Pro (in-app purchase com.tartinerlabs.AgentUsage.pro.lifetime) is a one-time unlock on iPhone and iPad for Home Screen and Lock Screen widgets, pinning a usage window to the Lock Screen as a Live Activity, Pin at Limit, and usage from other Macs. The dashboard, notifications and the Mac app are free.
+
+To reach the purchase screen: open the Settings tab and tap Agent Usage Pro, or tap any Agent Usage widget added to the Home Screen. Restore Purchases is in Settings and on the purchase screen.
+
+Until Pro is unlocked, Home Screen widgets show a sample labelled Sample with an Unlock line, and Lock Screen widgets show a lock. After purchase they show the user's own usage.
+
+Privacy policy: in the app under Settings > About, and on the purchase screen.
+```
+
+## macOS 1.0 (in App Store Connect)
+
+1,114 characters, measured with `wc -m`. The limit is 4,000.
+
+```
+Agent Usage is a menu bar app that shows how much of each AI coding subscription limit is used (Claude Code, Codex, Grok Build, Antigravity) and whether it lasts until it resets. It has no account of its own, so no demo account is needed.
+
+It reads data that those command-line tools already keep on the Mac:
+- Limits: the sign-in the CLI already stored (for Claude Code, its Keychain item).
+- Token use and cost estimates: the CLIs' local log folders (~/.claude, ~/.codex, ~/.grok and similar), read only after the user grants read-only access in onboarding or Settings > Data Access. Nothing is written there and logs never leave the Mac.
+
+On a Mac without any of these tools installed, onboarding still completes and the app shows each provider as not connected. Usage appears once one of the tools has been signed in and used.
+
+Optional: if the user is signed in to iCloud, the Mac publishes usage totals to the user's private iCloud database so the iPhone and iPad app can show them. The Mac app is free and has no in-app purchases.
+
+Privacy policy: right-click the menu bar icon and choose About Agent Usage.
+```
+
+## Guideline 5.2.2 disclosure draft (not in App Store Connect)
+
+A longer single block that also discloses each provider endpoint and the requests that identify as the provider's own client. It is not in App Store Connect. Use it only if App Review asks how the app gets provider data, after resolving the items below. It is 3,843 characters; its three `[...]` placeholders take 82 of those. Fill them in, then count again, and keep it under 4,000.
 
 ```
 The Agent Usage Mac menu bar app shows the user's own subscription limit use in Claude Code, Codex, Grok Build and Antigravity, plus token and cost estimates from local logs (all but Antigravity). The iPhone/iPad app shows the same figures; its widgets and Live Activities need Agent Usage Pro (see IN-APP PURCHASE).
@@ -47,9 +85,7 @@ Without these tools, no AI provider is contacted and [CONFIRM: clean-Mac screen]
 5. On iPhone/iPad, sign in to the same iCloud account; with no Mac publishing it shows [CONFIRM: iOS empty-state text].
 ```
 
----
-
-## Developer to confirm before submitting
+### Developer to confirm before using the draft
 
 Each item matches a placeholder above or a risk that the Notes text does not fully resolve.
 
@@ -80,7 +116,7 @@ Each item matches a placeholder above or a risk that the Notes text does not ful
 12. **PostHog (PR #187, merged): resolved in the Notes.** The analytics line in the Notes matches Analytics.swift: EU host, no person profiles (`personProfiles = .identifiedOnly`, never identified), `disableGeoIp`, no autocapture or screen views, nothing sent in Debug, under XCTest or without a token, and the "Share Anonymous Analytics" toggle (GeneralSettingsPane.swift:51, SettingsView+iOS.swift:143). PrivacyInfo.xcprivacy declares Product Interaction and Other Usage Data for Analytics, which matches the published App Privacy answers. Still open: whether PostHog's per-install anonymous ID must be declared as a Device ID.
 13. **Optional reviewer access.** Decide whether to offer reviewers a test Mac session or a call. Do not put real provider credentials in the Notes.
 
-## Internal: claims and evidence
+### Internal: claims and evidence for the draft
 
 Paths are relative to `apps/apple/` unless they start with `AgentUsageKit/`. Line numbers come from the working tree on fix/release-1-0-medium as read on 2026-12-11. Other agents were editing at the time, so check line numbers again before relying on them.
 
