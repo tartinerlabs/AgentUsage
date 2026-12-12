@@ -48,7 +48,13 @@ struct AgentUsageApp: App {
         // Initialize SwiftData container
         let schema = Schema(versionedSchema: TokenUsageSchemaV3.self)
         let modelConfiguration: ModelConfiguration
-        if Self.isRunningTests {
+        #if DEBUG
+        // Screenshots must not read or write the user's real token history.
+        let inMemoryStore = Self.isRunningTests || ScreenshotMode.isActive
+        #else
+        let inMemoryStore = Self.isRunningTests
+        #endif
+        if inMemoryStore {
             modelConfiguration = ModelConfiguration(
                 schema: schema,
                 isStoredInMemoryOnly: true,
@@ -96,11 +102,23 @@ struct AgentUsageApp: App {
         }
 
         // Use DependencyContainer for view model creation
+        #if DEBUG
+        _viewModel = State(initialValue: ScreenshotMode.isActive
+            ? ScreenshotMode.makeViewModel()
+            : DependencyContainer.createUsageViewModel(modelContext: modelContainer.mainContext))
+        #else
         _viewModel = State(initialValue: DependencyContainer.createUsageViewModel(
             modelContext: modelContainer.mainContext
         ))
+        #endif
+        #else
+        #if DEBUG
+        let viewModel = ScreenshotMode.isActive
+            ? ScreenshotMode.makeViewModel()
+            : DependencyContainer.createUsageViewModel()
         #else
         let viewModel = DependencyContainer.createUsageViewModel()
+        #endif
         _viewModel = State(initialValue: viewModel)
 
         let coordinator = BackgroundRefreshCoordinator(
@@ -142,6 +160,7 @@ struct AgentUsageApp: App {
         if ProcessInfo.processInfo.arguments.contains("--show-onboarding") {
             return true
         }
+        if ScreenshotMode.isActive { return false }
         #endif
         guard !Self.isRunningTests else { return false }
         return onboardingStore.shouldPresent
@@ -259,6 +278,11 @@ struct AgentUsageApp: App {
                 .task {
                     // Present first-run setup on launch, and again whenever
                     // "Run Setup Again" in Settings posts `.showOnboarding`.
+                    #if DEBUG
+                    if ScreenshotMode.isActive {
+                        await ScreenshotMode.presentMainWindow { openMainWindow(to: $0) }
+                    }
+                    #endif
                     if shouldPresentOnboardingAtLaunch {
                         openWindow(id: Constants.onboardingWindowID)
                         NSApp.activate(ignoringOtherApps: true)

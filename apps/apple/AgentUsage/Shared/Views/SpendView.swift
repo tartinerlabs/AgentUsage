@@ -468,6 +468,13 @@ extension View {
 @MainActor
 private func spendPreviewModel(_ costs: [Provider: Double]) -> UsageViewModel {
     let viewModel = UsageViewModel(credentialProvider: PreviewCredentialProvider())
+    seedPreviewSpend(viewModel, costs)
+    return viewModel
+}
+
+/// Shared with `ScreenshotMode`.
+@MainActor
+func seedPreviewSpend(_ viewModel: UsageViewModel, _ costs: [Provider: Double]) {
     for (provider, scale) in costs {
         let daily = (0..<30).map { scale * Double(4 + (($0 * 37) % 23)) }
         let tokens = TokenCount(inputTokens: Int(scale * 4_000_000), outputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0)
@@ -479,7 +486,6 @@ private func spendPreviewModel(_ costs: [Provider: Double]) -> UsageViewModel {
             dailyCosts: daily
         )
     }
-    return viewModel
 }
 
 #Preview("Spend · providers") {
@@ -505,6 +511,14 @@ private func spendPreviewModel(_ costs: [Provider: Double]) -> UsageViewModel {
 /// Two Macs' ledgers, one with a year in review, as iPhone and iPad receive them.
 @MainActor
 private func spendPreviewModelForPhone(airFeatureLevel: Int = ContinuityFeature.currentLevel) -> UsageViewModel {
+    let viewModel = UsageViewModel(defaults: UserDefaults(suiteName: "SpendViewPhonePreview")!)
+    viewModel.seedDeviceLedgersForPreview(phonePreviewLedgers(airFeatureLevel: airFeatureLevel))
+    return viewModel
+}
+
+/// Shared with `ScreenshotMode`.
+@MainActor
+func phonePreviewLedgers(airFeatureLevel: Int = ContinuityFeature.currentLevel) -> [DeviceUsageLedger] {
     let now = Date()
     func ledger(_ provider: Provider, scale: Double) -> ProviderLedger {
         let daily = (0..<30).map { scale * Double(4 + (($0 * 37) % 23)) }
@@ -519,8 +533,7 @@ private func spendPreviewModelForPhone(airFeatureLevel: Int = ContinuityFeature.
             lastUsedAt: now
         )
     }
-    let viewModel = UsageViewModel(defaults: UserDefaults(suiteName: "SpendViewPhonePreview")!)
-    viewModel.seedDeviceLedgersForPreview([
+    return [
         DeviceUsageLedger(
             deviceID: "studio",
             deviceName: "Studio",
@@ -537,8 +550,7 @@ private func spendPreviewModelForPhone(airFeatureLevel: Int = ContinuityFeature.
             providers: [ledger(.claude, scale: 0.3), ledger(.grok, scale: 0.05)],
             featureLevel: airFeatureLevel
         ),
-    ])
-    return viewModel
+    ]
 }
 
 #Preview("Spend · iPhone and iPad") {

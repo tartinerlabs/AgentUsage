@@ -304,7 +304,7 @@ struct MainNavigationView: View {
 
                 #if os(macOS)
                 Section(AppSection.settings.title) {
-                    ForEach(SettingsPane.allCases) { pane in
+                    ForEach(SettingsPane.sidebarCases) { pane in
                         Label(pane.title, systemImage: pane.systemImage)
                             .tag(NavigationTarget.settings(pane))
                     }

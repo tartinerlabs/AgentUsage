@@ -17,6 +17,15 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// The panes the sidebar lists. Screenshots leave Debug out.
+    static var sidebarCases: [SettingsPane] {
+        #if DEBUG
+        ScreenshotMode.isActive ? allCases.filter { $0 != .debug } : allCases
+        #else
+        allCases
+        #endif
+    }
+
     var title: String {
         switch self {
         case .general: "General"
