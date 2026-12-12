@@ -6,7 +6,7 @@
   "products" : [
     {
       "displayPrice" : "4.99",
-      "familyShareable" : true,
+      "familyShareable" : false,
       "internalID" : "B2D4E6F8-1A3C-4E5F-8B7D-9C1E3A5F7D21",
       "localizations" : [
         {
