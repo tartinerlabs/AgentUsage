@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import WidgetKit
 
 /// The canonical AgentUsage progress track.
 ///
@@ -87,24 +88,52 @@ public struct PaceBar: View {
     let progress: Double
     let elapsed: Double?
     let tint: Color
+    let showsElapsedRegion: Bool
+    let showsTickAtLimit: Bool
+    let accentsFill: Bool
 
-    public init(usage: UsageWindow, now: Date) {
+    /// - Parameters:
+    ///   - tint: Overrides the pace colour of the fill (e.g. `.secondary` for a
+    ///     neutral or stale glance). Ignored for a window past its reset.
+    ///   - showsElapsedRegion: Draw the tinted elapsed region. Glance surfaces
+    ///     (widgets, Live Activity) pass false and keep only the tick.
+    ///   - showsTickAtLimit: Keep the elapsed tick once the fill is full.
+    ///   - accentsFill: Put the fill in the widget accented group.
+    public init(
+        usage: UsageWindow,
+        now: Date,
+        tint: Color? = nil,
+        showsElapsedRegion: Bool = true,
+        showsTickAtLimit: Bool = true,
+        accentsFill: Bool = false
+    ) {
         if let pace = usage.pace(at: now) {
             progress = usage.normalized
             elapsed = usage.elapsedFraction(at: now)
-            tint = pace.tint
+            self.tint = tint ?? pace.tint
         } else {
             progress = 0
             elapsed = nil
-            tint = .secondary
+            self.tint = .secondary
         }
+        self.showsElapsedRegion = showsElapsedRegion
+        self.showsTickAtLimit = showsTickAtLimit
+        self.accentsFill = accentsFill
     }
 
     public var body: some View {
         Gauge(value: progress) {
             Text("Usage")
         }
-        .gaugeStyle(PaceBarGaugeStyle(elapsed: elapsed, tint: tint))
+        .gaugeStyle(
+            PaceBarGaugeStyle(
+                elapsed: elapsed,
+                tint: tint,
+                showsElapsedRegion: showsElapsedRegion,
+                showsTickAtLimit: showsTickAtLimit,
+                accentsFill: accentsFill
+            )
+        )
     }
 }
 
@@ -112,14 +141,36 @@ public struct PaceBar: View {
 /// opacity, the used fill in `tint`, and a 2-point elapsed tick in the primary
 /// colour that stays visible once the fill has passed it. Shapes only, as in
 /// `UsageBarGaugeStyle`.
+///
+/// Glance surfaces pass `showsElapsedRegion: false` and `showsTickAtLimit: false`:
+/// no tinted elapsed region, and no tick once the bar is full. The defaults keep
+/// the in-app look.
 public struct PaceBarGaugeStyle: GaugeStyle {
     /// How far through the window you are, `0...1`, or nil for no elapsed region or tick.
     let elapsed: Double?
     let tint: Color
+    let showsElapsedRegion: Bool
+    let showsTickAtLimit: Bool
+    let accentsFill: Bool
 
-    public init(elapsed: Double?, tint: Color) {
+    public init(
+        elapsed: Double?,
+        tint: Color,
+        showsElapsedRegion: Bool = true,
+        showsTickAtLimit: Bool = true,
+        accentsFill: Bool = false
+    ) {
         self.elapsed = elapsed.map { $0.isFinite ? min(max($0, 0), 1) : 0 }
         self.tint = tint
+        self.showsElapsedRegion = showsElapsedRegion
+        self.showsTickAtLimit = showsTickAtLimit
+        self.accentsFill = accentsFill
+    }
+
+    /// Whether the elapsed tick is drawn for a gauge value.
+    func showsTick(value: Double) -> Bool {
+        guard elapsed != nil else { return false }
+        return showsTickAtLimit || value < 1
     }
 
     public func makeBody(configuration: Configuration) -> some View {
@@ -128,18 +179,19 @@ public struct PaceBarGaugeStyle: GaugeStyle {
                 RoundedRectangle(cornerRadius: 4)
                     .fill(Color.secondary.opacity(0.18))
 
-                if let elapsed {
+                if showsElapsedRegion, let elapsed {
                     UsageBarFill(fraction: elapsed)
                         .fill(tint.opacity(0.3))
                 }
 
                 UsageBarFill(fraction: configuration.value)
                     .fill(tint)
+                    .widgetAccentable(accentsFill)
             }
             .frame(height: 8)
             .clipShape(RoundedRectangle(cornerRadius: 4))
 
-            if let elapsed {
+            if let elapsed, showsTick(value: configuration.value) {
                 ElapsedTick(fraction: elapsed)
                     .fill(Color.primary)
             }

@@ -45,357 +45,367 @@ extension Font {
     static var widgetFootnote: Font { .system(.widgetFootnote) }
 }
 
-/// Brand wash for the system widget container. WidgetKit supplies the outer
-/// shape and 16-point margins; this view must stay inside `containerBackground`
-/// so StandBy and CarPlay can remove it.
+/// Glance surface for the system widget container: Pampas in light appearance,
+/// warm graphite in dark (`AgentUsageColors.widgetSurface`). WidgetKit supplies
+/// the outer shape and 16-point margins; this view must stay inside
+/// `containerBackground` so StandBy and CarPlay can remove it.
 struct WidgetProviderBackground: View {
     var body: some View {
-        ZStack {
-            Color(.systemBackground)
-            AgentUsageColors.usageProgress.opacity(0.06)
-        }
+        AgentUsageColors.widgetSurface
     }
 }
 
-/// Provider identity shared by every home-screen widget family.
+/// Provider identity shared by every home-screen widget family. The mark stays
+/// in the default group in accented mode; the percent and bar fill carry the accent.
 struct WidgetProviderIdentity: View {
     let provider: AgentUsageKit.Provider
     var font: Font = .headline
 
     var body: some View {
         HStack(spacing: 5) {
-            ProviderIcon(provider, size: 14)
+            // Unsized, the mark tracks the font like an SF Symbol.
+            ProviderIcon(provider)
                 .foregroundStyle(AgentUsageColors.usageProgress)
-                .widgetAccentable()
             Text(provider.displayName)
                 .foregroundStyle(.primary)
         }
             .font(font)
-            .fontWeight(.bold)
+            .fontWeight(.semibold)
             .lineLimit(1)
             .accessibilityElement(children: .combine)
             .accessibilityLabel(provider.displayName)
     }
 }
 
-/// Reset countdown for widget rows.
+/// A glance status: the one vocabulary every widget family and the Live
+/// Activity use for symbol, tint, words and the reset line.
 ///
-/// Only the final hour uses a system-updating `Text(timerInterval:countsDown:)`. Longer horizons use a
-/// static phrase derived from the entry date: WidgetKit reserves the widest
-/// possible width for `Text(_:style:)`, which starves neighbouring titles and
-/// progress bars, and the timeline already re-renders every five minutes.
-struct WidgetResetLabel: View {
-    let usage: UsageWindow
-    let now: Date
-    var includePrefix: Bool = true
-
-    var body: some View {
-        Group {
-            if usage.resetsAt <= now {
-                Text(includePrefix ? "Resets now" : "now")
-            } else if usage.resetsAt.timeIntervalSince(now) < 3600 {
-                // A bounded countdown stops at 0:00; `style: .timer` would
-                // count back up once `resetsAt` passes between entries.
-                let countdown = Text(timerInterval: now...usage.resetsAt, countsDown: true)
-                if includePrefix {
-                    Text("Resets in ") + countdown
-                } else {
-                    countdown
-                }
-            } else if includePrefix {
-                Text(usage.resetDescription(from: now))
-            } else {
-                Text(usage.timeUntilReset(from: now))
-            }
-        }
-        .monospacedDigit()
-        .lineLimit(1)
-        .fixedSize(horizontal: true, vertical: false)
-    }
-}
-
-/// A widget row's pace: the symbol, tint and words shared by every family.
-/// Locked windows and windows past their reset are grey, never a pace colour,
-/// matching `UsageRowView`.
+/// Order of precedence: locked, past its reset (waiting), stale, extra usage,
+/// limit reached, runs out early, lasts to reset (with a projection), and no
+/// forecast (green pace without a projection, shown grey, never a green check).
 struct WidgetPace {
-    let symbol: String
-    let tint: Color
-    let words: String
-    /// Locked or past its reset: draw an empty grey bar.
-    let isNeutral: Bool
+    enum Kind: Equatable {
+        /// Green: the allowance lasts to the reset, backed by a projection.
+        case lasts
+        /// Too early to tell, or no estimate possible: neutral grey.
+        case noForecast
+        /// Orange: projected to run out before the reset.
+        case runsOut
+        /// Red: at the limit and not on paid extra usage.
+        case limitReached
+        /// On paid extra usage: full red bar, plum status.
+        case extraUsage
+        /// Data older than the stale threshold: value kept but dimmed.
+        case stale
+        /// The provider locked the window.
+        case locked
+        /// Past its reset date, waiting for the next period's data.
+        case waiting
+        /// Another live window of the same provider is at its limit.
+        case blocked
+    }
 
-    init(usage: UsageWindow, now: Date) {
+    /// Opacity for the hero percent and bar while the data is stale.
+    static let staleOpacity = 0.45
+
+    let kind: Kind
+    /// SF Symbol for the status line. Size it with `imageScale`, relative to the words.
+    let symbol: String
+    /// Colour of the status symbol (and the words where a surface colours them).
+    let tint: Color
+    /// Status words: "Lasts to reset", "Runs out 3:40 pm", "Extra usage, +12%", "As of 2:10 pm".
+    let words: String
+    /// Reset line: "Resets 4:52 pm", "Resets Thu 9:00", or "Back at 4:52 pm" at the limit.
+    let resetWords: String
+    /// Bar fill colour: red for limit reached and extra usage, the pace colour
+    /// otherwise, and grey for neutral states.
+    let barTint: Color
+    /// No pace colour: no forecast, stale, locked, waiting. The bar fills grey.
+    let isNeutral: Bool
+    /// Stale: dim the hero percent and bar to `staleOpacity`.
+    let dims: Bool
+    /// Whether the bar shows the used value. Locked and waiting windows draw an empty track.
+    let showsUsage: Bool
+
+    /// - Parameters:
+    ///   - isStale: The data is older than the stale threshold.
+    ///   - fetchedAt: When the data was fetched, for "As of 2:10 pm".
+    ///   - approximateRunOut: "Runs out about 3:40 pm" (Live Activity wording).
+    init(
+        usage: UsageWindow,
+        now: Date,
+        isStale: Bool = false,
+        fetchedAt: Date? = nil,
+        approximateRunOut: Bool = false
+    ) {
+        let resetText = usage.resetClockText(at: now)
         if usage.lockedReason != nil {
-            symbol = "lock.fill"
-            tint = .secondary
-            words = "Locked"
-            isNeutral = true
-        } else if let pace = usage.pace(at: now) {
-            symbol = pace.symbol
-            tint = pace.tint
-            words = usage.paceLabel(at: now) ?? pace.label
-            isNeutral = false
+            self.init(kind: .locked, symbol: "lock.fill", tint: .secondary, words: "Locked",
+                      resetWords: resetText, barTint: .secondary, showsUsage: false)
+        } else if usage.pace(at: now) == nil {
+            self.init(kind: .waiting, symbol: "arrow.clockwise.circle.fill", tint: .secondary,
+                      words: "Waiting for update", resetWords: resetText, barTint: .secondary,
+                      showsUsage: false)
+        } else if isStale {
+            let words = fetchedAt.map { "As of \($0.formatted(date: .omitted, time: .shortened))" }
+                ?? "Not up to date"
+            self.init(kind: .stale, symbol: "clock.arrow.circlepath", tint: .secondary,
+                      words: words, resetWords: resetText, barTint: .secondary)
+        } else if usage.isUsingExtraUsage {
+            self.init(kind: .extraUsage, symbol: "plus.circle.fill", tint: AgentUsageColors.extraUsageAccent,
+                      words: "Extra usage, +\(usage.extraUsagePercent)%", resetWords: resetText,
+                      barTint: Pace.limitReached.tint)
+        } else if usage.pace(at: now) == .limitReached {
+            self.init(kind: .limitReached, symbol: Pace.limitReached.symbol, tint: Pace.limitReached.tint,
+                      words: Pace.limitReached.label, resetWords: Self.backWords(for: usage, now: now),
+                      barTint: Pace.limitReached.tint)
+        } else if usage.pace(at: now) == .runsOutEarly {
+            let words = usage.runOutText(at: now, approximate: approximateRunOut) ?? Pace.runsOutEarly.label
+            self.init(kind: .runsOut, symbol: Pace.runsOutEarly.symbol, tint: Pace.runsOutEarly.tint,
+                      words: words, resetWords: resetText, barTint: Pace.runsOutEarly.tint)
+        } else if usage.hasProjection(at: now) {
+            self.init(kind: .lasts, symbol: Pace.onTrack.symbol, tint: Pace.onTrack.tint,
+                      words: Pace.onTrack.label, resetWords: resetText, barTint: Pace.onTrack.tint)
         } else {
-            symbol = "arrow.trianglehead.2.clockwise"
-            tint = .secondary
-            words = "Waiting for update"
-            isNeutral = true
+            let words = usage.elapsedFraction(at: now) == nil ? UsageWindow.noEstimateLabel : "Too early to tell"
+            self.init(kind: .noForecast, symbol: "clock", tint: .secondary, words: words,
+                      resetWords: resetText, barTint: .secondary)
         }
+    }
+
+    private init(
+        kind: Kind,
+        symbol: String,
+        tint: Color,
+        words: String,
+        resetWords: String,
+        barTint: Color,
+        showsUsage: Bool = true
+    ) {
+        self.kind = kind
+        self.symbol = symbol
+        self.tint = tint
+        self.words = words
+        self.resetWords = resetWords
+        self.barTint = barTint
+        self.isNeutral = [.noForecast, .stale, .locked, .waiting].contains(kind)
+        self.dims = kind == .stale
+        self.showsUsage = showsUsage
+    }
+
+    /// The status for a window that has headroom while `blocker`, another live
+    /// window of the same provider, is at its limit: "Week limit reached",
+    /// with the reset line "Back Thu 9:00" from the blocker. The bar keeps the
+    /// shown window's own colour (`base`), as every surface draws it.
+    static func blocked(by blocker: UsageWindow, base: WidgetPace, now: Date) -> WidgetPace {
+        // "Week, all models" names the period first; the status needs only "Week".
+        let period = blocker.limitName.components(separatedBy: ", ").first ?? blocker.limitName
+        return WidgetPace(
+            kind: .blocked,
+            symbol: Pace.limitReached.symbol,
+            tint: Pace.limitReached.tint,
+            words: "\(period) limit reached",
+            resetWords: backWords(for: blocker, now: now),
+            barTint: base.barTint
+        )
+    }
+
+    /// The first of `windows`, other than `shown`, that is at its limit (or
+    /// locked) and not on paid extra usage, as of `now`. Use it to decide
+    /// whether to show `blocked(by:base:now:)` for `shown`.
+    static func blockingWindow(
+        among windows: [UsageWindow],
+        excluding shown: UsageWindow,
+        now: Date
+    ) -> UsageWindow? {
+        windows.first { window in
+            window.id != shown.id
+                && !window.isUsingExtraUsage
+                && window.pace(at: now) == .limitReached
+        }
+    }
+
+    /// "Back at 4:52 pm" for a reset later today, "Back Thu 9:00" or "Back 1 Jan"
+    /// further out. Falls back to the reset text when there is no future reset.
+    static func backWords(for usage: UsageWindow, now: Date) -> String {
+        guard usage.hasResetDate, usage.resetsAt > now else { return usage.resetClockText(at: now) }
+        let clock = UsageWindow.resetClockLabel(for: usage.resetsAt, now: now)
+        return Calendar.current.isDate(usage.resetsAt, inSameDayAs: now) ? "Back at \(clock)" : "Back \(clock)"
     }
 }
 
-/// The pace bar for widget rows. `PaceBarGaugeStyle` draws custom shapes, so
-/// `.redacted` never touches it: blank it while a placeholder or privacy
-/// redaction is active, and for neutral (locked or rolled-over) windows.
+
+extension WidgetPace {
+    /// Whether a list row shows the status symbol. Lists keep the glyph for the
+    /// states that need attention; "Lasts to reset" and "Too early to tell" read
+    /// from their colour and words alone.
+    var flagsAttention: Bool {
+        kind != .lasts && kind != .noForecast
+    }
+
+    /// Opacity of the hero percent and bar. Stale data dims to `staleOpacity`
+    /// in full colour. Accented and vibrant modes flatten colour, so a deep dim
+    /// would leave the value unreadable there; they dim less and let the
+    /// "As of" status carry the staleness.
+    static func valueOpacity(dims: Bool, in mode: WidgetRenderingMode) -> Double {
+        guard dims else { return 1 }
+        return mode == .fullColor ? staleOpacity : 0.7
+    }
+}
+
+/// The pace bar for glance surfaces: no tinted elapsed region, a "where you
+/// should be" tick that disappears once the bar is full, and the fill in the
+/// accented group. `PaceBarGaugeStyle` draws custom shapes, so `.redacted`
+/// never touches it: blank it while a placeholder or privacy redaction is
+/// active, and for locked or rolled-over windows. Neutral and stale states
+/// fill grey; stale dims the bar.
 struct WidgetRedactablePaceBar: View {
     @Environment(\.redactionReasons) private var redactionReasons
+    @Environment(\.widgetRenderingMode) private var renderingMode
 
     let usage: UsageWindow
     let now: Date
+    var isStale: Bool = false
 
     var body: some View {
-        if redactionReasons.isEmpty, !WidgetPace(usage: usage, now: now).isNeutral {
-            PaceBar(usage: usage, now: now)
+        let pace = WidgetPace(usage: usage, now: now, isStale: isStale)
+        if redactionReasons.isEmpty, pace.showsUsage {
+            PaceBar(
+                usage: usage,
+                now: now,
+                tint: pace.barTint,
+                showsElapsedRegion: false,
+                showsTickAtLimit: false,
+                accentsFill: true
+            )
+            .opacity(WidgetPace.valueOpacity(dims: pace.dims, in: renderingMode))
         } else {
             Gauge(value: 0) { Text("Usage") }
-                .gaugeStyle(PaceBarGaugeStyle(elapsed: nil, tint: .secondary))
+                .gaugeStyle(PaceBarGaugeStyle(elapsed: nil, tint: .secondary, showsElapsedRegion: false))
         }
     }
 }
 
-/// The widget-sized counterpart to `UsageRowView`: same title/reset hierarchy,
-/// pace bar, rounded usage figure, and pace symbol and words.
-struct WidgetUsageRow: View {
-    let title: String
-    let usage: UsageWindow
-    let now: Date
+/// The hero figure: "82%" in rounded bold with monospaced digits, sized by a
+/// text style so it follows Dynamic Type, in the accented group, and dimmed
+/// while stale.
+struct WidgetPercentText: View {
+    @Environment(\.widgetRenderingMode) private var renderingMode
 
-    private var pace: WidgetPace {
-        WidgetPace(usage: usage, now: now)
-    }
+    let usage: UsageWindow
+    let style: Font.TextStyle
+    var dims: Bool = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(title)
-                    .font(.callout)
-                    .fontWeight(.semibold)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                WidgetResetLabel(usage: usage, now: now)
-                    .font(.widgetFootnote)
-                    .foregroundStyle(.secondary)
-            }
-
-            WidgetRedactablePaceBar(usage: usage, now: now)
-                .accessibilityHidden(true)
-
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text("\(usage.percentUsed)%")
-                    .font(.system(.callout, design: .rounded, weight: .bold))
-                Text("used")
-                    .font(.widgetFootnote)
-                    .foregroundStyle(.secondary)
-
-                if usage.isUsingExtraUsage {
-                    Text("+\(usage.extraUsagePercent)% extra")
-                        .font(.widgetFootnote)
-                        .foregroundStyle(AgentUsageColors.extraUsageAccent)
-                        .lineLimit(1)
-                }
-
-                Spacer(minLength: 4)
-
-                Label {
-                    Text(pace.words)
-                } icon: {
-                    Image(systemName: pace.symbol)
-                        .foregroundStyle(pace.tint)
-                }
-                    .font(.widgetFootnote)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title) usage")
-        .accessibilityValue(accessibilityValue)
-        .accessibilityHint(usage.resetDescription(from: now))
-    }
-
-    private var accessibilityValue: String {
-        var parts = ["\(usage.percentUsed) percent used", pace.words]
-        if usage.isUsingExtraUsage {
-            parts.append("\(usage.extraUsagePercent) percent extra usage")
-        }
-        return parts.joined(separator: ", ")
+        Text("\(usage.percentUsed)%")
+            .font(.system(style))
+            .fontDesign(.rounded)
+            .fontWeight(.bold)
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .widgetAccentable()
+            .opacity(WidgetPace.valueOpacity(dims: dims, in: renderingMode))
     }
 }
 
-/// One provider's glance row for Medium and Large overview widgets.
-struct WidgetProviderGlanceRow: View {
-    enum Style {
-        /// Medium density: provider · window, percent, pace symbol, bar, and compact reset.
-        case compact
-        /// Large density: provider identity plus the canonical usage row.
-        case regular
-    }
-
-    let provider: AgentUsageKit.Provider
-    let usage: UsageWindow
-    let now: Date
-    var style: Style = .compact
-
-    private var pace: WidgetPace {
-        WidgetPace(usage: usage, now: now)
-    }
+/// "Claude · Session" for list rows: mark, provider name, and the short window
+/// name. A row without a provider is a further window of the group above,
+/// indented so its name lines up with the provider name.
+struct WidgetWindowTitle: View {
+    let provider: AgentUsageKit.Provider?
+    let limitName: String
 
     var body: some View {
-        switch style {
-        case .compact:
-            compactRow
-        case .regular:
-            regularRow
-        }
-    }
-
-    private var compactRow: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                ProviderIcon(provider, size: 12)
+        HStack(spacing: 5) {
+            if let provider {
+                ProviderIcon(provider)
                     .foregroundStyle(AgentUsageColors.usageProgress)
-                    .widgetAccentable()
                 Text(provider.displayName)
                     .fontWeight(.semibold)
                     .layoutPriority(1)
-                    .lineLimit(1)
-                Text("·")
+                Text("· \(limitName)")
                     .foregroundStyle(.secondary)
-                Text(usage.displayName)
+            } else {
+                // Keeps the provider mark's width so the names line up.
+                Image(systemName: "square")
+                    .hidden()
+                Text(limitName)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                Text("\(usage.percentUsed)%")
-                    .font(.system(.widgetCaption, design: .rounded, weight: .bold))
-                    .layoutPriority(1)
-                if usage.isUsingExtraUsage {
-                    Text("+\(usage.extraUsagePercent)% extra")
-                        .foregroundStyle(AgentUsageColors.extraUsageAccent)
-                        .lineLimit(1)
-                }
+            }
+        }
+        .lineLimit(1)
+    }
+}
+
+/// The status line: symbol sized relative to the words, both in the pace tint.
+struct WidgetStatusLabel: View {
+    let pace: WidgetPace
+    var showsSymbol: Bool = true
+
+    var body: some View {
+        HStack(spacing: 3) {
+            if showsSymbol {
                 Image(systemName: pace.symbol)
-                    .foregroundStyle(pace.tint)
-                    .accessibilityHidden(true)
+                    .imageScale(.small)
             }
-            .font(.widgetCaption)
-
-            HStack(spacing: 8) {
-                WidgetRedactablePaceBar(usage: usage, now: now)
-                    .accessibilityHidden(true)
-                WidgetResetLabel(usage: usage, now: now, includePrefix: false)
-                    .font(.widgetCaption2)
-                    .foregroundStyle(.secondary)
-            }
+            Text(pace.words)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(provider.displayName), \(usage.displayName) usage")
-        .accessibilityValue(accessibilityValue)
-        .accessibilityHint(usage.resetDescription(from: now))
-    }
-
-    private var regularRow: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                ProviderIcon(provider, size: 14)
-                    .foregroundStyle(AgentUsageColors.usageProgress)
-                    .widgetAccentable()
-                Text(provider.displayName)
-                    .font(.subheadline)
-                    .fontWeight(.bold)
-                    .layoutPriority(1)
-                    .lineLimit(1)
-                Text(usage.displayName)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                Text("\(usage.percentUsed)%")
-                    .font(.system(.callout, design: .rounded, weight: .bold))
-                    .layoutPriority(1)
-            }
-
-            WidgetRedactablePaceBar(usage: usage, now: now)
-                .accessibilityHidden(true)
-
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                WidgetResetLabel(usage: usage, now: now)
-                    .font(.widgetFootnote)
-                    .foregroundStyle(.secondary)
-                if usage.isUsingExtraUsage {
-                    Text("+\(usage.extraUsagePercent)% extra")
-                        .font(.widgetFootnote)
-                        .foregroundStyle(AgentUsageColors.extraUsageAccent)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                Label {
-                    Text(pace.words)
-                } icon: {
-                    Image(systemName: pace.symbol)
-                        .foregroundStyle(pace.tint)
-                }
-                    .font(.widgetFootnote)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(provider.displayName), \(usage.displayName) usage")
-        .accessibilityValue(accessibilityValue)
-        .accessibilityHint(usage.resetDescription(from: now))
-    }
-
-    private var accessibilityValue: String {
-        var parts = ["\(usage.percentUsed) percent used", pace.words]
-        if usage.isUsingExtraUsage {
-            parts.append("\(usage.extraUsagePercent) percent extra usage")
-        }
-        return parts.joined(separator: ", ")
+        .fontWeight(.semibold)
+        .foregroundStyle(pace.tint)
+        .lineLimit(1)
     }
 }
 
-/// One-line secondary window under a Large overview row: name, short bar, percent.
-struct WidgetSecondaryWindowRow: View {
+/// One window in a Large group: title and percent, the bar, then status on the
+/// left and the reset on the right. Pass `provider` for the group's first row.
+struct WidgetUsageRow: View {
+    let provider: AgentUsageKit.Provider?
     let usage: UsageWindow
+    let pace: WidgetPace
     let now: Date
 
-    private var pace: WidgetPace {
-        WidgetPace(usage: usage, now: now)
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                WidgetWindowTitle(provider: provider, limitName: usage.limitName)
+                    .font(.widgetFootnote)
+                Spacer(minLength: 4)
+                WidgetPercentText(usage: usage, style: .headline, dims: pace.dims)
+                    .fixedSize()
+            }
+
+            WidgetRedactablePaceBar(usage: usage, now: now, isStale: pace.kind == .stale)
+                .accessibilityHidden(true)
+
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                WidgetStatusLabel(pace: pace, showsSymbol: pace.flagsAttention)
+                Spacer(minLength: 4)
+                Text(pace.resetWords)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .layoutPriority(-1)
+            }
+            .font(.widgetCaption2)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(WidgetPace.accessibilityLabel(provider: provider, usage: usage))
+        .accessibilityValue(pace.accessibilityValue(for: usage))
+        .accessibilityHint(pace.resetWords)
+    }
+}
+
+extension WidgetPace {
+    /// "Claude, Current session usage": the full window name, not `limitName`.
+    static func accessibilityLabel(provider: AgentUsageKit.Provider?, usage: UsageWindow) -> String {
+        if let provider {
+            return "\(provider.displayName), \(usage.displayName) usage"
+        }
+        return "\(usage.displayName) usage"
     }
 
-    var body: some View {
-        HStack(alignment: .center, spacing: 8) {
-            Text(usage.displayName)
-                .font(.widgetFootnote)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-            Spacer(minLength: 8)
-            WidgetRedactablePaceBar(usage: usage, now: now)
-                .frame(width: 72)
-                .accessibilityHidden(true)
-            Text("\(usage.percentUsed)%")
-                .font(.system(.widgetFootnote, design: .rounded, weight: .semibold))
-                .monospacedDigit()
-                .frame(minWidth: 36, alignment: .trailing)
-            Image(systemName: pace.symbol)
-                .font(.widgetFootnote)
-                .foregroundStyle(pace.tint)
-                .accessibilityHidden(true)
-        }
-        .padding(.leading, 20)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(usage.displayName) usage")
-        .accessibilityValue("\(usage.percentUsed) percent used, \(pace.words)")
-        .accessibilityHint(usage.resetDescription(from: now))
+    /// "82 percent used, Runs out 3:40 pm".
+    func accessibilityValue(for usage: UsageWindow) -> String {
+        "\(usage.percentUsed) percent used, \(words)"
     }
 }

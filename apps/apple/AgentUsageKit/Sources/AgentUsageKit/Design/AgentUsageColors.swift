@@ -6,6 +6,11 @@
 //
 
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 /// Provider-neutral application colors from the AgentUsage design system.
 ///
@@ -36,8 +41,44 @@ public enum AgentUsageColors {
     /// Pampas (`#F4F3EE`), the light provider-neutral brand ground.
     public static let brandBackground = Color(red: 244 / 255, green: 243 / 255, blue: 238 / 255)
 
-    /// Dusty Plum (`#8B5E83`), reserved for billed or over-limit usage.
-    public static let extraUsageAccent = Color(red: 139 / 255, green: 94 / 255, blue: 131 / 255)
+    /// Warm graphite (`#1E1F23`), the dark step of `widgetSurface`.
+    public static let brandBackgroundDark = Color(red: 30 / 255, green: 31 / 255, blue: 35 / 255)
+
+    /// The glance surface (widget container, Live Activity banner): Pampas
+    /// (`#F4F3EE`) in light appearance, warm graphite (`#1E1F23`) in dark.
+    public static let widgetSurface = dynamic(
+        light: (244, 243, 238),
+        dark: (30, 31, 35)
+    )
+
+    /// Dusty Plum, reserved for billed or over-limit usage: `#8B5E83` in light
+    /// appearance, lifted to `#B98AB0` in dark so it keeps contrast.
+    public static let extraUsageAccent = dynamic(
+        light: (139, 94, 131),
+        dark: (185, 138, 176)
+    )
+
+    /// A colour that follows the light/dark appearance of the view it is drawn in.
+    private static func dynamic(
+        light: (Double, Double, Double),
+        dark: (Double, Double, Double)
+    ) -> Color {
+        #if canImport(UIKit)
+        let lightColor = UIColor(red: light.0 / 255, green: light.1 / 255, blue: light.2 / 255, alpha: 1)
+        let darkColor = UIColor(red: dark.0 / 255, green: dark.1 / 255, blue: dark.2 / 255, alpha: 1)
+        return Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark ? darkColor : lightColor
+        })
+        #elseif canImport(AppKit)
+        let lightColor = NSColor(srgbRed: light.0 / 255, green: light.1 / 255, blue: light.2 / 255, alpha: 1)
+        let darkColor = NSColor(srgbRed: dark.0 / 255, green: dark.1 / 255, blue: dark.2 / 255, alpha: 1)
+        return Color(nsColor: NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? darkColor : lightColor
+        })
+        #else
+        return Color(red: light.0 / 255, green: light.1 / 255, blue: light.2 / 255)
+        #endif
+    }
 }
 
 /// Compatibility spelling retained for existing widget call sites.

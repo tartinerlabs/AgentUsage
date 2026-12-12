@@ -60,14 +60,14 @@ extension ProviderUsageSnapshot {
                     UsageWindow(
                         utilization: 92,
                         resetsAt: now.addingTimeInterval(12 * 24 * 60 * 60),
-                        windowID: "cursor.monthly.requests",
-                        displayName: "Monthly agent requests",
+                        windowID: "cursor.total",
+                        displayName: "Total usage",
                         totalDuration: 30 * 24 * 60 * 60
                     ),
                     UsageWindow(
                         utilization: 24,
                         resetsAt: now.addingTimeInterval(12 * 24 * 60 * 60),
-                        windowID: "cursor.api.usage",
+                        windowID: "cursor.api",
                         displayName: "API usage",
                         totalDuration: 30 * 24 * 60 * 60
                     ),
@@ -81,9 +81,7 @@ extension ProviderUsageSnapshot {
                     UsageWindow(
                         utilization: 55,
                         resetsAt: now.addingTimeInterval(5 * 24 * 60 * 60 + 18 * 60 * 60),
-                        windowID: "grok.weekly",
-                        displayName: "Weekly limit",
-                        totalDuration: 7 * 24 * 60 * 60
+                        windowType: .grokWeekly
                     ),
                 ],
                 planName: "SuperGrok",
@@ -171,12 +169,59 @@ extension WidgetEntry {
         return WidgetEntry(date: now, snapshots: snapshots, selection: selection)
     }
 
+    /// Claude's session has headroom, but the weekly window is at its limit:
+    /// Small reads "Week limit reached" with "Back Thu 9:00".
+    static func previewBlocked() -> WidgetEntry {
+        let now = Date()
+        let snapshot = ProviderUsageSnapshot(
+            provider: .claude,
+            windows: [
+                UsageWindow(
+                    utilization: 45,
+                    resetsAt: now.addingTimeInterval(2.5 * 60 * 60),
+                    windowType: .session
+                ),
+                UsageWindow(
+                    utilization: 100,
+                    resetsAt: now.addingTimeInterval(3 * 24 * 60 * 60),
+                    windowType: .opus
+                ),
+            ],
+            planName: "Max",
+            fetchedAt: now
+        )
+        return WidgetEntry(
+            date: now,
+            snapshots: [snapshot],
+            selection: UsageActivitySelection(provider: .claude, windowID: snapshot.windows[0].windowID)
+        )
+    }
+
+    /// Fresh rows next to one provider (Cursor) whose fetch has been failing:
+    /// only Cursor's row is dimmed and reads "As of".
+    static func previewMixedFreshness() -> WidgetEntry {
+        let now = Date()
+        let snapshots = ProviderUsageSnapshot.widgetPreviewSnapshots.map { snapshot in
+            guard snapshot.provider == .cursor else { return snapshot }
+            return ProviderUsageSnapshot(
+                provider: snapshot.provider,
+                windows: snapshot.windows,
+                extraUsage: snapshot.extraUsage,
+                planName: snapshot.planName,
+                rateLimitResetCredits: snapshot.rateLimitResetCredits,
+                effortSummaries: snapshot.effortSummaries,
+                fetchedAt: now.addingTimeInterval(-3 * 60 * 60)
+            )
+        }
+        return WidgetEntry(date: now, snapshots: snapshots)
+    }
+
     static func previewNoData(provider: AgentUsageKit.Provider? = nil) -> WidgetEntry {
         let selection = provider.map { selected -> UsageActivitySelection in
             let fallbackWindowID: UsageWindowID = switch selected {
             case .claude: "session"
             case .codex: "codexFiveHour"
-            case .cursor: "cursor.monthly.requests"
+            case .cursor: "cursor.total"
             case .openCode, .openCodeGo, .grok, .gemini, .antigravity: "custom"
             }
             return UsageActivitySelection(provider: selected, windowID: fallbackWindowID)

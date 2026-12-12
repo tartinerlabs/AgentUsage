@@ -7,128 +7,91 @@ import SwiftUI
 import AgentUsageKit
 import WidgetKit
 
+/// Up to three windows in one grid: name and status on the left, bars that
+/// share both edges in the middle, and the percent in a trailing column.
 struct MediumWidgetView: View {
-    /// Two-line compact rows fit three providers in the Medium container;
-    /// glances arrive most recently used first, so the fourth onward is the
-    /// least active.
-    private static let maxGlances = 3
+    /// Three two-line rows fill the Medium container.
+    private static let maxRows = 3
+
+    private struct Row: Identifiable {
+        let provider: AgentUsageKit.Provider
+        let usage: UsageWindow
+        let pace: WidgetPace
+        /// False for a single provider's further windows, which indent under
+        /// the first row's name instead of repeating it.
+        var showsProvider = true
+
+        var id: String { "\(provider.rawValue)/\(usage.windowID.rawValue)" }
+    }
 
     let entry: WidgetEntry
 
     var body: some View {
+        let rows = rows
+        if rows.isEmpty {
+            WidgetNoDataView(reason: entry.unavailableReason, provider: entry.provider)
+        } else {
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 14) {
+                ForEach(rows) { row in
+                    gridRow(row)
+                }
+            }
+            // Centred, so the slack is shared above and below the rows.
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityElement(children: .contain)
+        }
+    }
+
+    /// One row per provider, configured provider first. With a single provider,
+    /// its windows fill the rows instead, the glance window first.
+    private var rows: [Row] {
         let glances = entry.glanceWindows
         if glances.count >= 2 {
-            overview(Array(glances.prefix(Self.maxGlances)))
-        } else if let glance = glances.first {
-            singleProvider(
-                windows: Array(entry.liveWindows(for: glance.provider).prefix(2)),
+            return glances.prefix(Self.maxRows).map { glance in
+                Row(
+                    provider: glance.provider,
+                    usage: glance.window,
+                    pace: entry.pace(for: glance.window, provider: glance.provider, fetchedAt: glance.fetchedAt)
+                )
+            }
+        }
+        guard let glance = glances.first else { return [] }
+        let others = entry.liveWindows(for: glance.provider).filter { $0.windowID != glance.window.windowID }
+        let windows = Array(([glance.window] + others).prefix(Self.maxRows))
+        return windows.enumerated().map { index, usage in
+            Row(
                 provider: glance.provider,
-                fetchedAt: glance.fetchedAt
+                usage: usage,
+                pace: entry.pace(for: usage, provider: glance.provider, fetchedAt: glance.fetchedAt, shown: windows),
+                showsProvider: index == 0
             )
-        } else {
-            WidgetNoDataView(reason: entry.unavailableReason, provider: entry.provider)
         }
     }
 
-    private func overview(_ glances: [WidgetGlanceWindow]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let fetchedAt = glances.map(\.fetchedAt).max(), entry.isStale(fetchedAt: fetchedAt) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Spacer(minLength: 0)
-                    WidgetFreshnessLabel(entry: entry, fetchedAt: fetchedAt)
-                }
+    private func gridRow(_ row: Row) -> some View {
+        GridRow {
+            VStack(alignment: .leading, spacing: 2) {
+                WidgetWindowTitle(provider: row.showsProvider ? row.provider : nil, limitName: row.usage.limitName)
+                    .font(.widgetFootnote)
+                WidgetStatusLabel(pace: row.pace, showsSymbol: row.pace.flagsAttention)
+                    .font(.widgetCaption2)
             }
+            // A modifier on `GridRow` would collapse it into one cell, so the
+            // first cell speaks for the row and the others stay hidden.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(WidgetPace.accessibilityLabel(provider: row.provider, usage: row.usage))
+            .accessibilityValue(row.pace.accessibilityValue(for: row.usage))
+            .accessibilityHint(row.pace.resetWords)
 
-            VStack(spacing: 8) {
-                ForEach(glances) { glance in
-                    WidgetProviderGlanceRow(
-                        provider: glance.provider,
-                        usage: glance.window,
-                        now: entry.date,
-                        style: .compact
-                    )
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .accessibilityElement(children: .contain)
-    }
-
-    private func singleProvider(
-        windows: [UsageWindow],
-        provider: AgentUsageKit.Provider,
-        fetchedAt: Date
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                WidgetProviderIdentity(provider: provider, font: .headline)
-                Spacer(minLength: 8)
-                if entry.isStale(fetchedAt: fetchedAt) {
-                    WidgetFreshnessLabel(entry: entry, fetchedAt: fetchedAt)
-                }
-            }
-
-            Spacer(minLength: 4)
-
-            // Medium is wide, not tall: windows sit side by side as Small-style
-            // glances so the percent leads instead of stacking three-line rows.
-            HStack(alignment: .top, spacing: 16) {
-                ForEach(windows, id: \.windowID) { usage in
-                    windowGlance(usage)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .accessibilityElement(children: .contain)
-    }
-
-    private func windowGlance(_ usage: UsageWindow) -> some View {
-        let pace = WidgetPace(usage: usage, now: entry.date)
-
-        return VStack(alignment: .leading, spacing: 4) {
-            Text(usage.displayName)
-                .font(.widgetCaption)
-                .fontWeight(.semibold)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("\(usage.percentUsed)%")
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
-                    .minimumScaleFactor(0.7)
-                    .lineLimit(1)
-                Image(systemName: pace.symbol)
-                    .font(.title3)
-                    .foregroundStyle(pace.tint)
-                    .accessibilityHidden(true)
-                if usage.isUsingExtraUsage {
-                    Text("+\(usage.extraUsagePercent)%")
-                        .font(.widgetCaption2)
-                        .foregroundStyle(AgentUsageColors.extraUsageAccent)
-                        .lineLimit(1)
-                }
-            }
-
-            WidgetRedactablePaceBar(usage: usage, now: entry.date)
+            WidgetRedactablePaceBar(usage: row.usage, now: entry.date, isStale: row.pace.kind == .stale)
+                // Capped so the name column keeps room for "Claude · Session".
+                .frame(minWidth: 40, maxWidth: 88)
                 .accessibilityHidden(true)
 
-            WidgetResetLabel(usage: usage, now: entry.date)
-                .font(.widgetCaption2)
-                .foregroundStyle(.secondary)
+            WidgetPercentText(usage: row.usage, style: .title3, dims: row.pace.dims)
+                .gridColumnAlignment(.trailing)
+                .accessibilityHidden(true)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(usage.displayName) usage")
-        .accessibilityValue(accessibilityValue(for: usage, pace: pace))
-        .accessibilityHint(usage.resetDescription(from: entry.date))
-    }
-
-    private func accessibilityValue(for usage: UsageWindow, pace: WidgetPace) -> String {
-        var parts = ["\(usage.percentUsed) percent used", pace.words]
-        if usage.isUsingExtraUsage {
-            parts.append("\(usage.extraUsagePercent) percent extra usage")
-        }
-        return parts.joined(separator: ", ")
     }
 }
 
@@ -137,8 +100,10 @@ struct MediumWidgetView: View {
     AgentUsageWidgets()
 } timeline: {
     WidgetEntry.previewOverview()
-    WidgetEntry.preview(provider: .codex)
+    WidgetEntry.preview(provider: .grok)
+    WidgetEntry.previewMixedFreshness()
     WidgetEntry.previewExtraUsage()
+    WidgetEntry.previewBlocked()
     WidgetEntry.previewStale()
 }
 

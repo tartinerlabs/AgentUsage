@@ -662,6 +662,66 @@ struct LiveActivityManagerTests {
         )
     }
 
+    @Test func pinMenuEnablesOnlyWindowsResettingWithinTheLiveActivityLimit() {
+        let maxDuration = UsageWaitingRoom.liveActivityMaxDuration
+        func window(_ id: UsageWindowID, resetsIn interval: TimeInterval) -> UsageWindow {
+            UsageWindow(
+                utilization: 40,
+                resetsAt: referenceDate.addingTimeInterval(interval),
+                windowID: id,
+                displayName: id.rawValue,
+                totalDuration: 7 * 24 * 3_600
+            )
+        }
+
+        #expect(LiveActivityPinMenu.isPinnable(window("soon", resetsIn: 3_600), now: referenceDate))
+        #expect(LiveActivityPinMenu.isPinnable(window("edge", resetsIn: maxDuration), now: referenceDate))
+        #expect(!LiveActivityPinMenu.isPinnable(window("weekly", resetsIn: maxDuration + 60), now: referenceDate))
+        #expect(!LiveActivityPinMenu.isPinnable(window("expired", resetsIn: -60), now: referenceDate))
+        #expect(!LiveActivityPinMenu.isPinnable(
+            UsageWindow(
+                utilization: 40,
+                resetsAt: .distantFuture,
+                windowID: "no-reset",
+                displayName: "No reset",
+                totalDuration: 0
+            ),
+            now: referenceDate
+        ))
+
+        // A provider with only long windows is still listed, its windows disabled.
+        let weeklyOnly = ProviderUsageSnapshot(
+            provider: .codex,
+            windows: [window("weekly", resetsIn: 3 * 24 * 3_600)],
+            fetchedAt: referenceDate
+        )
+        #expect(LiveActivityPinMenu.eligibleSnapshots(in: [weeklyOnly], now: referenceDate).map(\.provider) == [.codex])
+    }
+
+    @Test func activityStateCarriesShortWindowNameAndEndingKeepsWindowLength() async throws {
+        let client = FakeLiveActivityClient()
+        let manager = LiveActivityManager(client: client, now: { referenceDate }, defaults: TestUserDefaults().defaults)
+        let session = UsageActivitySelection(provider: .claude, windowID: "session")
+
+        await manager.activate(
+            selection: session,
+            from: [makeWaitingRoomSnapshot(resetsAt: referenceDate.addingTimeInterval(60))]
+        )
+        let activity = try #require(client.requestedActivities.first)
+        #expect(activity.content.state.windowLimitName == "Session")
+        #expect(activity.content.state.limitName == "Session")
+
+        await manager.refresh(from: [makeWaitingRoomSnapshot(
+            utilization: 8,
+            resetsAt: referenceDate.addingTimeInterval(5 * 3600)
+        )])
+
+        let ended = try #require(activity.endedState)
+        #expect(ended.availability == .reset)
+        #expect(ended.windowLimitName == "Session")
+        #expect(ended.totalDuration == TimeInterval(5 * 3_600))
+    }
+
     private func makeWaitingRoomSnapshot(
         provider: Provider = .claude,
         windowID: UsageWindowID = "session",
