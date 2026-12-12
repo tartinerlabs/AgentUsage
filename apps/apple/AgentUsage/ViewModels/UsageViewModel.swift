@@ -1326,7 +1326,29 @@ extension UsageViewModel {
             #endif
             macs.append(UsageSourceOption(selection: .mac(id: ledger.deviceID), title: ledger.deviceName))
         }
-        return [UsageSourceOption(selection: .allMacs, title: "All Macs")] + macs
+        return ([UsageSourceOption(selection: .allMacs, title: "All Macs")] + macs).map { option in
+            var option = option
+            option.isLocked = isUsageSourceLocked(option.selection)
+            return option
+        }
+    }
+
+    /// On iPhone and iPad without Pro, only the main Mac's usage is shown;
+    /// other Macs and All Macs need Pro. The Mac app shows every Mac for free.
+    func isUsageSourceLocked(_ selection: UsageSourceSelection) -> Bool {
+        guard let mainDeviceID = freeTierDeviceID else { return false }
+        return selection != .mac(id: mainDeviceID)
+    }
+
+    /// The one Mac shown without Pro, or nil when nothing is locked: on macOS,
+    /// with Pro, or before any Mac has published.
+    private var freeTierDeviceID: String? {
+        #if os(iOS)
+        guard !isProUnlocked else { return nil }
+        return DeviceUsageMerge.mainDeviceID(from: deviceLedgers)
+        #else
+        return nil
+        #endif
     }
 
     /// Macs that can be removed from here, newest first. On macOS this Mac is
@@ -1376,8 +1398,10 @@ extension UsageViewModel {
         return DeviceUsageMerge.wrapped(from: candidates)
     }
 
-    /// The stored choice, or All Macs when that Mac no longer publishes.
+    /// The stored choice, or All Macs when that Mac no longer publishes. On
+    /// iPhone and iPad without Pro it is always the main Mac.
     var effectiveUsageSource: UsageSourceSelection {
+        if let mainDeviceID = freeTierDeviceID { return .mac(id: mainDeviceID) }
         guard case .mac(let id) = usageSource else { return .allMacs }
         #if os(macOS)
         if id == localDeviceID { return usageSource }

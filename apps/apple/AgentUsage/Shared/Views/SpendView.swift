@@ -19,6 +19,8 @@ struct SpendView: View {
     #if os(macOS)
     @State private var wrapped: WrappedSummary?
     @State private var isLoadingHistory = false
+    #else
+    @Environment(\.presentProPaywall) private var presentProPaywall
     #endif
 
     private static let usd = FloatingPointFormatStyle<Double>.Currency(code: "USD").presentation(.narrow)
@@ -127,7 +129,11 @@ struct SpendView: View {
         Section {
             Picker("Usage from", selection: sourceSelection) {
                 ForEach(viewModel.usageSourceOptions) { option in
-                    Text(option.title).tag(option.selection)
+                    if option.isLocked {
+                        Label(option.title, systemImage: "lock.fill").tag(option.selection)
+                    } else {
+                        Text(option.title).tag(option.selection)
+                    }
                 }
             }
             .pickerStyle(.menu)
@@ -144,7 +150,11 @@ struct SpendView: View {
                 Text("Also applies to effort and Year in review. Limits are the same on every Mac.")
             }
             #else
-            Text("Also applies to effort and Year in review. Limits are the same on every Mac.")
+            if viewModel.usageSourceOptions.contains(where: \.isLocked) {
+                Text("Other Macs and All Macs need Agent Usage Pro. Also applies to effort and Year in review. Limits are the same on every Mac.")
+            } else {
+                Text("Also applies to effort and Year in review. Limits are the same on every Mac.")
+            }
             #endif
         }
     }
@@ -159,7 +169,16 @@ struct SpendView: View {
                 #endif
                 return viewModel.effectiveUsageSource
             },
-            set: { viewModel.usageSource = $0 }
+            set: { selection in
+                #if os(iOS)
+                // A locked Mac opens the paywall and the picker stays on the main Mac.
+                if viewModel.isUsageSourceLocked(selection) {
+                    presentProPaywall()
+                    return
+                }
+                #endif
+                viewModel.usageSource = selection
+            }
         )
     }
 

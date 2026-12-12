@@ -2,8 +2,9 @@
 //  ProPaywallView.swift
 //  AgentUsage
 //
-//  Opened from Settings, a locked widget (agentusage://pro), the pin menu and
-//  the Pin at Limit footer. Never shown at launch.
+//  Opened from Settings, a locked widget (agentusage://pro), the pin menu, the
+//  Pin at Limit footer and a locked Mac in Spend's "Usage from" picker. Never
+//  shown at launch.
 //
 
 #if os(iOS)
@@ -69,6 +70,7 @@ struct ProPaywallView: View {
             feature("Lock Screen widgets", detail: "Circular, rectangular and inline.", systemImage: "lock.iphone")
             feature("Pin to Lock Screen", detail: "Follow a window as a Live Activity until it resets.", systemImage: "pin")
             feature("Pin at Limit", detail: "Pins a 5-hour window automatically when it runs out.", systemImage: "bell.badge")
+            feature("Every Mac", detail: "Spend, effort and Year in review from each of your Macs, or all of them combined.", systemImage: "desktopcomputer")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

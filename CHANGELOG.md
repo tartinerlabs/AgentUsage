@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Say when Antigravity or Gemini CLI's local session has expired and how to renew it, instead of asking you to sign in again
 - Make Adaptive the default refresh interval and have it follow your usage on the Mac: refresh faster while a limit is filling, closer to alert thresholds and just after a reset, back off while nothing changes, refresh within two minutes of a CLI session starting, and stretch in Low Power Mode; Settings explains how it works
 - Add Agent Usage Pro, a one-time purchase on iPhone and iPad that unlocks Home Screen and Lock Screen widgets, pinning to the Lock Screen, and Pin at Limit; without it, widgets show a labelled sample that opens the purchase screen
+- Show one main Mac's Spend, effort and Year in review on iPhone and iPad without Agent Usage Pro; other Macs and All Macs come with Pro, and the Mac app still shows every Mac
 - Redesign the widgets and Live Activity around one status vocabulary: the percent leads, the bar marks where you should be, and each status names when you run out, when you are back, or when the data was last fresh
 - Pin only limits that reset within eight hours as a Live Activity; weekly and monthly limits point you to a widget instead
 - Stop the Mac app freezing for several seconds whenever it refreshed local token usage
