@@ -125,17 +125,41 @@ struct WidgetLockedPreview<Content: View>: View {
 
     @ViewBuilder
     private var badge: some View {
-        if isAccessory {
+        switch family {
+        case .accessoryRectangular:
+            // A word beside the lock, so the blur doesn't read as the
+            // system hiding data while the phone is locked.
+            Label("Pro", systemImage: "lock.fill")
+                .font(.headline)
+                .widgetAccentable()
+        case .accessoryCircular:
             Image(systemName: "lock.fill")
                 .font(.body)
                 .widgetAccentable()
-        } else {
-            // The full "Unlock in Agent Usage" does not fit the small width.
-            WidgetUnlockLabel(title: family == .systemSmall ? "Unlock Pro" : "Unlock in Agent Usage")
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(.thinMaterial, in: .capsule)
+        case .systemLarge:
+            // Room to say what Pro costs, as the sample version does.
+            VStack(spacing: 2) {
+                WidgetUnlockLabel(title: "Unlock Pro in Agent Usage")
+                Text("A one-time purchase")
+                    .font(.widgetCaption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(.thinMaterial, in: .rect(cornerRadius: 14))
+        case .systemSmall:
+            // The full title does not fit the small width.
+            unlockCapsule(title: "Unlock Pro")
+        default:
+            unlockCapsule(title: "Unlock Pro in Agent Usage")
         }
+    }
+
+    private func unlockCapsule(title: LocalizedStringKey) -> some View {
+        WidgetUnlockLabel(title: title)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(.thinMaterial, in: .capsule)
     }
 }
 
