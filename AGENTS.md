@@ -44,6 +44,24 @@ xcodebuild -project apps/apple/AgentUsage.xcodeproj -scheme AgentUsage -configur
 - PRs land as merge commits; squash merging is not used, so keep each commit clean.
 - For a user-visible change, add an imperative bullet under `## [Unreleased]` in `CHANGELOG.md`.
 
+## Releasing a version
+
+After both platforms are submitted to App Review:
+
+1. In `CHANGELOG.md`, move `## [Unreleased]` into `## [X.Y.Z] - <date>` and add the
+   `[X.Y.Z]` compare link. Commit this as `docs: release X.Y.Z in the changelog`.
+2. Tag the commit the submitted build was made from, not the changelog commit:
+   `git tag -a vX.Y.Z <commit> -m "AgentUsage X.Y.Z (build N)"`. Push the tag.
+   Pushing a `v*` tag starts the Production workflow on Xcode Cloud: a new build goes to the
+   external TestFlight group, and that uses a Beta App Review submission.
+3. Create the GitHub release "AgentUsage X.Y.Z" on that tag, marked latest. It starts with one
+   line naming the build number and the submission date, then a short "What's new" list in
+   plain language, then a link to the changelog.
+
+`asc versions submit` refuses a version that is already in a draft review submission, for
+example after the first in-app purchase was added for review on the website. Then submit the
+draft with `asc api PATCH /v1/reviewSubmissions/<id>` and `{"attributes":{"submitted":true}}`.
+
 ## Multi-provider architecture
 
 The app is not Claude-only. Usage is collected per provider through two seams:
