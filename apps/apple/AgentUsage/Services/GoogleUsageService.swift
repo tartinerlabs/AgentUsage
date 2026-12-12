@@ -185,6 +185,8 @@ actor GoogleUsageService: ProviderUsageServiceProtocol {
     nonisolated let provider: Provider
     nonisolated enum UsageError: LocalizedError {
         case unauthorized(Provider)
+        /// The tool's own cached access token has expired. Only the tool renews it.
+        case sessionExpired(Provider)
         case forbidden(Provider)
         case invalidResponse
         case serverError(Int)
@@ -192,6 +194,10 @@ actor GoogleUsageService: ProviderUsageServiceProtocol {
         var errorDescription: String? {
             switch self {
             case .unauthorized(let provider): "Sign in again in \(provider.displayName), then refresh usage."
+            case .sessionExpired(.antigravity):
+                "Antigravity's session has expired. Open Antigravity or run agy to renew it, then refresh usage."
+            case .sessionExpired(let provider):
+                "\(provider.displayName)'s session has expired. Run gemini to renew it, then refresh usage."
             case .forbidden(let provider): "Google has not granted this account access to \(provider.displayName) quotas."
             case .invalidResponse: "Google did not return usable model quotas."
             case .serverError(let code): "Google usage request failed (HTTP \(code))."
@@ -242,7 +248,7 @@ actor GoogleUsageService: ProviderUsageServiceProtocol {
     func fetchSnapshot() async throws -> ProviderUsageSnapshot? {
         guard let credentials = loadCredentials() else { return nil }
         if let expires = credentials.expiresAt, expires <= now() {
-            throw UsageError.unauthorized(provider)
+            throw UsageError.sessionExpired(provider)
         }
         return try await fetchQuotas(credentials)
     }

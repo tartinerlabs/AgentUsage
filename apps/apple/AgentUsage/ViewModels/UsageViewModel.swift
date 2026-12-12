@@ -2023,6 +2023,7 @@ extension UsageViewModel {
                 // the error instead of disappearing. Signed-out services return nil
                 // rather than throwing, so this never resurrects a removed account.
                 providerErrors[provider] = error.localizedDescription
+                Logger.api.error("\(provider.rawValue, privacy: .public) usage refresh failed: \(error.localizedDescription, privacy: .public)")
                 if let cooldown = Self.rateLimitCooldown(for: error) {
                     rateLimitedUntil[provider] = Date().addingTimeInterval(cooldown)
                 } else if Self.isOutageError(error) {

@@ -61,9 +61,32 @@ struct GoogleProviderTests {
                 throw URLError(.badServerResponse)
             }
         )
-        await #expect(throws: GoogleUsageService.UsageError.self) {
+        let error = await #expect(throws: GoogleUsageService.UsageError.self) {
             try await service.fetchSnapshot()
         }
+        #expect(error?.errorDescription?.contains("Run gemini") == true)
+    }
+
+    @Test func expiredAntigravityCLISessionAsksToRenewItWithoutMakingRequests() async throws {
+        // agy renews its access token only while it runs; an idle CLI leaves it expired.
+        let json = #"{"token":{"access_token":"ya29.test","expiry":"2026-12-09T12:15:50.729222+08:00"}}"#
+        let keychain = "go-keyring-base64:" + Data(json.utf8).base64EncodedString()
+        let credentials = try #require(GoogleUsageAuth.parseAntigravityKeychain(keychain))
+        let now = try #require(GoogleUsageService.parseDate("2026-12-12T08:00:00Z"))
+        let service = GoogleUsageService(
+            provider: .antigravity,
+            loadCredentials: { credentials },
+            now: { now },
+            dataLoader: { _ in
+                Issue.record("Expired credentials made a request")
+                throw URLError(.badServerResponse)
+            }
+        )
+        let error = await #expect(throws: GoogleUsageService.UsageError.self) {
+            try await service.fetchSnapshot()
+        }
+        #expect(error?.errorDescription == "Antigravity's session has expired. Open Antigravity or run agy to renew it, then refresh usage.")
+        #expect(!UsageViewModel.isOutageError(try #require(error)))
     }
 
     @Test func geminiResolvesManagedProjectUsingTheCLIAccessToken() async throws {
