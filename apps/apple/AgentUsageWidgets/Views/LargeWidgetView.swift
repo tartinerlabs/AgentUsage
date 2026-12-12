@@ -10,6 +10,8 @@ import WidgetKit
 /// Every provider as a group: the glance window first, then as many of the
 /// provider's other windows as fit.
 struct LargeWidgetView: View {
+    @Environment(\.hidesUsageFigures) private var hidesUsageFigures
+
     /// The most further windows any layout tries; each extra one adds a
     /// candidate layout for `ViewThatFits`.
     private static let maxSecondaryWindows = 6
@@ -43,7 +45,10 @@ struct LargeWidgetView: View {
             Text("Usage")
                 .font(.headline)
             Spacer(minLength: 8)
-            if let fetchedAt = glances.map(\.fetchedAt).max() {
+            if hidesUsageFigures {
+                // The corner badge takes the freshness label's place.
+                WidgetProBadge()
+            } else if let fetchedAt = glances.map(\.fetchedAt).max() {
                 WidgetFreshnessLabel(entry: entry, fetchedAt: fetchedAt)
             }
         }

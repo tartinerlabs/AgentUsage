@@ -2,9 +2,12 @@
 //  WidgetLockedView.swift
 //  AgentUsageWidgets
 //
-//  Widgets without Agent Usage Pro. Home Screen families show the gallery
-//  sample with a "Sample" tag, so it never reads as real usage; Lock Screen
-//  accessories show only a lock. Every locked widget opens the paywall.
+//  Widgets without Agent Usage Pro. Once the Mac has published usage, each
+//  widget draws the user's own providers and bars with every figure hidden
+//  and a Pro mark. Before that, Home Screen families show the gallery sample
+//  with a "Sample" tag and Lock Screen accessories show only a lock. The
+//  inline accessory always shows only a lock. Every locked widget opens the
+//  paywall.
 //
 
 import AgentUsageKit
@@ -97,6 +100,54 @@ struct WidgetLockedHomeView: View {
             }
             WidgetUnlockLabel()
         }
+    }
+}
+
+/// The unlocked widget with every figure hidden and a Pro badge in the
+/// corner: the user's own providers, windows and bars, so it reads as their
+/// widget, waiting. Lock Screen accessories put "Pro" in the figure's place
+/// instead of a badge.
+struct WidgetLockedPreview<Content: View>: View {
+    @Environment(\.widgetFamily) private var family
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        content
+            .environment(\.hidesUsageFigures, true)
+            .overlay(alignment: .topTrailing) {
+                // Large shows the badge in its header instead. Medium's rows
+                // fill its height, so its badge sits up in the corner margin,
+                // clear of the first bar.
+                if family == .systemSmall {
+                    WidgetProBadge()
+                } else if family == .systemMedium {
+                    WidgetProBadge()
+                        .offset(x: 6, y: -9)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Your usage, locked")
+            .accessibilityHint("Opens Agent Usage to unlock widgets with Agent Usage Pro")
+            .widgetURL(WidgetProLink.url)
+    }
+}
+
+/// "✦ Pro" on the accent: the one mark a locked widget carries. Custom:
+/// WidgetKit has no badge control.
+struct WidgetProBadge: View {
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "sparkles")
+                .imageScale(.small)
+            Text("Pro")
+        }
+        .font(.widgetCaption2)
+        .fontWeight(.semibold)
+        .foregroundStyle(.white)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(.tint, in: .capsule)
+        .widgetAccentable()
     }
 }
 
@@ -198,33 +249,57 @@ struct WidgetUnlockLabel: View {
 }
 
 #if DEBUG
+private func lockedPreviewEntry(now: Date = .now) -> WidgetEntry {
+    WidgetTimelineLoader.lockedEntry(
+        snapshots: WidgetEntry.preview().snapshots,
+        selection: nil,
+        now: now
+    )
+}
+
+private func lockedSampleEntry(now: Date = .now) -> WidgetEntry {
+    WidgetTimelineLoader.lockedEntry(snapshots: [], selection: nil, now: now)
+}
+
 #Preview("Locked — Small", as: .systemSmall) {
     AgentUsageWidgets()
 } timeline: {
-    WidgetTimelineLoader.lockedEntry()
+    lockedPreviewEntry()
 }
 
 #Preview("Locked — Medium", as: .systemMedium) {
     AgentUsageWidgets()
 } timeline: {
-    WidgetTimelineLoader.lockedEntry()
+    lockedPreviewEntry()
 }
 
 #Preview("Locked — Large", as: .systemLarge) {
     AgentUsageWidgets()
 } timeline: {
-    WidgetTimelineLoader.lockedEntry()
+    lockedPreviewEntry()
 }
 
 #Preview("Locked — Rectangular", as: .accessoryRectangular) {
     AgentUsageLockScreenWidget()
 } timeline: {
-    WidgetTimelineLoader.lockedEntry()
+    lockedPreviewEntry()
 }
 
 #Preview("Locked — Circular", as: .accessoryCircular) {
     AgentUsageLockScreenWidget()
 } timeline: {
-    WidgetTimelineLoader.lockedEntry()
+    lockedPreviewEntry()
+}
+
+#Preview("Locked sample — Medium", as: .systemMedium) {
+    AgentUsageWidgets()
+} timeline: {
+    lockedSampleEntry()
+}
+
+#Preview("Locked sample — Rectangular", as: .accessoryRectangular) {
+    AgentUsageLockScreenWidget()
+} timeline: {
+    lockedSampleEntry()
 }
 #endif
