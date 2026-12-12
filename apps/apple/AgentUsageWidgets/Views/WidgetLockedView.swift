@@ -77,15 +77,15 @@ struct WidgetLockedHomeView: View {
     }
 
     private var large: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        // Spacing matches the unlocked Large widget.
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Usage")
                     .font(.headline)
                 Spacer(minLength: 8)
                 WidgetSampleTag()
             }
-            MediumWidgetView(entry: entry)
-                .frame(maxHeight: 140)
+            WidgetSampleRows(entry: entry)
             Spacer(minLength: 0)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Widgets are part of Agent Usage Pro")
@@ -96,6 +96,36 @@ struct WidgetLockedHomeView: View {
                     .foregroundStyle(.secondary)
             }
             WidgetUnlockLabel()
+        }
+    }
+}
+
+/// The first provider's windows as the Large widget's full-width rows, so a
+/// sample or placeholder lines up with its header the way the unlocked Large
+/// widget does.
+struct WidgetSampleRows: View {
+    let entry: WidgetEntry
+
+    var body: some View {
+        if let glance = entry.glanceWindows.first {
+            let others = entry.liveWindows(for: glance.provider)
+                .filter { $0.windowID != glance.window.windowID }
+            let shown = Array(([glance.window] + others).prefix(3))
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(shown.enumerated()), id: \.element.windowID) { index, usage in
+                    WidgetUsageRow(
+                        provider: index == 0 ? glance.provider : nil,
+                        usage: usage,
+                        pace: entry.pace(
+                            for: usage,
+                            provider: glance.provider,
+                            fetchedAt: glance.fetchedAt,
+                            shown: shown
+                        ),
+                        now: entry.date
+                    )
+                }
+            }
         }
     }
 }
