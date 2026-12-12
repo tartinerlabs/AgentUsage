@@ -4,12 +4,12 @@ App Store Connect holds the notes App Review reads, under App Review Information
 
 ## iOS and iPadOS 1.0 (in App Store Connect)
 
-1,728 characters, measured with `wc -m`. The limit is 4,000.
+1,711 characters, measured with `wc -m`. The limit is 4,000.
 
 ```
 Agent Usage on iPhone and iPad shows usage that the Agent Usage Mac app publishes to the user's private iCloud database. The iPhone and iPad app never signs in to an AI provider and has no account of its own, so no demo account is needed. Without a Mac running Agent Usage on the same iCloud account, it shows setup steps ("Finish setup on your Mac") instead of usage.
 
-To see usage: install the Mac app (same app record, macOS 1.0) on a Mac signed in to the same iCloud account, grant it read access to the home folder when asked, and use any supported coding CLI (Claude Code, Codex or Grok Build). The iPhone or iPad fills in shortly after.
+To see usage: install the Mac app (same app record, macOS 1.0) on a Mac signed in to the same iCloud account, grant it read access to the home folder when asked, and use any supported coding CLI (Claude Code or Codex). The iPhone or iPad fills in shortly after.
 
 Agent Usage Pro (in-app purchase com.tartinerlabs.AgentUsage.pro.lifetime) is a one-time unlock on iPhone and iPad for Home Screen and Lock Screen widgets, pinning a usage window to the Lock Screen as a Live Activity, Pin at Limit, and usage from other Macs. The dashboard, notifications and the Mac app are free.
 
@@ -17,27 +17,27 @@ To reach the purchase screen: open the Settings tab and tap Agent Usage Pro, or 
 
 Until Pro is unlocked, Home Screen widgets show a sample labelled Sample with an Unlock line, and Lock Screen widgets show a lock. After purchase they show the user's own usage.
 
-Compliance: we intend Agent Usage to meet the App Review Guidelines in full. On iPhone and iPad it shows only the user's own usage, never signs in to an AI provider, and is not affiliated with Anthropic, OpenAI or xAI. If anything does not meet a guideline, please tell us and we will change or remove it promptly.
+Compliance: we intend Agent Usage to meet the App Review Guidelines in full. On iPhone and iPad it shows only the user's own usage, never signs in to an AI provider, and is not affiliated with Anthropic or OpenAI. If anything does not meet a guideline, please tell us and we will change or remove it promptly.
 
 Privacy policy: in the app under Settings > About, and on the purchase screen.
 ```
 
 ## macOS 1.0 (in App Store Connect)
 
-1,416 characters, measured with `wc -m`. The limit is 4,000.
+1,381 characters, measured with `wc -m`. The limit is 4,000.
 
 ```
-Agent Usage is a menu bar app that shows how much of each AI coding subscription limit is used (Claude Code, Codex, Grok Build) and whether it lasts until it resets. It has no account of its own, so no demo account is needed.
+Agent Usage is a menu bar app that shows how much of each AI coding subscription limit is used (Claude Code, Codex) and whether it lasts until it resets. It has no account of its own, so no demo account is needed.
 
 It reads data that those command-line tools already keep on the Mac:
 - Limits: the sign-in the CLI already stored (for Claude Code, its Keychain item).
-- Token use and cost estimates: the CLIs' local log folders (~/.claude, ~/.codex, ~/.grok and similar), read only after the user grants read-only access in onboarding or Settings > Data Access. Nothing is written there and logs never leave the Mac.
+- Token use and cost estimates: the CLIs' local log folders (~/.claude and ~/.codex), read only after the user grants read-only access in onboarding or Settings > Data Access. Nothing is written there and logs never leave the Mac.
 
 On a Mac without any of these tools installed, onboarding still completes and the app shows each provider as not connected. Usage appears once one of the tools has been signed in and used.
 
 Optional: if the user is signed in to iCloud, the Mac publishes usage totals to the user's private iCloud database so the iPhone and iPad app can show them. The Mac app is free and has no in-app purchases.
 
-Compliance: we intend Agent Usage to meet the App Review Guidelines in full. The app is sandboxed, shows only the user's own usage, never changes the data it reads, and is not affiliated with Anthropic, OpenAI or xAI. If anything does not meet a guideline, please tell us and we will change or remove it promptly.
+Compliance: we intend Agent Usage to meet the App Review Guidelines in full. The app is sandboxed, shows only the user's own usage, never changes the data it reads, and is not affiliated with Anthropic or OpenAI. If anything does not meet a guideline, please tell us and we will change or remove it promptly.
 
 Privacy policy: right-click the menu bar icon and choose About Agent Usage.
 ```
