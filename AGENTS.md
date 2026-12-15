@@ -62,6 +62,18 @@ After both platforms are submitted to App Review:
 example after the first in-app purchase was added for review on the website. Then submit the
 draft with `asc api PATCH /v1/reviewSubmissions/<id>` and `{"attributes":{"submitted":true}}`.
 
+After a rejection, the submission stays `UNRESOLVED_ISSUES` and `asc versions submit` refuses
+the version. Resubmitting the submission directly fails with HTTP 409 ("Version is not ready").
+First mark the rejected item resolved with `asc api PATCH /v1/reviewSubmissionItems/<item-id>`
+and `{"attributes":{"resolved":true}}` (item ids come from `/v1/reviewSubmissions/<id>/items`).
+Then patch the submission with `submitted: true`. This keeps the same submission and Apple's
+message thread. The API does not return App Review's rejection messages, so read them in App
+Store Connect.
+
+The app is sold only in territories where every shipped provider is supported: if one provider
+is unsupported there, remove the whole territory with `asc availability set --no-available`.
+Re-check availability whenever a provider is enabled.
+
 ## Multi-provider architecture
 
 The app is not Claude-only. Usage is collected per provider through two seams:
