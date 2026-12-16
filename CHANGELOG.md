@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Unlock Pro immediately after a verified purchase without requiring Restore Purchases
+- Warn that a limit runs out early as soon as half of it is used, instead of showing "Too early to estimate" for the first quarter of the window
 - Send one usage alert for the highest threshold reached when usage jumps past several thresholds between refreshes, instead of one alert for each
 
 ## [1.0.0] - 2026-12-12

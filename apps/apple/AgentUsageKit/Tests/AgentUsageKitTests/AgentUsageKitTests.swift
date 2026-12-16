@@ -1510,8 +1510,21 @@ struct PaceTests {
     }
 
     @Test func projectionStartsAtTheFloor() {
-        #expect(session(utilization: 90, elapsed: 0.24).pace(at: now) == .onTrack)
-        #expect(session(utilization: 90, elapsed: 0.25).pace(at: now) == .runsOutEarly)
+        #expect(session(utilization: 40, elapsed: 0.24).pace(at: now) == .onTrack)
+        #expect(session(utilization: 40, elapsed: 0.24).paceLabel(at: now) == UsageWindow.tooEarlyToEstimateLabel)
+        #expect(session(utilization: 40, elapsed: 0.25).pace(at: now) == .runsOutEarly)
+    }
+
+    @Test func highUsageProjectsBeforeTheFloor() {
+        // Codex five-hour window: 68% used 31 minutes in. Runs out well before reset.
+        let early = session(utilization: 68, elapsed: 31.0 / 300)
+        #expect(early.hasProjection(at: now))
+        #expect(early.pace(at: now) == .runsOutEarly)
+        #expect(early.paceLabel(at: now) == Pace.runsOutEarly.label)
+        // The bypass starts at exactly 50%; just under it stays too early.
+        #expect(session(utilization: 50, elapsed: 0.1).pace(at: now) == .runsOutEarly)
+        #expect(session(utilization: 49.9, elapsed: 0.1).pace(at: now) == .onTrack)
+        #expect(session(utilization: 49.9, elapsed: 0.1).paceLabel(at: now) == UsageWindow.tooEarlyToEstimateLabel)
     }
 
     // MARK: Limit reached
@@ -1652,7 +1665,7 @@ struct PaceTests {
         let lasting = window(utilization: 20, length: 5 * 60 * 60, resettingAt: date(hour: 12, minute: 30))
         #expect(lasting.pace(at: now) == .onTrack)
         #expect(lasting.runOutText(at: now) == nil)
-        let tooEarly = window(utilization: 90, length: 5 * 60 * 60, resettingAt: date(hour: 14, minute: 30))
+        let tooEarly = window(utilization: 40, length: 5 * 60 * 60, resettingAt: date(hour: 14, minute: 30))
         #expect(tooEarly.runOutText(at: now) == nil)
         let atLimit = window(utilization: 100, length: 5 * 60 * 60, resettingAt: date(hour: 12, minute: 30))
         #expect(atLimit.pace(at: now) == .limitReached)

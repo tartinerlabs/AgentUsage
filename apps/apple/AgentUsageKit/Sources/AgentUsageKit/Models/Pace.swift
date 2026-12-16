@@ -52,7 +52,13 @@ extension UsageWindow {
     /// Earlier than this, a few minutes of heavy use would extrapolate to a false alarm.
     public static let minimumElapsedFractionForEstimate = 0.25
 
-    /// Words shown with a green pace before `minimumElapsedFractionForEstimate`.
+    /// Utilization (percent) at which a run-out is projected before
+    /// `minimumElapsedFractionForEstimate`. A short burst does not use half the
+    /// allowance, so at this level the projection is no longer a false alarm.
+    public static let minimumUtilizationForEarlyEstimate = 50.0
+
+    /// Words shown with a green pace before a projection is possible
+    /// (`hasProjection(at:)` is false but the window has an elapsed fraction).
     public static let tooEarlyToEstimateLabel = "Too early to estimate"
 
     /// Words shown with a green pace for a window that can never be projected:
@@ -76,12 +82,9 @@ extension UsageWindow {
     /// When the allowance runs out at the average rate so far: a straight line from
     /// the window's start through the current utilization.
     ///
-    /// nil when there is no elapsed fraction, less than
-    /// `minimumElapsedFractionForEstimate` has elapsed, or nothing has been used.
+    /// nil when `hasProjection(at:)` is false or nothing has been used.
     public func projectedRunOut(at now: Date) -> Date? {
-        guard let fraction = elapsedFraction(at: now),
-              fraction >= Self.minimumElapsedFractionForEstimate,
-              utilization > 0 else {
+        guard hasProjection(at: now), utilization > 0 else {
             return nil
         }
         let start = resetsAt.addingTimeInterval(-totalDuration)
@@ -107,26 +110,28 @@ extension UsageWindow {
 
     /// Status words for the pace: `Pace.label`, except that a green window makes
     /// no "lasts" claim without a projection. It reads "No estimate" when it has
-    /// no elapsed fraction at all, and "Too early to estimate" before
-    /// `minimumElapsedFractionForEstimate`. nil when `pace(at:)` is nil.
+    /// no elapsed fraction at all, and "Too early to estimate" while
+    /// `hasProjection(at:)` is false. nil when `pace(at:)` is nil.
     public func paceLabel(at now: Date) -> String? {
         guard let pace = pace(at: now) else { return nil }
         guard pace == .onTrack else { return pace.label }
-        guard let fraction = elapsedFraction(at: now) else { return Self.noEstimateLabel }
-        if fraction < Self.minimumElapsedFractionForEstimate {
+        guard elapsedFraction(at: now) != nil else { return Self.noEstimateLabel }
+        if !hasProjection(at: now) {
             return Self.tooEarlyToEstimateLabel
         }
         return pace.label
     }
 
     /// Whether the pace rests on a projection at `now`: enough of the window has
-    /// elapsed (`minimumElapsedFractionForEstimate`) to say whether it lasts.
+    /// elapsed (`minimumElapsedFractionForEstimate`) to say whether it lasts, or
+    /// enough is used (`minimumUtilizationForEarlyEstimate`) that it cannot be a burst.
     /// False exactly when `paceLabel(at:)` reads "No estimate" or "Too early to
     /// estimate" for a green window, and for a window past its reset. Glance
     /// surfaces draw a green check only when this is true.
     public func hasProjection(at now: Date) -> Bool {
         guard let fraction = elapsedFraction(at: now) else { return false }
         return fraction >= Self.minimumElapsedFractionForEstimate
+            || utilization >= Self.minimumUtilizationForEarlyEstimate
     }
 
     /// Run-out phrase for a window that `runsOutEarly`: "Runs out 3:40 pm" today,
