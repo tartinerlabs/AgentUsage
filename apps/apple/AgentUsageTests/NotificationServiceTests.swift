@@ -47,6 +47,24 @@ struct NotificationServiceTests {
         #expect(notifications.map(\.title) == ["Claude Current session: 25%"])
     }
 
+    @Test func jumpAcrossSeveralThresholdsAlertsOnlyForHighest() async {
+        let center = RecordingUserNotificationCenterClient()
+        let service = makeService(center: center)
+        let reset = Date().addingTimeInterval(3_600)
+
+        await service.checkThresholdCrossings(
+            oldSnapshot: snapshot(session: 10, sessionReset: reset),
+            newSnapshot: snapshot(session: 80, sessionReset: reset)
+        )
+        await service.checkThresholdCrossings(
+            oldSnapshot: snapshot(session: 10, sessionReset: reset),
+            newSnapshot: snapshot(session: 80, sessionReset: reset)
+        )
+
+        let notifications = await center.notifications()
+        #expect(notifications.map(\.title) == ["Claude Current session: 75%"])
+    }
+
     @Test func repeatedCrossingDoesNotDuplicateAlert() async {
         let center = RecordingUserNotificationCenterClient()
         let service = makeService(center: center)
