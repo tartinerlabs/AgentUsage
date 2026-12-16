@@ -51,45 +51,31 @@ struct MenuBarPopoverLayoutTests {
 
     // MARK: - Expansion
 
-    @Test func verdictProviderStartsExpanded() {
+    @Test func firstLoadKeepsEveryProviderCompact() {
         var state = MenuBarExpansionState()
-        state.sync(available: [.codex, .claude, .grok], verdictProvider: .grok)
-        #expect(state.expanded == [.grok])
-    }
-
-    @Test func firstProviderStartsExpandedWhenAllIsClear() {
-        var state = MenuBarExpansionState()
-        state.sync(available: [.codex, .claude], verdictProvider: nil)
-        #expect(state.expanded == [.codex])
-    }
-
-    @Test func nothingIsSeededBeforeThereIsData() {
-        var state = MenuBarExpansionState()
-        state.sync(available: [], verdictProvider: nil)
+        state.sync(available: [])
+        state.sync(available: [.claude, .codex])
         #expect(state.expanded.isEmpty)
-        #expect(!state.isSeeded)
-        state.sync(available: [.claude], verdictProvider: .claude)
-        #expect(state.expanded == [.claude])
     }
 
-    @Test func choicesStandAfterTheSeed() {
+    @Test func explicitExpansionAndCollapseSurviveRefresh() {
         var state = MenuBarExpansionState()
-        state.sync(available: [.claude, .codex], verdictProvider: .claude)
-        state.setExpanded(.claude, false)
+        state.setExpanded(.claude, true)
         state.setExpanded(.codex, true)
-        // A later verdict naming another provider does not reopen it.
-        state.sync(available: [.claude, .codex], verdictProvider: .claude)
+        state.sync(available: [.claude, .codex])
+        #expect(state.expanded == [.claude, .codex])
+        state.setExpanded(.claude, false)
+        state.sync(available: [.codex, .claude, .grok])
         #expect(state.expanded == [.codex])
     }
 
     @Test func providersThatDisappearArePruned() {
         var state = MenuBarExpansionState()
-        state.sync(available: [.claude, .codex], verdictProvider: .claude)
+        state.setExpanded(.claude, true)
         state.setExpanded(.codex, true)
-        state.sync(available: [.claude], verdictProvider: .claude)
+        state.sync(available: [.claude])
         #expect(state.expanded == [.claude])
-        // Coming back, it stays closed.
-        state.sync(available: [.claude, .codex], verdictProvider: .claude)
+        state.sync(available: [.claude, .codex])
         #expect(state.expanded == [.claude])
     }
 

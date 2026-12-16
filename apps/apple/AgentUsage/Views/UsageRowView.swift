@@ -15,6 +15,12 @@ struct UsageRowView: View {
     let usage: UsageWindow
     var now: Date = Date()
     var showExtraUsage: Bool = true
+    var isCurrent: Bool = true
+    #if os(macOS)
+    var showsElapsedRegion = true
+    #else
+    private let showsElapsedRegion = false
+    #endif
     /// No longer drawn: the pace symbol in the status line replaces the dot.
     /// Kept only because the redesign spec previews still pass it.
     var showStatusDot: Bool = false
@@ -40,7 +46,13 @@ struct UsageRowView: View {
                     Gauge(value: 0) { Text(title) }
                         .gaugeStyle(AgentUsageKit.PaceBarGaugeStyle(elapsed: nil, tint: .secondary))
                 } else {
-                    PaceBar(usage: usage, now: now)
+                    PaceBar(
+                        usage: usage,
+                        now: now,
+                        tint: isCurrent ? nil : .secondary,
+                        showsElapsedRegion: showsElapsedRegion
+                    )
+                    .help("The marker shows how much of the limit period has elapsed.")
                 }
             }
             .accessibilityHidden(true) // The bar is decorative; the text carries it.
@@ -125,7 +137,7 @@ struct UsageRowView: View {
     }
 
     private var pace: AgentUsageKit.Pace? {
-        usage.pace(at: now)
+        isCurrent ? usage.pace(at: now) : nil
     }
 
     private var showsExtra: Bool {
@@ -164,13 +176,14 @@ struct UsageRowView: View {
         if hasRolledOver { return "waiting for update" }
         if hasExpired { return "expired" }
         var parts = [usage.budget == nil ? "\(usage.percentUsed) percent used" : "\(valueText ?? "") used"]
+        if !isCurrent { parts.append("last reported") }
         if let elapsed = usage.elapsedFraction(at: now) {
             parts.append("\(Int((elapsed * 100).rounded())) percent of the time elapsed")
         }
         if showsExtra {
             parts.append("\(usage.extraUsagePercent) percent extra usage")
         }
-        if let words = usage.paceLabel(at: now) {
+        if isCurrent, let words = usage.paceLabel(at: now) {
             parts.append(words)
         }
         return parts.joined(separator: ", ")

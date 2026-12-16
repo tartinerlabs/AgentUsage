@@ -33,27 +33,25 @@ struct MenuBarView: View {
             }
             */
 
-            if !availableProviders.isEmpty {
+            if !viewModel.availableProviderSnapshots.isEmpty {
                 VStack(spacing: 0) {
-                    VerdictView(
-                        verdict: verdict,
-                        now: now,
-                        font: .title3,
-                        showExtraUsage: viewModel.showExtraUsageIndicators
-                    )
-                    .padding(16)
+                    UsageOutlook(snapshots: viewModel.availableProviderSnapshots, now: now, font: .title3)
+                        .padding(16)
                     Divider()
                 }
             }
 
-            providerList
-                .padding(16)
+            ViewThatFits(in: .vertical) {
+                providerList.padding(16).fixedSize(horizontal: false, vertical: true)
+                ScrollView { providerList.padding(16) }
+                    .frame(height: 420)
+            }
+            .frame(maxHeight: 420)
 
             Divider()
             footer
         }
-        // No ScrollView: a `.window` MenuBarExtra sizes to its content, so the
-        // popover grows and shrinks with the list.
+        // Keep the footer in reach even with several expanded providers.
         .frame(width: Layout.width)
         .fixedSize(horizontal: false, vertical: true)
         .background { closeWindowShortcut }
@@ -74,14 +72,8 @@ struct MenuBarView: View {
         Provider.allCases.filter(viewModel.availableProviders.contains)
     }
 
-    private var verdict: UsageVerdict {
-        UsageCalculations.verdict(for: viewModel.availableProviderSnapshots, asOf: now)
-    }
-
-    /// Seeds the verdict's provider as open the first time there is data, and
-    /// drops providers that are no longer shown.
     private func syncExpansion() {
-        expansionStore.state.sync(available: availableProviders, verdictProvider: verdict.provider)
+        expansionStore.state.sync(available: availableProviders)
     }
 
     private func isExpanded(_ provider: Provider) -> Binding<Bool> {
@@ -115,6 +107,7 @@ struct MenuBarView: View {
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(providers, id: \.self) { provider in
+                    if provider != providers.first { Divider() }
                     providerGroup(provider)
                 }
             }
@@ -133,31 +126,43 @@ struct MenuBarView: View {
                     status: status,
                     now: now,
                     showExtraUsage: viewModel.showExtraUsageIndicators,
-                    planAndSpend: planAndSpendText(for: provider, planName: snapshot?.planName),
+                    planAndSpend: planAndSpendText(for: provider),
                     showDetails: { showDetails(for: provider) }
                 )
                 .padding(.top, 10)
             } label: {
-                ProviderPaceSummary(snapshot: snapshot ?? .placeholder(for: provider), now: now)
+                ProviderPaceHeader(provider: provider, planName: snapshot?.planName)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                     .onTapGesture { expanded.wrappedValue.toggle() }
             }
-            // Collapsed: the caption sits under the row, so the chevron stays
-            // level with the name. Open: the group body starts with it instead.
-            if status != .fresh, !expanded.wrappedValue {
-                ProviderFreshnessCaption(status: status, fetchedAt: snapshot?.fetchedAt, now: now)
-                    // Past the chevron and the 20 pt icon, under the name.
-                    .padding(.leading, 40)
+            if !expanded.wrappedValue {
+                if status != .fresh {
+                    ProviderFreshnessCaption(status: status, fetchedAt: snapshot?.fetchedAt, now: now)
+                        .padding(.leading, 40)
+                }
+                if let snapshot, let window = UsageCalculations.tightestWindow(in: snapshot, asOf: now) ?? snapshot.windows.first {
+                    Button { showDetails(for: provider) } label: {
+                        UsageRowView(title: window.limitName, usage: window, now: now,
+                                     showExtraUsage: viewModel.showExtraUsageIndicators, isCurrent: status == .fresh, showsElapsedRegion: false)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Show \(provider.displayName) details")
+                    .padding(.top, 6)
+                } else {
+                    Text("No live limits reported.").font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
     }
 
-    /// "Max 20x plan · $18.40 today · $412 in 30 days, all Macs".
-    private func planAndSpendText(for provider: Provider, planName: String?) -> String? {
+    /// The header already shows the plan. "$18.40 today · $412 in 30 days, all Macs".
+    private func planAndSpendText(for provider: Provider) -> String? {
         let detail = viewModel.providerDetail(for: provider)
         let costs = detail.flatMap { $0.hasTokenUsage ? $0 : nil }
         return Layout.planAndSpendText(
-            planName: planName,
+            planName: nil,
             today: costs?.today.costUSD,
             last30Days: costs?.last30Days.costUSD,
             source: viewModel.showsUsageSourcePicker ? usageSourceName : nil
@@ -311,18 +316,36 @@ struct MenuBarView: View {
                 .frame(height: 16)
             }
 
-            HStack {
-                Button("Refresh", action: refresh)
-                    .keyboardShortcut("r", modifiers: .command)
-                    .disabled(isRefreshing)
-                Button("Open Window", action: openMainWindow)
-                Button("Settings…", action: openSettings)
-                    .keyboardShortcut(",", modifiers: .command)
+            HStack(spacing: 12) {
+                Button(action: openMainWindow) {
+                    Label("Open AgentUsage", systemImage: "macwindow")
+                }
                 Spacer()
-                quitButton
+                Button(action: refresh) {
+                    Label("Refresh", systemImage: "arrow.clockwise")
+                }
+                .labelStyle(.iconOnly)
+                .help("Refresh usage")
+                .keyboardShortcut("r", modifiers: .command)
+                .disabled(isRefreshing)
+                Menu {
+                    Button("Settings…", action: openSettings)
+                        .keyboardShortcut(",", modifiers: .command)
+                    Divider()
+                    quitButton
+                } label: {
+                    Label("More actions", systemImage: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .labelStyle(.iconOnly)
+                .fixedSize()
+                .help("More actions")
             }
+            .buttonStyle(.borderless)
         }
-        .padding(16)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
     }
 
     /// ⌘Q quits unless the setting gives it to Close Window (see `closeWindowShortcut`).
@@ -379,7 +402,7 @@ private struct MenuBarProviderGroupBody: View {
             }
 
             ForEach(snapshot?.windows ?? []) { window in
-                UsageRowView(title: window.limitName, usage: window, now: now, showExtraUsage: showExtraUsage)
+                UsageRowView(title: window.limitName, usage: window, now: now, showExtraUsage: showExtraUsage, isCurrent: status == .fresh, showsElapsedRegion: false)
             }
 
             if showExtraUsage, let extraUsage = snapshot?.extraUsage {
@@ -422,12 +445,9 @@ private struct MenuBarProviderGroupBody: View {
 
 // MARK: - Expansion
 
-/// Which provider groups are open. The verdict's provider opens the first time
-/// there is data; after that the user's choices stand while the app runs, and
-/// providers that disappear are dropped.
+/// Start compact and remember explicit choices until the provider disappears.
 nonisolated struct MenuBarExpansionState: Equatable {
     private(set) var expanded: Set<Provider> = []
-    private(set) var isSeeded = false
 
     func isExpanded(_ provider: Provider) -> Bool {
         expanded.contains(provider)
@@ -441,13 +461,8 @@ nonisolated struct MenuBarExpansionState: Equatable {
         }
     }
 
-    /// With no verdict provider (all clear), the first provider in the list opens.
-    mutating func sync(available: [Provider], verdictProvider: Provider?) {
+    mutating func sync(available: [Provider]) {
         expanded.formIntersection(available)
-        guard !isSeeded, let first = available.first else { return }
-        let seed = verdictProvider.flatMap { available.contains($0) ? $0 : nil } ?? first
-        expanded.insert(seed)
-        isSeeded = true
     }
 }
 
@@ -458,29 +473,13 @@ final class MenuBarExpansionStore {
     var state = MenuBarExpansionState()
 }
 
-private extension UsageVerdict {
-    var provider: Provider? {
-        switch self {
-        case .noData, .allClear: nil
-        case let .runsOutEarly(provider, _, _), let .limitReached(provider, _): provider
-        }
-    }
-}
-
-private extension ProviderUsageSnapshot {
-    /// A provider with local token usage but no live windows yet.
-    static func placeholder(for provider: Provider) -> ProviderUsageSnapshot {
-        ProviderUsageSnapshot(provider: provider, windows: [], fetchedAt: .distantPast)
-    }
-}
-
 // MARK: - Layout
 
 /// Sizing and copy for the menu bar popover. Its height follows its content.
 nonisolated enum MenuBarPopoverLayout {
-    static let width: CGFloat = 372
+    static let width: CGFloat = 360
 
-    /// "Max 20x plan · $18.40 today · $412 in 30 days", with ", all Macs" (or the
+    /// The header already shows the plan. "$18.40 today · $412 in 30 days", with ", all Macs" (or the
     /// chosen Mac) when several Macs publish usage. Nil when there is nothing to say.
     static func planAndSpendText(
         planName: String?,
@@ -565,13 +564,13 @@ nonisolated enum MenuBarPopoverLayout {
                 now: now,
                 showExtraUsage: true,
                 planAndSpend: MenuBarPopoverLayout.planAndSpendText(
-                    planName: "Max 20x", today: 18.40, last30Days: 412.30, source: "all Macs"
+                    planName: nil, today: 18.40, last30Days: 412.30, source: "all Macs"
                 ),
                 showDetails: {}
             )
             .padding(.top, 10)
         } label: {
-            ProviderPaceSummary(snapshot: snapshot, now: now)
+            ProviderPaceHeader(provider: snapshot.provider, planName: snapshot.planName)
         }
     }
     .padding(16)

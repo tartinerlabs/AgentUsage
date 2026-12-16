@@ -378,14 +378,16 @@ struct MainNavigationView: View {
     /// Hosts the existing trends chart, which carries its own provider and
     /// period pickers and its own empty state.
     private var historyContent: some View {
-        Form {
-            Section {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Daily peak usage").font(.title.bold())
+                Text("Recorded on this Mac.").foregroundStyle(.secondary)
                 UsageHistoryView(history: viewModel.usageHistory)
-            } footer: {
-                Text("Peak use each day, recorded on this Mac.")
             }
+            .frame(maxWidth: 1080, alignment: .leading)
+            .padding(20)
+            .frame(maxWidth: .infinity)
         }
-        .formStyle(.grouped)
         .navigationTitle(AppSection.history.title)
     }
     #endif
@@ -451,11 +453,17 @@ private struct LiquidGlassTabBarBehaviour: ViewModifier {
     #if os(iOS)
     // Past first-run onboarding, so the preview shows the tabs.
     let _ = OnboardingStore(platform: .mobile).complete()
-    #endif
     MainNavigationView()
         .environment(usageDashboardPreviewModel())
-        #if os(iOS)
         .environment(ProStore())
-        #endif
+    #else
+    // Always open the overview without changing the app's saved sidebar selection.
+    let defaults = UserDefaults(suiteName: "AgentUsage.NavigationPreview")!
+    let _ = defaults.set(NavigationTarget.section(.dashboard).rawValue, forKey: "selectedMainWindowTab")
+    MainNavigationView()
+        .defaultAppStorage(defaults)
+        .environment(ScreenshotMode.makeViewModel())
+        .frame(width: 1120, height: 740)
+    #endif
 }
 #endif

@@ -2,25 +2,24 @@
 //  UsageDashboardView.swift
 //  AgentUsage
 //
-//  The Usage screen: the verdict on top, then every provider's limits. The Mac
-//  window and iPad show a grouped form, one section per provider; iPhone shows a list with the
-//  tightest provider open and the rest as one-line summaries.
+//  Shared overview for the Mac window, iPad and iPhone.
 //
 
+import Charts
 import SwiftUI
 import AgentUsageKit
 
 struct UsageDashboardView: View {
     @Environment(UsageViewModel.self) private var viewModel
     #if os(iOS)
+    @State private var period: UsagePeriod = .last7Days
+    @State private var selection: Date?
     @Environment(ProStore.self) private var proStore
     @Environment(\.presentProPaywall) private var presentProPaywall
-    #endif
-    #if os(iOS)
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.horizontalSizeClass) private var sizeClass
-    #else
-    @AppStorage("selectedMainWindowTab") private var selectedTab: NavigationTarget = .section(.dashboard)
     #endif
+    @AppStorage("selectedMainWindowTab") private var selectedTab: NavigationTarget = .section(.dashboard)
 
     var body: some View {
         // Reset times and countdowns are minute-granularity.
@@ -42,15 +41,7 @@ struct UsageDashboardView: View {
         if snapshots.isEmpty && tokenOnlyProviders.isEmpty {
             stateView
         } else {
-            #if os(iOS)
-            if sizeClass == .compact {
-                compact(snapshots, now: now)
-            } else {
-                wide(snapshots, now: now)
-            }
-            #else
-            wide(snapshots, now: now)
-            #endif
+            overview(snapshots, now: now)
         }
     }
 
@@ -78,30 +69,25 @@ struct UsageDashboardView: View {
         Provider.allCases.firstIndex(of: provider) ?? Provider.allCases.count
     }
 
+    #if os(macOS)
     private func verdict(_ snapshots: [ProviderUsageSnapshot], now: Date) -> some View {
         VerdictView(
             verdict: UsageCalculations.verdict(for: snapshots, asOf: now),
             now: now,
-            showExtraUsage: viewModel.showExtraUsageIndicators
+            showExtraUsage: viewModel.showExtraUsageIndicators,
+            showsCountdown: false
         )
     }
 
-    // MARK: - Wide (Mac window, iPad)
+    // MARK: - Mac window
 
     /// A grouped form, like Settings and provider detail: the verdict, then one
     /// section per provider, with the update footer under the last one.
-    private func wide(_ snapshots: [ProviderUsageSnapshot], now: Date) -> some View {
+    private func overview(_ snapshots: [ProviderUsageSnapshot], now: Date) -> some View {
         let lastTokenOnly = tokenOnlyProviders.last
         let lastSnapshot = lastTokenOnly == nil ? snapshots.last?.provider : nil
 
         return Form {
-            #if os(iOS)
-            if showsOfflineBanner {
-                Section {
-                    offlineBanner
-                }
-            }
-            #endif
 
             Section {
                 verdict(snapshots, now: now)
@@ -145,100 +131,18 @@ struct UsageDashboardView: View {
             }
         }
         .formStyle(.grouped)
-        #if os(iOS)
-        .refreshable {
-            await viewModel.refresh(force: true)
-        }
-        #endif
     }
-
-    // MARK: - Compact (iPhone)
-
-    #if os(iOS)
-    private func compact(_ snapshots: [ProviderUsageSnapshot], now: Date) -> some View {
-        let expanded = expandedSnapshot(snapshots, now: now)
-        let others = snapshots.filter { $0.provider != expanded.provider }
-
-        return List {
-            if showsOfflineBanner {
-                Section {
-                    offlineBanner
-                }
-            }
-
-            Section {
-                NavigationLink {
-                    ProviderDetailView(provider: expanded.provider)
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        ProviderPaceHeader(provider: expanded.provider, planName: expanded.planName)
-                        freshnessCaption(for: expanded, now: now)
-                    }
-                }
-                limitRows(expanded, now: now)
-            } header: {
-                // A section header rather than a clear row: a row clipped the
-                // leading edge of the second line.
-                verdict(snapshots, now: now)
-                    .textCase(nil)
-                    .padding(.bottom, 12)
-            } footer: {
-                if others.isEmpty {
-                    footer(now: now)
-                }
-            }
-
-            if !others.isEmpty {
-                Section {
-                    ForEach(others) { snapshot in
-                        NavigationLink {
-                            ProviderDetailView(provider: snapshot.provider)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                ProviderPaceSummary(snapshot: snapshot, now: now)
-                                freshnessCaption(for: snapshot, now: now)
-                            }
-                        }
-                    }
-                } footer: {
-                    footer(now: now)
-                }
-            }
-        }
-        .refreshable {
-            await viewModel.refresh(force: true)
-        }
-    }
-
-    /// The verdict's provider, or else the one whose tightest window is fullest.
-    private func expandedSnapshot(_ snapshots: [ProviderUsageSnapshot], now: Date) -> ProviderUsageSnapshot {
-        switch UsageCalculations.verdict(for: snapshots, asOf: now) {
-        case let .runsOutEarly(provider, _, _), let .limitReached(provider, _):
-            if let match = snapshots.first(where: { $0.provider == provider }) { return match }
-        case .allClear, .noData:
-            break
-        }
-        let fullest = snapshots.max { lhs, rhs in
-            let left = UsageCalculations.tightestWindow(in: lhs, asOf: now)?.utilization ?? -1
-            let right = UsageCalculations.tightestWindow(in: rhs, asOf: now)?.utilization ?? -1
-            if left != right { return left < right }
-            // Equal: keep the earlier provider in the fixed order.
-            return sortIndex(lhs.provider) > sortIndex(rhs.provider)
-        }
-        return fullest ?? snapshots[0]
-    }
-    #endif
-
-    // MARK: - Shared pieces
 
     @ViewBuilder
     private func limitRows(_ snapshot: ProviderUsageSnapshot, now: Date) -> some View {
+        let isCurrent = viewModel.status(for: snapshot.provider, now: now) == .fresh
         ForEach(snapshot.windows) { window in
             UsageRowView(
                 title: window.limitName,
                 usage: window,
                 now: now,
-                showExtraUsage: viewModel.showExtraUsageIndicators
+                showExtraUsage: viewModel.showExtraUsageIndicators,
+                isCurrent: isCurrent
             )
         }
         if viewModel.showExtraUsageIndicators, let extraUsage = snapshot.extraUsage {
@@ -256,6 +160,163 @@ struct UsageDashboardView: View {
         }
     }
 
+    #else
+    private func overview(_ snapshots: [ProviderUsageSnapshot], now: Date) -> some View {
+        let providers = snapshots.map(\.provider)
+        let column: GridItem.Size = typeSize.isAccessibilitySize || providers.count == 1
+            ? .flexible() : .adaptive(minimum: 310)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                if showsOfflineBanner { offlineBanner }
+                if !snapshots.isEmpty {
+                    UsageOutlook(snapshots: snapshots, now: now)
+                }
+
+                LazyVGrid(columns: [GridItem(column, spacing: 32, alignment: .topLeading)],
+                          alignment: .leading, spacing: 24) {
+                    ForEach(providers, id: \.self) { provider in
+                        providerSummary(provider, snapshot: snapshots.first { $0.provider == provider }, now: now)
+                    }
+                }
+
+                if !viewModel.spendProviders.isEmpty {
+                    activityOverview(now: now)
+                }
+                footer(now: now)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: 1080, alignment: .leading)
+            .padding(20)
+            .frame(maxWidth: .infinity)
+        }
+        .refreshable { await viewModel.refresh(force: true) }
+    }
+
+    private func providerSummary(_ provider: Provider, snapshot: ProviderUsageSnapshot?, now: Date) -> some View {
+        let status = viewModel.status(for: provider, now: now)
+        return VStack(alignment: .leading, spacing: 14) {
+            Divider()
+            if sizeClass == .compact {
+                NavigationLink {
+                    ProviderDetailView(provider: provider)
+                } label: {
+                    providerLabel(provider, plan: snapshot?.planName)
+                }
+                .buttonStyle(.plain)
+            } else {
+                sidebarButton(provider, plan: snapshot?.planName)
+            }
+            if status != .fresh {
+                ProviderFreshnessCaption(status: status, fetchedAt: snapshot?.fetchedAt, now: now)
+            }
+            if let snapshot, !snapshot.windows.isEmpty {
+                ForEach(snapshot.windows) { window in
+                    UsageRowView(
+                        title: window.limitName, usage: window, now: now,
+                        showExtraUsage: viewModel.showExtraUsageIndicators,
+                        isCurrent: status == .fresh
+                    )
+                }
+            } else {
+                Text("No live limits reported.")
+                    .foregroundStyle(.secondary)
+            }
+            if viewModel.showExtraUsageIndicators, let extraUsage = snapshot?.extraUsage,
+               showsExtraUsage(for: snapshot) {
+                ExtraUsageRow(extraUsage: extraUsage, capResetsAt: snapshot?.extraUsageCapResetsAt)
+            }
+        }
+    }
+
+    private func showsExtraUsage(for snapshot: ProviderUsageSnapshot?) -> Bool {
+        if sizeClass == .compact {
+            return snapshot?.windows.contains(where: \.isUsingExtraUsage) == true
+        }
+        return true
+    }
+
+    private func sidebarButton(_ provider: Provider, plan: String?) -> some View {
+        Button {
+            selectedTab = .provider(provider)
+        } label: {
+            providerLabel(provider, plan: plan)
+        }
+        .buttonStyle(.plain)
+        .help("Show \(provider.displayName) details")
+    }
+
+    private func providerLabel(_ provider: Provider, plan: String?) -> some View {
+        HStack {
+            ProviderPaceHeader(provider: provider, planName: plan)
+            Spacer()
+            Image(systemName: "chevron.forward")
+                .font(.caption.bold())
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+        }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+    }
+
+    // MARK: - Estimated API cost
+
+    /// Daily API-equivalent cost follows the same Mac selection as Spend.
+    private func activityOverview(now: Date) -> some View {
+        let points = viewModel.spendSeries(for: period, now: now)
+        let selected = points.first { point in
+            selection.map { Calendar.current.isDate(point.date, inSameDayAs: $0) } ?? false
+        }
+        return VStack(alignment: .leading, spacing: 12) {
+            Divider()
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    costHeading
+                    Spacer()
+                    periodPicker
+                }
+                VStack(alignment: .leading) {
+                    costHeading
+                    periodPicker
+                }
+            }
+            if viewModel.showsUsageSourcePicker { UsageSourcePicker() }
+            Text(selected?.costUSD ?? viewModel.totalSpend(for: period), format: .currency(code: "USD"))
+                .font(.title.bold())
+                .monospacedDigit()
+            Text(selected.map { $0.date.formatted(date: .abbreviated, time: .omitted) } ?? "Last \(period.days) days")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Chart(points, id: \.date) { point in
+                BarMark(x: .value("Day", point.date, unit: .day), y: .value("USD", point.costUSD))
+                    .foregroundStyle(AgentUsageColors.usageProgress)
+                    .opacity(selected == nil || selected?.date == point.date ? 1 : 0.35)
+                    .accessibilityValue(point.costUSD.formatted(.currency(code: "USD")))
+            }
+            .chartXSelection(value: $selection)
+            .frame(height: 140)
+        }
+        .onChange(of: period) { selection = nil }
+    }
+
+    private var costHeading: some View {
+        Text("Estimated API cost").font(.headline).accessibilityAddTraits(.isHeader)
+    }
+
+    private var periodPicker: some View {
+        Picker("Period", selection: $period) {
+            Text("7 days").tag(UsagePeriod.last7Days)
+            Text("30 days").tag(UsagePeriod.last30Days)
+        }
+        .labelsHidden()
+        .pickerStyle(.segmented)
+        .fixedSize()
+    }
+
+    #endif
+
+    // MARK: - Freshness
+
     /// Mac: "Updated 2 min. ago. Next update in 3m." iOS: "From your Mac, 2 min. ago".
     @ViewBuilder
     private func footer(now: Date) -> some View {
@@ -271,7 +332,7 @@ struct UsageDashboardView: View {
         }
         #else
         VStack(alignment: .leading, spacing: 6) {
-            if let syncedAt = viewModel.lastSyncedAt {
+            if !showsSyncAccessory, let syncedAt = viewModel.lastSyncedAt {
                 Text("From your Mac, \(DateFormatters.relativeDescription(from: syncedAt, to: now))")
             }
             if let note = newerProvidersNote {
@@ -543,7 +604,7 @@ func usageDashboardPreviewModel() -> UsageViewModel {
     NavigationStack {
         UsageDashboardView()
     }
-    .environment(usageDashboardPreviewModel())
+    .environment(ScreenshotMode.makeViewModel())
     #if os(macOS)
     .frame(width: 900, height: 640)
     #else

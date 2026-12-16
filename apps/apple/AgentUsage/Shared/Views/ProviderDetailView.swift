@@ -107,7 +107,8 @@ struct ProviderDetailView: View {
                         title: window.limitName,
                         usage: window,
                         now: now,
-                        showExtraUsage: showExtra
+                        showExtraUsage: showExtra,
+                        isCurrent: viewModel.status(for: provider, now: now) == .fresh
                     )
                 }
                 if showExtra, let extraUsage = usage.extraUsage {
@@ -133,7 +134,11 @@ struct ProviderDetailView: View {
                 Text("Limits")
             } footer: {
                 if !usage.windows.isEmpty {
+                    #if os(macOS)
                     Text("The bar is what you have used. The lighter region is how far through the window you are.")
+                    #else
+                    Text("The bar shows usage. The marker shows how much time has elapsed.")
+                    #endif
                 }
             }
         }

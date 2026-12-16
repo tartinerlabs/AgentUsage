@@ -2,14 +2,34 @@
 //  PaceViews.swift
 //  AgentUsage
 //
-//  The verdict headline and the provider header and one-line summary that sit
-//  around the pace rows. Named apart from the redesign previews' mock types.
+//  Shared forecast and provider headings for the dashboard and popover.
 //
 
 import SwiftUI
 import AgentUsageKit
 
 // MARK: - Verdict
+
+/// Never project from stale data or declare all providers healthy when one is unavailable.
+struct UsageOutlook: View {
+    @Environment(UsageViewModel.self) private var viewModel
+    let snapshots: [ProviderUsageSnapshot]
+    let now: Date
+    var font: Font = .title
+
+    var body: some View {
+        let current = snapshots.filter { viewModel.status(for: $0.provider, now: now) == .fresh }
+        let verdict = UsageCalculations.verdict(for: current, asOf: now)
+        if current.count != snapshots.count && (verdict.pace == nil || verdict.pace == .onTrack) {
+            Label("Waiting for updated limits", systemImage: "clock.arrow.circlepath")
+                .font(.headline)
+                .foregroundStyle(.secondary)
+        } else {
+            VerdictView(verdict: verdict, now: now, font: font,
+                        showExtraUsage: viewModel.showExtraUsageIndicators)
+        }
+    }
+}
 
 /// The headline: whether every limit lasts to its reset, led by the pace symbol.
 /// One component for the popover, the Mac window, iPad and iPhone.
@@ -19,8 +39,19 @@ struct VerdictView: View {
     var font: Font = .title
     /// Follows the "Extra Usage Indicators" setting, as `UsageRowView` does.
     var showExtraUsage: Bool = true
+    var showsCountdown = true
 
     var body: some View {
+        if showsCountdown, case .allClear = verdict {
+            Label("All limits on track", systemImage: "checkmark.circle")
+                .font(.headline)
+                .foregroundStyle(.secondary)
+        } else {
+            headline
+        }
+    }
+
+    private var headline: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             if let pace = verdict.pace {
                 Image(systemName: pace.symbol)
@@ -44,18 +75,26 @@ struct VerdictView: View {
         .accessibilityAddTraits(.isHeader)
     }
 
-    /// "Claude runs out about 3:40 pm", "Grok limit reached".
+    /// Show a relative estimate alongside the provider name.
     private var title: String {
         switch verdict {
         case .noData:
-            "No usage yet"
+            showsCountdown ? "Waiting for live limits" : "No usage yet"
         case .allClear:
             "No limit runs out early"
-        case let .runsOutEarly(provider, _, runOut):
+        case let .runsOutEarly(provider, _, runOut) where !showsCountdown:
             "\(provider.displayName) runs out about \(UsageWindow.resetClockLabel(for: runOut, now: now))"
+        case let .runsOutEarly(provider, _, runOut):
+            "\(provider.displayName) may run out \(remaining(until: runOut))"
         case let .limitReached(provider, _):
             "\(provider.displayName) limit reached"
         }
+    }
+
+    private func remaining(until date: Date) -> String {
+        if date.timeIntervalSince(now) < 60 { return "in under a minute" }
+        let interval = (now..<date).formatted(.components(style: .abbreviated, fields: [.day, .hour, .minute]))
+        return "in \(interval)"
     }
 
     /// The window and its reset: "Current session, at this pace. Resets 4:52 pm."
@@ -65,10 +104,14 @@ struct VerdictView: View {
             "Limits appear after the first update."
         case .allClear:
             "At the current pace."
-        case let .runsOutEarly(_, window, _):
+        case let .runsOutEarly(_, window, _) where !showsCountdown:
             "\(window.limitName), at this pace. \(window.resetClockText(at: now))."
+        case let .runsOutEarly(_, window, runOut):
+            "\(window.limitName) · Estimated limit at \(UsageWindow.resetClockLabel(for: runOut, now: now)). \(window.resetClockText(at: now))."
         case let .limitReached(_, window) where showExtraUsage && window.isUsingExtraUsage && window.hasResetDate:
             "Extra usage is billing until it resets at \(UsageWindow.resetClockLabel(for: window.resetsAt, now: now))."
+        case let .limitReached(_, window) where showsCountdown && window.showsResetCountdown(at: now):
+            "\(window.limitName) resets \(remaining(until: window.resetsAt)) · \(UsageWindow.resetClockLabel(for: window.resetsAt, now: now))"
         case let .limitReached(_, window):
             "\(window.limitName). \(window.resetClockText(at: now))."
         }
@@ -94,57 +137,6 @@ struct ProviderPaceHeader: View {
             }
         }
         .accessibilityElement(children: .combine)
-    }
-}
-
-// MARK: - Provider summary
-
-/// One line for a provider that is not expanded: its tightest window's pace
-/// symbol and value, or the reset time once the limit is reached.
-struct ProviderPaceSummary: View {
-    let snapshot: ProviderUsageSnapshot
-    var now: Date = Date()
-
-    var body: some View {
-        HStack(spacing: 8) {
-            ProviderIcon(snapshot.provider, size: 20)
-            Text(snapshot.provider.displayName)
-            Spacer()
-            if let pace {
-                Image(systemName: pace.symbol)
-                    .foregroundStyle(pace.tint)
-            }
-            Text(valueText)
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(snapshot.provider.displayName)
-        .accessibilityValue(accessibilityValue)
-    }
-
-    private var tightest: UsageWindow? {
-        UsageCalculations.tightestWindow(in: snapshot, asOf: now)
-    }
-
-    private var pace: AgentUsageKit.Pace? {
-        tightest?.pace(at: now)
-    }
-
-    /// "82%", "$112 of $250", "Resets Tue 6 pm" at the limit, "–" with no live window.
-    private var valueText: String {
-        guard let tightest else { return "–" }
-        if pace == .limitReached { return tightest.resetClockText(at: now) }
-        if let budget = tightest.budget {
-            return "\(budget.formattedUsed) of \(budget.formattedLimit)"
-        }
-        return "\(min(tightest.percentUsed, 100))%"
-    }
-
-    private var accessibilityValue: String {
-        guard let tightest else { return "waiting for update" }
-        let words = tightest.paceLabel(at: now) ?? ""
-        return "\(tightest.displayName), \(words), \(valueText)"
     }
 }
 
@@ -215,17 +207,4 @@ private enum PaceViewsPreviewData {
     .frame(width: 420)
 }
 
-#Preview("Provider header and summaries") {
-    let data = PaceViewsPreviewData.self
-    List {
-        Section {
-            ForEach(data.all) { snapshot in
-                ProviderPaceSummary(snapshot: snapshot, now: data.now)
-            }
-        } header: {
-            ProviderPaceHeader(provider: .claude, planName: data.claude.planName)
-        }
-    }
-    .frame(width: 380, height: 320)
-}
 #endif

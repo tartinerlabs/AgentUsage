@@ -12,8 +12,7 @@ import AgentUsageKit
 
 /// Daily peak utilization over time, for every provider or one at a time.
 ///
-/// Designed to sit inside the History destination's form section, so it draws
-/// no card background of its own.
+/// The History destination supplies the surrounding scroll view.
 struct UsageHistoryView: View {
     let history: ProviderUsageHistory
 

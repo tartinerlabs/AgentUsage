@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Use green for limits on track, orange for limits projected to run out early, red for reached limits and grey for stale usage across Mac, iPhone and iPad
+- Compare provider limits and explore daily API cost estimates on iPhone and iPad, and see reset times directly in the Mac menu bar popover
+
 ### Fixed
 
 - Send one usage alert for the highest threshold reached when usage jumps past several thresholds between refreshes, instead of one alert for each
