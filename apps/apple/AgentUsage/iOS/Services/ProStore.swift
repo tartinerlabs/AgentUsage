@@ -52,36 +52,64 @@ final class ProStore {
     @ObservationIgnored private let storage: WidgetDataStorage
     @ObservationIgnored private var updatesTask: Task<Void, Never>?
 
+    @ObservationIgnored private var entitlementRevision = 0
+
     init(storage: WidgetDataStorage = .shared) {
         self.storage = storage
         isUnlocked = storage.isProUnlocked
     }
 
-    /// Listens for purchases, including those made from StoreKit views, on
-    /// other devices, by Ask to Buy and by Family Sharing, and for refunds.
+    /// Listen for deferred approvals, purchases on other devices and refunds.
     func start() {
         guard updatesTask == nil else { return }
         updatesTask = Task { [weak self] in
             for await result in Transaction.updates {
-                if case .verified(let transaction) = result {
-                    // A new purchase, not one Restore Purchases re-delivers.
-                    if transaction.productID == Self.productID,
-                       transaction.ownershipType == .purchased,
-                       transaction.revocationDate == nil,
-                       transaction.purchaseDate.timeIntervalSinceNow > -300 {
-                        Analytics.capture(.proPurchased)
-                    }
-                    await transaction.finish()
+                guard let self else { return }
+                if case .verified(let transaction) = result, transaction.productID == Self.productID {
+                    await self.deliver(transaction)
+                } else {
+                    await self.refreshEntitlement()
                 }
-                await self?.refreshEntitlement()
             }
         }
         Task { await refreshEntitlement() }
     }
 
+    /// Handle the paywall result directly, without waiting for a separate update or sync.
+    func completePurchase(_ result: Result<Product.PurchaseResult, Error>) async -> String? {
+        switch result {
+        case .success(.success(.verified(let transaction)))
+            where transaction.productID == Self.productID && transaction.revocationDate == nil:
+            await deliver(transaction)
+            return nil
+        case .success(.userCancelled), .failure(StoreKitError.userCancelled):
+            return nil
+        case .success(.pending):
+            return "Your purchase is pending approval. Pro will unlock automatically once approved."
+        case .success(.success(_)):
+            return "The purchase couldn’t be verified. Try Restore Purchases."
+        default:
+            return "The purchase couldn’t be completed. Please try again."
+        }
+    }
+
+    private func deliver(_ transaction: StoreKit.Transaction) async {
+        // An older foreground refresh must not overwrite a newer transaction.
+        entitlementRevision += 1
+        let active = transaction.revocationDate == nil
+        if active && !isUnlocked && transaction.ownershipType == .purchased &&
+            transaction.purchaseDate.timeIntervalSinceNow > -300 {
+            Analytics.capture(.proPurchased)
+        }
+        await apply(active)
+        await transaction.finish()
+    }
+
     /// Reads the current entitlement from StoreKit's on-device cache. Never
     /// asks for an Apple Account sign-in; that is what Restore Purchases is for.
     func refreshEntitlement() async {
+        entitlementRevision += 1
+        let revision = entitlementRevision
         var entitled = false
         for await result in Transaction.currentEntitlements {
             guard case .verified(let transaction) = result,
@@ -89,6 +117,7 @@ final class ProStore {
                   transaction.revocationDate == nil else { continue }
             entitled = true
         }
+        guard revision == entitlementRevision else { return }
         await apply(entitled)
     }
 

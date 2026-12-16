@@ -6,6 +6,7 @@
 #if os(iOS)
 import AgentUsageKit
 import Foundation
+import StoreKit
 import StoreKitTest
 import Testing
 @testable import AgentUsage
@@ -13,6 +14,32 @@ import Testing
 @Suite("ProStore", .serialized)
 @MainActor
 struct ProStoreTests {
+    @Test func paywallCompletionUnlocksWithoutRestoreOrRefresh() async throws {
+        let session = try SKTestSession(configurationFileNamed: "AgentUsagePro")
+        session.disableDialogs = true
+        session.clearTransactions()
+        defer { session.clearTransactions() }
+
+        let suite = "AgentUsageTests.widget.\(UUID().uuidString)"
+        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        let storage = WidgetDataStorage(suiteName: suite)
+        let store = ProStore(storage: storage)
+        var changes: [Bool] = []
+        store.onChange = { changes.append($0) }
+
+        _ = await store.completePurchase(.success(.userCancelled))
+        _ = await store.completePurchase(.success(.pending))
+        #expect(!store.isUnlocked)
+        let products = try await Product.products(for: [ProStore.productID])
+        let product = try #require(products.first)
+        let result = try await product.purchase()
+        let message = await store.completePurchase(.success(result))
+        #expect(message == nil)
+        #expect(store.isUnlocked)
+        #expect(storage.isProUnlocked)
+        #expect(changes == [true])
+    }
+
     @Test func purchaseUnlocksAndRefundLocksAgain() async throws {
         let session = try SKTestSession(configurationFileNamed: "AgentUsagePro")
         session.disableDialogs = true

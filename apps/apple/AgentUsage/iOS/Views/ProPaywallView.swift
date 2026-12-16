@@ -12,7 +12,20 @@ import AgentUsageKit
 import StoreKit
 import SwiftUI
 
+enum ProPalette {
+    static let decoration = AgentUsageColors.proHighlight
+
+    static func accent(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? decoration : AgentUsageColors.proAction
+    }
+
+    static func highlight(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? AgentUsageColors.iconGraphite : AgentUsageColors.iconIce
+    }
+}
+
 struct ProPaywallView: View {
+    @Environment(\.colorScheme) private var colorScheme
     let source: PaywallSource
     @Environment(ProStore.self) private var proStore
     @Environment(\.dismiss) private var dismiss
@@ -35,8 +48,9 @@ struct ProPaywallView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 32) {
+                VStack(spacing: 24) {
                     ShowcaseHero()
+                        .padding(.horizontal, -24)
                     header
                     features
                     if !pinsPurchase {
@@ -54,6 +68,12 @@ struct ProPaywallView: View {
                 }
                 .frame(maxWidth: .infinity)
             }
+            .background(alignment: .top) {
+                LinearGradient(colors: [ProPalette.decoration.opacity(0.28), ProPalette.highlight(colorScheme).opacity(0.5), .clear],
+                               startPoint: .topLeading, endPoint: .bottom)
+                    .frame(height: 360)
+                    .ignoresSafeArea()
+            }
             .modifier(PinnedPurchaseBar(isPinned: pinsPurchase))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -61,6 +81,7 @@ struct ProPaywallView: View {
                 }
             }
         }
+        .tint(ProPalette.accent(colorScheme))
         .onAppear { Analytics.capture(.paywallViewed, ["source": source.rawValue]) }
         .onChange(of: proStore.isUnlocked) { _, unlocked in
             if unlocked { dismiss() }
@@ -83,29 +104,21 @@ struct ProPaywallView: View {
 
     // MARK: - Header
 
-    @Environment(\.colorScheme) private var colorScheme
-
-    /// Pacific Blue, darkened in light appearance so the accented headline
-    /// words keep contrast on the pale background.
-    private var accentInk: Color {
-        colorScheme == .dark
-            ? AgentUsageColors.iconPacificBlue
-            : AgentUsageColors.iconPacificBlue.mix(with: .black, by: 0.3)
+    private var headline: LocalizedStringKey {
+        switch source {
+        case .settings, .lockedWidget: "See your limits at a glance."
+        case .pinAtLimit: "Watch the countdown to your next reset."
+        case .pinMenu: "Keep a limit on your Lock Screen."
+        case .usageSource: "Compare usage across your Macs."
+        }
     }
 
     private var header: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 6) {
             Text("Agent Usage Pro")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .textCase(.uppercase)
-                .tracking(1.2)
-
-            Text("Your limits,\n\(Text("at a glance.").foregroundStyle(accentInk))")
                 .font(.system(.largeTitle, design: .rounded, weight: .bold))
                 .accessibilityAddTraits(.isHeader)
-
-            Text("Usage on your Home Screen and Lock Screen, on every iPhone and iPad with your Apple Account.")
+            Text(headline)
                 .font(.body)
                 .foregroundStyle(.secondary)
         }
@@ -116,31 +129,12 @@ struct ProPaywallView: View {
     // MARK: - Features
 
     private var features: some View {
-        Group {
-            if usesTwoColumns {
-                Grid(alignment: .topLeading, horizontalSpacing: 24, verticalSpacing: 20) {
-                    GridRow {
-                        FeatureRow(feature: ProFeature.all[0])
-                        FeatureRow(feature: ProFeature.all[1])
-                    }
-                    GridRow {
-                        FeatureRow(feature: ProFeature.all[2])
-                        FeatureRow(feature: ProFeature.all[3])
-                    }
-                    GridRow {
-                        FeatureRow(feature: ProFeature.all[4])
-                            .gridCellColumns(2)
-                    }
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 20) {
-                    ForEach(ProFeature.all) { feature in
-                        FeatureRow(feature: feature)
-                    }
-                }
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .topLeading),
+                                 count: usesTwoColumns ? 2 : 1), spacing: 18) {
+            ForEach(ProFeature.all) { feature in
+                FeatureRow(feature: feature)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - Footer
@@ -177,182 +171,45 @@ struct ProPaywallView: View {
     }
 }
 
-// MARK: - Wallpaper
-
-/// The Lock Screen wallpaper, drawn from the app's own subject: one large
-/// usage ring, like the ring in the app icon, on a deep blue ground. White
-/// accessory widgets read on it as they do on a device.
-private struct Wallpaper: View {
-    var body: some View {
-        LinearGradient(
-            colors: [Color(red: 0.20, green: 0.29, blue: 0.53), Color(red: 0.09, green: 0.12, blue: 0.25)],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-        // An overlay, so the ring never changes the wallpaper's size. It
-        // circles the clock, so the time reads as sitting inside the ring.
-        .overlay(alignment: .top) {
-            UsageRing(progress: 0.72, lineWidth: 18, tint: AgentUsageColors.iconPacificBlue)
-                .frame(width: 176, height: 176)
-                .offset(y: 26)
-        }
-        .clipped()
-    }
-}
-
-/// A usage ring: a faint full track with a rounded arc over it.
-private struct UsageRing: View {
-    let progress: Double
-    let lineWidth: CGFloat
-    let tint: Color
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .stroke(.white.opacity(0.06), lineWidth: lineWidth)
-            Circle()
-                .trim(from: 0, to: progress)
-                .stroke(tint.opacity(0.7), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-        }
-    }
-}
-
 // MARK: - Hero
 
-/// The product, not a list: the widgets and a pinned Live Activity with
-/// illustrative sample data, drawn at a fixed size like a screenshot and read
-/// to VoiceOver as one description. It settles in once and then holds still.
+/// Fixed-size sample artwork scales as a unit in narrow sheets.
 private struct ShowcaseHero: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
-    @State private var hasSettled = false
 
     var body: some View {
-        heroContent
-            .frame(maxWidth: .infinity)
-            // Sample text is part of the illustration; it keeps its size so the
-            // composition holds together. The real text below follows Dynamic Type.
-            .dynamicTypeSize(.large)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Preview of Pro: a Home Screen widget, Lock Screen widgets and a usage window pinned to the Lock Screen as a Live Activity.")
-            .accessibilityAddTraits(.isImage)
-            .onAppear {
-                guard !hasSettled else { return }
-                if reduceMotion {
-                    hasSettled = true
-                } else {
-                    withAnimation(.spring(duration: 0.8, bounce: 0.25).delay(0.15)) {
-                        hasSettled = true
-                    }
+        GeometryReader { proxy in
+            ZStack {
+                ForEach(0..<3) { index in
+                    Circle()
+                        .stroke(ProPalette.decoration.opacity(0.24), lineWidth: 1)
+                        .frame(width: 200 + CGFloat(index) * 58)
                 }
-            }
-    }
 
-    /// An iPhone with a real bezel and Dynamic Island, cropped at the bottom
-    /// so it fades into the page, with a Home Screen widget in front.
-    private var heroContent: some View {
-        ZStack(alignment: .topLeading) {
-            MiniPhone()
-                .frame(width: 236, height: 470)
-                .frame(width: 236, height: 380, alignment: .top)
-                .mask {
-                    LinearGradient(
-                        stops: [.init(color: .black, location: 0.72), .init(color: .clear, location: 1)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                }
-                .shadow(color: .black.opacity(0.22), radius: 24, y: 14)
-                .offset(x: 12, y: hasSettled ? 0 : 20)
-                .opacity(hasSettled ? 1 : 0)
-
-            MiniHomeWidget(colorScheme: colorScheme)
-                .frame(width: 150, height: 150)
-                .rotationEffect(.degrees(hasSettled ? 5 : 0))
-                .offset(x: 166, y: hasSettled ? 196 : 226)
-                .opacity(hasSettled ? 1 : 0)
-        }
-        .frame(width: 320, height: 380, alignment: .topLeading)
-    }
-}
-
-/// An iPhone in miniature: a black bezel, the Dynamic Island, and a Lock
-/// Screen with an inline widget, the clock, a rectangular widget and a pinned
-/// Live Activity. The Lock Screen is always dark, as it is on a device.
-private struct MiniPhone: View {
-    var body: some View {
-        ZStack(alignment: .top) {
-            Wallpaper()
-
-            VStack(spacing: 0) {
-                Capsule()
-                    .fill(.black)
-                    .frame(width: 68, height: 20)
-                    .padding(.top, 10)
-
-                Text("Friday 12 December")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.85))
-                    .padding(.top, 18)
-
-                Text("9:41")
-                    .font(.system(size: 64, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.95))
-
-                MiniRectangularWidget()
-                    .padding(.horizontal, 26)
-                    .padding(.top, 2)
-
-                Spacer(minLength: 0)
+                MiniHomeWidget(colorScheme: colorScheme)
+                    .frame(width: 150, height: 150)
+                    .rotationEffect(.degrees(-7))
+                    .offset(x: -80, y: -14)
 
                 MiniLiveActivity()
-                    .padding(.horizontal, 10)
-                    .padding(.bottom, 96)
+                    .frame(width: 196)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 22)
+                            .strokeBorder(.white.opacity(0.25))
+                    }
+                    .shadow(color: AgentUsageColors.iconGraphite.opacity(0.22), radius: 15, y: 9)
+                    .rotationEffect(.degrees(5))
+                    .offset(x: 60, y: 26)
             }
+            .frame(width: 360, height: 200)
+            .scaleEffect(min(1, proxy.size.width / 360))
+            .frame(maxWidth: .infinity)
         }
-        .environment(\.colorScheme, .dark)
-        .clipShape(.rect(cornerRadius: 38, style: .continuous))
-        .padding(7)
-        .background(.black, in: .rect(cornerRadius: 45, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 45, style: .continuous)
-                .strokeBorder(Color(white: 0.32), lineWidth: 1.5)
-        }
-    }
-}
-
-/// accessoryRectangular: title, a capacity bar with the percent, and a status
-/// line led by its glyph. Stock `accessoryLinearCapacity` gauge, drawn in the
-/// Lock Screen's single vibrant colour (white).
-private struct MiniRectangularWidget: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text("Codex · Weekly")
-                .font(.system(size: 13, weight: .semibold))
-                .lineLimit(1)
-
-            HStack(spacing: 6) {
-                Gauge(value: 0.68) { EmptyView() }
-                    .gaugeStyle(.accessoryLinearCapacity)
-                    .tint(.white)
-                Text("68%")
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .fixedSize()
-            }
-
-            HStack(spacing: 3) {
-                Image(systemName: Pace.runsOutEarly.symbol)
-                    .imageScale(.small)
-                Text(Pace.runsOutEarly.label)
-            }
-            .font(.system(size: 11, weight: .medium))
-            .lineLimit(1)
-        }
-        .foregroundStyle(.white.opacity(0.92))
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: 200)
+        .dynamicTypeSize(.large)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Sample Home Screen widget and Live Activity showing usage for two providers.")
+        .accessibilityAddTraits(.isImage)
     }
 }
 
@@ -362,8 +219,8 @@ private struct MiniLiveActivity: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
-                ProviderIcon(.claude, size: 12)
-                Text("Claude")
+                ProviderIcon(.codex, size: 12)
+                Text("Codex")
                     .font(.system(size: 12, weight: .semibold))
                 Image(systemName: "pin.fill")
                     .font(.system(size: 9, weight: .semibold))
@@ -454,27 +311,20 @@ private struct ProFeature: Identifiable {
     var id: String { title }
 
     static let all: [ProFeature] = [
-        ProFeature(title: "Home Screen widgets", detail: "Small, medium and large, for any provider.", systemImage: "square.grid.2x2.fill"),
-        ProFeature(title: "Lock Screen widgets", detail: "Circular, rectangular and inline.", systemImage: "lock.iphone"),
-        ProFeature(title: "Pin to Lock Screen", detail: "Follow a window as a Live Activity until it resets.", systemImage: "pin.fill"),
-        ProFeature(title: "Pin at Limit", detail: "Pins a 5-hour window automatically when it runs out.", systemImage: "bell.badge.fill"),
-        ProFeature(title: "Every Mac", detail: "Spend, effort and Year in review from each of your Macs, or all of them combined.", systemImage: "desktopcomputer"),
+        ProFeature(title: "Home & Lock Screen widgets", detail: "Check usage and reset times without opening the app.", systemImage: "square.grid.2x2.fill"),
+        ProFeature(title: "Live Activities", detail: "Pin a usage window to your Lock Screen until it resets.", systemImage: "pin.fill"),
+        ProFeature(title: "Pin at Limit", detail: "Automatically pin the countdown when you hit a 5-hour limit.", systemImage: "bell.badge.fill"),
+        ProFeature(title: "All your Macs", detail: "Compare spend and effort by Mac or see combined totals.", systemImage: "desktopcomputer"),
     ]
 }
 
-/// A tinted symbol tile beside the title and detail, like a Settings row
-/// without the list chrome.
 private struct FeatureRow: View {
     let feature: ProFeature
     @Environment(\.colorScheme) private var colorScheme
     @ScaledMetric(relativeTo: .headline) private var tileSize: CGFloat = 36
 
-    /// Pacific Blue is light; darken it in light appearance so the glyph keeps
-    /// 3:1 contrast against its tile.
     private var glyphColor: Color {
-        colorScheme == .dark
-            ? AgentUsageColors.iconPacificBlue
-            : AgentUsageColors.iconPacificBlue.mix(with: .black, by: 0.3)
+        ProPalette.accent(colorScheme)
     }
 
     var body: some View {
@@ -484,7 +334,7 @@ private struct FeatureRow: View {
                 .foregroundStyle(glyphColor)
                 .frame(width: tileSize, height: tileSize)
                 .background(
-                    AgentUsageColors.iconPacificBlue.opacity(colorScheme == .dark ? 0.22 : 0.16),
+                    glyphColor.opacity(0.12),
                     in: .rect(cornerRadius: 10, style: .continuous)
                 )
                 .accessibilityHidden(true)
@@ -505,23 +355,29 @@ private struct FeatureRow: View {
 
 // MARK: - Purchase
 
-/// StoreKit's own product view, which shows the localised price, runs the
-/// purchase sheet and hands the transaction to `Transaction.updates`, with
-/// the one-time terms under it.
 private struct PurchasePanel: View {
+    @Environment(ProStore.self) private var proStore
+    @State private var purchaseMessage: String?
+    @State private var attempt = 0
+
     var body: some View {
         VStack(spacing: 8) {
-            ProductView(id: ProStore.productID) {
-                Image("AgentUsageMark")
-                    .resizable()
-                    .scaledToFit()
-                    .accessibilityHidden(true)
-            }
-            .productViewStyle(.compact)
-            .padding(14)
-            .modifier(ProductCardBackground())
+            ProductView(id: ProStore.productID)
+                .productViewStyle(ProPurchaseStyle { attempt += 1 })
+                .id(attempt)
+                .onInAppPurchaseCompletion { _, result in
+                    purchaseMessage = await proStore.completePurchase(result)
+                }
+                .alert("Agent Usage Pro", isPresented: Binding(
+                    get: { purchaseMessage != nil },
+                    set: { if !$0 { purchaseMessage = nil } }
+                )) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text(purchaseMessage ?? "")
+                }
 
-            Text("One-time purchase, not a subscription.")
+            Text("One-time purchase for iPhone and iPad. No subscription.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -530,15 +386,50 @@ private struct PurchasePanel: View {
     }
 }
 
-/// Liquid Glass on iOS 26 and later; a material card before that.
-private struct ProductCardBackground: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26, *) {
-            content
-                .glassEffect(.regular, in: .rect(cornerRadius: 22, style: .continuous))
-        } else {
-            content
-                .background(.regularMaterial, in: .rect(cornerRadius: 22, style: .continuous))
+private struct ProPurchaseStyle: ProductViewStyle {
+    let retry: () -> Void
+
+    func makeBody(configuration: Configuration) -> some View {
+        switch configuration.state {
+        case .success(let product):
+            PurchaseButton(price: product.displayPrice) { configuration.purchase() }
+                .disabled(configuration.hasCurrentEntitlement)
+        case .loading:
+            ProgressView("Loading price…")
+        case .unavailable, .failure:
+            VStack {
+                Text("Price unavailable").foregroundStyle(.secondary)
+                Button("Try Again", action: retry)
+            }
+        @unknown default:
+            Button("Try Again", action: retry)
+        }
+    }
+}
+
+private struct PurchaseButton: View {
+    let price: String
+    let purchase: () -> Void
+
+    var body: some View {
+        Group {
+            if #available(iOS 26, *) {
+                button.buttonStyle(.glassProminent)
+            } else {
+                button.buttonStyle(.borderedProminent)
+            }
+        }
+        .controlSize(.large)
+        .buttonBorderShape(.capsule)
+        .tint(AgentUsageColors.proAction)
+    }
+
+    private var button: some View {
+        Button(action: purchase) {
+            Text("Unlock Pro · \(price)")
+                .font(.headline)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, minHeight: 28)
         }
     }
 }
@@ -574,5 +465,11 @@ private struct PinnedPurchaseBar: ViewModifier {
 #Preview {
     ProPaywallView(source: .settings)
         .environment(ProStore())
+}
+
+#Preview("Dark") {
+    ProPaywallView(source: .usageSource)
+        .environment(ProStore())
+        .preferredColorScheme(.dark)
 }
 #endif

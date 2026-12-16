@@ -9,11 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Show lifetime Pro access in Settings on iPhone and iPad and group restore and refund options under Purchase Details
+- Use Walnut for the Pro invitation and paywall on iPhone and iPad, with widget previews and the one-time price on the upgrade button
 - Use green for limits on track, orange for limits projected to run out early, red for reached limits and grey for stale usage across Mac, iPhone and iPad
 - Compare provider limits and explore daily API cost estimates on iPhone and iPad, and see reset times directly in the Mac menu bar popover
 
 ### Fixed
 
+- Unlock Pro immediately after a verified purchase without requiring Restore Purchases
 - Send one usage alert for the highest threshold reached when usage jumps past several thresholds between refreshes, instead of one alert for each
 
 ## [1.0.0] - 2026-12-12

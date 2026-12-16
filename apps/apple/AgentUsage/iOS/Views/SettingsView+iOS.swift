@@ -4,11 +4,13 @@
 //
 
 #if os(iOS)
+import AgentUsageKit
 import SwiftUI
 import UIKit
 
 /// iOS Settings view
 struct SettingsView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(UsageViewModel.self) private var viewModel
     @Environment(ProStore.self) private var proStore
     @Environment(\.presentProPaywall) private var presentProPaywall
@@ -18,6 +20,7 @@ struct SettingsView: View {
     @State private var showingRevokeSyncPopover = false
     @AppStorage(Analytics.enabledKey) private var analyticsEnabled = true
     @State private var restoreMessage: String?
+    @State var purchaseDetailsExpanded = false
 
     var body: some View {
         @Bindable var viewModel = viewModel
@@ -104,6 +107,7 @@ struct SettingsView: View {
                         Button("Unlock Agent Usage Pro…") {
                             presentProPaywall(.pinAtLimit)
                         }
+                        .tint(ProPalette.accent(colorScheme))
                         .font(.footnote)
                     }
                 }
@@ -220,48 +224,112 @@ struct SettingsView: View {
         )
     }
 
-    /// Notifications stay free; only widgets and Live Activities are Pro.
     private var proSection: some View {
         Section {
-            if proStore.isUnlocked {
-                LabeledContent("Agent Usage Pro") {
-                    HStack(spacing: 6) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(.tint)
-                        Text("Unlocked")
+            Group {
+                if proStore.isUnlocked {
+                    proCard
+                        .accessibilityElement(children: .combine)
+                } else {
+                    Button {
+                        presentProPaywall(.settings)
+                    } label: {
+                        proCard
                     }
+                    .buttonStyle(.plain)
+                }
+            }
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+            .listRowBackground(
+                LinearGradient(colors: [ProPalette.decoration.opacity(0.22), ProPalette.highlight(colorScheme).opacity(0.6)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .background(Color(uiColor: .secondarySystemGroupedBackground))
+            )
+
+            if proStore.isUnlocked {
+                // Keep the details as sibling rows so Form uses the same inset throughout.
+                Button {
+                    withAnimation { purchaseDetailsExpanded.toggle() }
+                } label: {
+                    HStack {
+                        Text("Purchase Details")
+                        Spacer()
+                        Image(systemName: purchaseDetailsExpanded ? "chevron.down" : "chevron.forward")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(purchaseDetailsExpanded ? "Expanded" : "Collapsed")
+
+                if purchaseDetailsExpanded {
+                    Text("Your one-time purchase covers iPhone and iPad on the same Apple Account.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    restoreButton
+                    Link("Request a Refund", destination: URL(string: "https://reportaproblem.apple.com")!)
                 }
             } else {
-                Button {
-                    presentProPaywall(.settings)
-                } label: {
-                    LabeledContent("Agent Usage Pro", value: "Unlock")
-                }
-            }
-
-            Button {
-                Task { restoreMessage = await proStore.restore() }
-            } label: {
-                if proStore.isRestoring {
-                    ProgressView()
-                } else {
-                    Text("Restore Purchases")
-                }
-            }
-            .disabled(proStore.isRestoring)
-
-            // Apple handles App Store refunds; the app cannot issue one.
-            if proStore.isUnlocked {
-                Link("Request a Refund", destination: URL(string: "https://reportaproblem.apple.com")!)
+                restoreButton
             }
         } footer: {
-            Text("Home Screen and Lock Screen widgets and Live Activities. A one-time purchase on iPhone and iPad.")
+            if !proStore.isUnlocked {
+                Text("One purchase covers your iPhone and iPad.")
+            }
         }
+        .tint(ProPalette.accent(colorScheme))
         .alert("Restore Purchases", isPresented: restoreMessageBinding) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(restoreMessage ?? "")
         }
+    }
+
+    private var proCard: some View {
+        HStack(spacing: 14) {
+            Image("AgentUsageMark")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 50, height: 50)
+                .clipShape(.rect(cornerRadius: 12))
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Agent Usage Pro")
+                    .font(.headline)
+                Text("Widgets, Live Activities and usage across Macs")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: proStore.isUnlocked ? "checkmark.seal.fill" : "arrow.right.circle.fill")
+                        .accessibilityHidden(true)
+                    Text(proStore.isUnlocked ? "Active · Lifetime access" : "Explore Pro")
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.tint)
+                .padding(.top, 4)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
+    }
+
+    private var restoreButton: some View {
+        Button {
+            Task { restoreMessage = await proStore.restore() }
+        } label: {
+            if proStore.isRestoring {
+                ProgressView()
+            } else {
+                Text("Restore Purchases")
+            }
+        }
+        .disabled(proStore.isRestoring)
     }
 
     private var restoreMessageBinding: Binding<Bool> {
@@ -396,6 +464,19 @@ private struct RevokeSyncConfirmationPopover: View {
         SettingsView()
             .environment(UsageViewModel())
             .environment(ProStore())
+    }
+}
+
+#Preview("Pro active", traits: .fixedLayout(width: 780, height: 760)) {
+    let storage = WidgetDataStorage(suiteName: "AgentUsage.Preview.ActivePro")
+    let _ = storage.setProUnlocked(true)
+    HStack(spacing: 0) {
+        ForEach([ColorScheme.light, .dark], id: \.self) { scheme in
+            NavigationStack { SettingsView(purchaseDetailsExpanded: true) }
+                .environment(UsageViewModel())
+                .environment(ProStore(storage: storage))
+                .environment(\.colorScheme, scheme)
+        }
     }
 }
 #endif
