@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Send one usage alert for the highest threshold reached when usage jumps past several thresholds between refreshes, instead of one alert for each
+
 ## [1.0.0] - 2026-12-12
 
 The first App Store release, for Mac, iPhone and iPad. Tracks Claude Code and Codex; Grok and Antigravity are held back.

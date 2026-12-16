@@ -227,22 +227,23 @@ actor NotificationService: NotificationServiceProtocol {
             }
         }
 
-        // Check each configured threshold
-        for threshold in settings.thresholds {
-            // Only notify if:
-            // 1. We crossed this threshold (old < threshold, new >= threshold)
-            // 2. We haven't already notified for this threshold in this window
-            let crossed = oldPercent < threshold && newPercent >= threshold
-            let alreadyNotified = notifiedThresholds[windowKey]?.contains(threshold) ?? false
+        // Thresholds crossed since the last observation (old < threshold <= new) that
+        // haven't been notified in this window yet.
+        let crossedThresholds = settings.thresholds.filter { threshold in
+            oldPercent < threshold && newPercent >= threshold
+                && !(notifiedThresholds[windowKey]?.contains(threshold) ?? false)
+        }
 
-            if crossed && !alreadyNotified {
-                await sendNotification(
-                    providerName: provider.displayName,
-                    threshold: threshold,
-                    usage: newUsage
-                )
-                notifiedThresholds[windowKey]?.insert(threshold)
-            }
+        // A long gap between observations (Mac asleep, iOS suspended) can jump past
+        // several thresholds at once. Alert only for the highest and mark the rest
+        // as notified, instead of delivering a burst of stale lower alerts.
+        if let highest = crossedThresholds.max() {
+            await sendNotification(
+                providerName: provider.displayName,
+                threshold: highest,
+                usage: newUsage
+            )
+            notifiedThresholds[windowKey]?.formUnion(crossedThresholds)
         }
 
         // Clean up old window keys, keeping the most recent reset periods. Evicting by
