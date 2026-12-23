@@ -865,6 +865,9 @@ final class UsageViewModel {
         guard updated != userDisabledProviders else { return }
         userDisabledProviders = updated
         removeDisabledProviderState()
+        #if os(macOS)
+        if provider == .claude, !enabled { claudeLoginRenewal?.stopTracking() }
+        #endif
         // Wrapped totals every enabled provider, so the cached copy no longer matches.
         ledgerWrapped = nil
 
@@ -1099,6 +1102,16 @@ extension UsageViewModel {
         // inside it are already independent of the Claude API.
         async let providersArm: Void = refreshExtraProviders()
         let (outcome, _) = await (claudeArm, providersArm)
+        await finishRefresh()
+        return outcome
+        #else
+        return await refreshClaudeViaSync()
+        #endif
+    }
+
+    #if os(macOS)
+    /// Save and share what a refresh found.
+    private func finishRefresh() async {
         // Both arms record into history, so reload once they have both landed.
         usageHistory = enabledHistory(await usageHistoryService.getProviderHistory())
         // Persist the enriched provider payload after local log aggregation has
@@ -1114,11 +1127,8 @@ extension UsageViewModel {
         await armResetNotifications()
         // Pick up CLI folders granted or created since the watcher last started.
         cliActivityMonitor?.start()
-        return outcome
-        #else
-        return await refreshClaudeViaSync()
-        #endif
     }
+    #endif
 
     /// Returns the provider-neutral usage snapshot used by provider surfaces.
     /// Claude prefers the dual-written `providerUsage[.claude]` entry and falls
@@ -1541,8 +1551,11 @@ extension UsageViewModel {
             let didRun = await claudeLoginRenewal.renew()
             // Cleared before the refresh, so Try Again works while that is still loading.
             self?.claudeLoginRenewalTask = nil
-            // Reading the login again tells the service whether the run helped.
-            if didRun { await self?.refresh(force: true) }
+            guard didRun, let self else { return }
+            // Reading the login again tells the service whether the run helped. Only Claude
+            // changed, and the refresh that found the lapse may still be on the rest.
+            _ = await self.refreshClaude()
+            await self.finishRefresh()
         }
     }
 

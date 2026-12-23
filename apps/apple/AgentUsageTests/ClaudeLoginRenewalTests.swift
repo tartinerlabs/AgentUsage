@@ -19,6 +19,7 @@ struct ClaudeLoginRenewalTests {
         var error: (any Error)?
         var onRun: () async -> Void = {}
         var isOnline = true
+        var onNetworkCheck: () async -> Void = {}
         /// Seconds the Mac has been awake since it started.
         var uptime: TimeInterval = 1_000
 
@@ -33,6 +34,8 @@ struct ClaudeLoginRenewalTests {
         let errorDescription: String?
     }
 
+    /// What macOS reports when the script's `lockf` finds an earlier run still going.
+    private let locked = ScriptFailure(errorDescription: "execution error: lockf: /x/renewal.lock: already locked (75)")
     private let testDefaults = TestUserDefaults()
     private let folder = FileManager.default.temporaryDirectory.appending(path: "renewal-\(UUID().uuidString)")
     private let runner = ScriptRunner()
@@ -43,7 +46,10 @@ struct ClaudeLoginRenewalTests {
         ClaudeLoginRenewalService(
             defaults: testDefaults.defaults,
             scriptsFolder: folder,
-            hasNetwork: { [runner] in runner.isOnline },
+            hasNetwork: { [runner] in
+                await runner.onNetworkCheck()
+                return runner.isOnline
+            },
             uptime: { [runner] in runner.uptime },
             runScript: runner.run
         )
@@ -66,9 +72,11 @@ struct ClaudeLoginRenewalTests {
         return service
     }
 
-    @Test func shippedScriptRunsOnlyClaudeUpdate() {
+    /// The lock is what keeps two runs apart once the app has quit.
+    @Test func shippedScriptRunsOnlyClaudeUpdateBehindALock() {
         let commands = ClaudeLoginRenewalService.scriptSource.split(separator: "\n").filter { !$0.hasPrefix("--") }
-        #expect(commands == ["do shell script \"~/.local/bin/claude update\""])
+        let lock = "lockf -kt 0 ~/Library/Caches/com.tartinerlabs.AgentUsage.renewal.lock"
+        #expect(commands == ["do shell script \"\(lock) ~/.local/bin/claude update\""])
     }
 
     @Test func scriptStateFollowsTheFolder() throws {
@@ -127,7 +135,7 @@ struct ClaudeLoginRenewalTests {
     }
 
     @Test func missingClaudeCodeIsExplained() {
-        let error = ScriptFailure(errorDescription: "execution error: sh: /Users/me/.local/bin/claude: No such file or directory (127)")
+        let error = ScriptFailure(errorDescription: "execution error: lockf: /Users/me/.local/bin/claude: No such file or directory (1)")
         #expect(ClaudeLoginRenewalService.explanation(for: error).hasPrefix("Claude Code wasn’t found"))
     }
 
@@ -202,27 +210,38 @@ struct ClaudeLoginRenewalTests {
     }
 
     /// The script outlives the app, so a run cut off by a quit may still be going.
-    @Test func neverOverlapsARunFromBeforeAQuit() async throws {
+    @Test func leavesARunFromBeforeAQuitAlone() async throws {
         let service = try await makeEnabledService()
         service.loginHasLapsed(at: lapse)
         runner.onRun = { [runner] in
             // The app quits and is opened again while the script runs.
             runner.onRun = {}
             let relaunched = makeService()
-            relaunched.loginHasLapsed(at: lapse.addingTimeInterval(1))
+            relaunched.loginHasLapsed(at: lapse)
             #expect(await relaunched.renew() == false)
-            relaunched.beginSetup()
-            #expect(await relaunched.finishSetup() == false)
-            #expect(relaunched.setupError?.contains("may still be finishing") == true)
-            #expect(runner.runs == 1)
-
             #expect(relaunched.lastFailure == nil, "it has not failed yet")
-
-            runner.uptime += ClaudeLoginRenewalService.unfinishedRunLimit + 1
-            #expect(await relaunched.renew(), "awake long enough for it to have ended")
+            #expect(runner.runs == 1)
         }
         #expect(await service.renew())
-        #expect(runner.runs == 2)
+    }
+
+    /// However long the earlier run takes, the lock decides, and the try is kept for later.
+    @Test func aLockedScriptDoesNotUseUpTheTry() async throws {
+        let service = try await makeEnabledService()
+        service.loginHasLapsed(at: lapse)
+        runner.error = locked
+        #expect(await service.renew() == false)
+        service.loginHasLapsed(at: lapse)
+        #expect(service.lastFailure == nil)
+
+        service.beginSetup()
+        #expect(await service.finishSetup() == false)
+        #expect(service.setupError?.contains("still finishing") == true)
+        service.isPresentingSetup = false
+
+        runner.error = nil
+        runner.uptime += ClaudeLoginRenewalService.unfinishedRunLimit + 1
+        #expect(await service.renew(), "the earlier run has ended")
     }
 
     @Test func wakingWithoutANetworkKeepsTheTry() async throws {
@@ -273,7 +292,11 @@ struct ClaudeLoginRenewalTests {
 
     // MARK: - With the view model
 
-    private func makeViewModel(_ service: ClaudeLoginRenewalService, credentials: MockCredentialProvider) async -> UsageViewModel {
+    private func makeViewModel(
+        _ service: ClaudeLoginRenewalService,
+        credentials: MockCredentialProvider,
+        codex: CountingProvider? = nil
+    ) async -> UsageViewModel {
         let api = MockAPIService()
         await api.setMockSnapshot(UsageSnapshot(
             session: UsageWindow(utilization: 50, resetsAt: Date().addingTimeInterval(3_600), windowType: .session),
@@ -285,6 +308,7 @@ struct ClaudeLoginRenewalTests {
             credentialProvider: credentials,
             claudeLoginRenewal: service,
             apiService: api,
+            providerUsageServices: codex.map { [.codex: $0] } ?? [:],
             defaults: testDefaults.defaults
         )
     }
@@ -343,6 +367,59 @@ struct ClaudeLoginRenewalTests {
         await viewModel.refresh(force: true)
         await waitUntil { runner.runs == 2 }
         #expect(runner.runs == 2)
+    }
+
+    @Test func turningClaudeOffStopsARenewalThatHasNotStarted() async throws {
+        let service = try await makeEnabledService()
+        let credentials = MockCredentialProvider()
+        await credentials.setMockError(CredentialError.expired(at: lapse))
+        let codex = CountingProvider()
+        let viewModel = await makeViewModel(service, credentials: credentials, codex: codex)
+        var didTurnOff = false
+        runner.onNetworkCheck = {
+            await viewModel.setProviderEnabled(.claude, enabled: false)
+            didTurnOff = true
+        }
+
+        await viewModel.refresh(force: true)
+        await waitUntil { didTurnOff }
+        try await Task.sleep(for: .milliseconds(100))
+
+        #expect(viewModel.isProviderEnabled(.claude) == false)
+        #expect(runner.runs == 0)
+    }
+
+    @Test func resumingFetchesOnlyClaudeAgain() async throws {
+        let service = try await makeEnabledService()
+        let credentials = MockCredentialProvider()
+        await credentials.setMockError(CredentialError.expired(at: lapse))
+        let codex = CountingProvider()
+        let viewModel = await makeViewModel(service, credentials: credentials, codex: codex)
+        runner.onRun = {
+            await credentials.setMockError(nil)
+            await credentials.configure(credentials: MockCredentialProvider.validCredentials())
+        }
+
+        await viewModel.refresh(force: true)
+        await waitUntil { viewModel.snapshot != nil }
+        try await Task.sleep(for: .milliseconds(100))
+
+        #expect(viewModel.status(for: .claude) == .fresh)
+        #expect(await codex.fetchCount == 1)
+    }
+
+    private actor CountingProvider: ProviderUsageServiceProtocol {
+        let provider = Provider.codex
+        private(set) var fetchCount = 0
+
+        func fetchSnapshot() async throws -> ProviderUsageSnapshot? {
+            fetchCount += 1
+            return ProviderUsageSnapshot(
+                provider: .codex,
+                windows: [UsageWindow(utilization: 40, resetsAt: Date().addingTimeInterval(3_600), windowType: .session)],
+                fetchedAt: Date()
+            )
+        }
     }
 
     private func waitUntil(_ condition: () -> Bool) async {

@@ -37,10 +37,13 @@ final class ClaudeLoginRenewalService {
 
     /// Kept here because Xcode compiles `.applescript` resources, and people should be able
     /// to read the file they install.
+    ///
+    /// `lockf` ships with macOS and refuses to start while an earlier run holds the lock,
+    /// even one from before the app quit. macOS releases the lock when that run ends.
     static let scriptSource = """
-        -- Renews Claude Code's login for Agent Usage.
+        -- Renews Claude Code's login for Agent Usage, one run at a time.
         -- This also installs Claude Code updates.
-        do shell script "~/.local/bin/claude update"
+        do shell script "lockf -kt 0 ~/Library/Caches/com.tartinerlabs.AgentUsage.renewal.lock ~/.local/bin/claude update"
 
         """
 
@@ -50,9 +53,10 @@ final class ClaudeLoginRenewalService {
         let reason: String?
     }
 
-    /// A run outlives the app if it quits. Claude Code allows an update 10 minutes to
-    /// download, so a relaunch leaves an unfinished run this long before starting another.
-    /// Measured in time the Mac was awake, because the script stops while it sleeps.
+    /// A run outlives the app if it quits, and the script's lock stops a second one. This is
+    /// only how long a relaunch waits before it calls such a run failed: Claude Code allows
+    /// an update 10 minutes to download. Measured in time the Mac was awake, because the
+    /// script stops while it sleeps.
     static let unfinishedRunLimit: TimeInterval = 15 * 60
 
     private(set) var isEnabled: Bool
@@ -78,6 +82,12 @@ final class ClaudeLoginRenewalService {
 
     private struct FinishedRun {
         let error: String?
+    }
+
+    private enum RunOutcome {
+        case ran(error: String?)
+        /// An earlier run still holds the script's lock, so this one did nothing.
+        case busy
     }
 
     private static let enabledKey = "claudeLoginRenewalEnabled"
@@ -170,13 +180,14 @@ final class ClaudeLoginRenewalService {
             setupError = "Claude Code needs the internet for this. Connect, then try again."
             return false
         }
-        guard !hasUnfinishedRun else {
-            setupError = "An earlier run may still be finishing. Try again in a few minutes."
-            return false
-        }
         setupError = nil
         // If the login has lapsed, this is the try for that lapse.
-        let error = await run()
+        guard case .ran(let error) = await run() else {
+            if isPresentingSetup, setupID == id {
+                setupError = "An earlier run is still finishing. Try again in a few minutes."
+            }
+            return false
+        }
         guard isPresentingSetup, setupID == id else { return true }
         setupError = error
         if error == nil {
@@ -231,10 +242,16 @@ final class ClaudeLoginRenewalService {
         guard isEnabled, !isRunning, scriptState == .ready, !hasUnfinishedRun,
               currentLapse != nil, !hasTriedCurrentLapse
         else { return false }
-        if let error = await run() {
-            Logger.credentials.error("Claude login renewal script failed: \(error)")
-        }
+        guard case .ran(let error) = await run() else { return false }
+        if let error { Logger.credentials.error("Claude login renewal script failed: \(error)") }
         return true
+    }
+
+    /// Claude was turned off in the app, so a renewal that has not started must not.
+    func stopTracking() {
+        currentLapse = nil
+        finishedRun = nil
+        lastFailure = nil
     }
 
     /// The user asked for another try at the same lapse.
@@ -254,33 +271,44 @@ final class ClaudeLoginRenewalService {
     }
 
     /// Callers check first that nothing is running and that the script is ours, with no
-    /// suspension in between. Returns why it failed, if it did.
-    private func run() async -> String? {
-        guard let installedScriptURL else { return nil }
+    /// suspension in between.
+    private func run() async -> RunOutcome {
+        guard let installedScriptURL else { return .busy }
         isRunning = true
         defaults.set(uptime(), forKey: Self.startedAtKey)
         let lapse = currentLapse
+        let earlierLapse = defaults.object(forKey: Self.triedLapseKey)
         if let lapse { defaults.set(lapse, forKey: Self.triedLapseKey) }
         // Keeps the Mac from idling to sleep halfway through a renewal.
         let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Renewing Claude Code's login")
+        defer {
+            ProcessInfo.processInfo.endActivity(activity)
+            isRunning = false
+        }
         var failure: String?
         do {
             try await runScript(installedScriptURL)
+        } catch where Self.isLocked(error) {
+            // The try was not used. The start time stays, for the run that is still going.
+            defaults.set(earlierLapse, forKey: Self.triedLapseKey)
+            return .busy
         } catch {
             failure = Self.explanation(for: error)
         }
-        ProcessInfo.processInfo.endActivity(activity)
         defaults.removeObject(forKey: Self.startedAtKey)
         if lapse != nil { finishedRun = FinishedRun(error: failure) }
-        isRunning = false
-        return failure
+        return .ran(error: failure)
+    }
+
+    /// `lockf` exits with 75 when the lock is taken.
+    private static func isLocked(_ error: any Error) -> Bool {
+        error.localizedDescription.contains("already locked (75)")
     }
 
     /// macOS reports the script's path and position first, then "execution error:" and the cause.
     static func explanation(for error: any Error) -> String {
         let text = error.localizedDescription
-        // 127 is the shell's "command not found".
-        if text.contains("(127)") {
+        if text.contains("claude: No such file or directory") {
             return "Claude Code wasn’t found at ~/.local/bin/claude, where its own installer puts it."
         }
         guard let cause = text.range(of: "execution error: ") else { return text }
