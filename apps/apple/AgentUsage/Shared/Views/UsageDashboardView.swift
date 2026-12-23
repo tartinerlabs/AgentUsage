@@ -99,7 +99,7 @@ struct UsageDashboardView: View {
                 } header: {
                     VStack(alignment: .leading, spacing: 2) {
                         ProviderPaceHeader(provider: snapshot.provider, planName: snapshot.planName)
-                        freshnessCaption(for: snapshot, now: now)
+                        freshnessCaption(for: snapshot.provider, fetchedAt: snapshot.fetchedAt, now: now)
                     }
                     .textCase(nil)
                 } footer: {
@@ -116,11 +116,7 @@ struct UsageDashboardView: View {
                 } header: {
                     VStack(alignment: .leading, spacing: 2) {
                         ProviderPaceHeader(provider: provider)
-                        let status = viewModel.status(for: provider, now: now)
-                        if status != .fresh {
-                            ProviderFreshnessCaption(status: status, fetchedAt: nil, now: now)
-                                .padding(.leading, 28)
-                        }
+                        freshnessCaption(for: provider, fetchedAt: nil, now: now)
                     }
                     .textCase(nil)
                 } footer: {
@@ -152,11 +148,18 @@ struct UsageDashboardView: View {
 
     /// Lines up with the provider name, past the 20 pt icon.
     @ViewBuilder
-    private func freshnessCaption(for snapshot: ProviderUsageSnapshot, now: Date) -> some View {
-        let status = viewModel.status(for: snapshot.provider, now: now)
+    private func freshnessCaption(for provider: Provider, fetchedAt: Date?, now: Date) -> some View {
+        let status = viewModel.status(for: provider, now: now)
         if status != .fresh {
-            ProviderFreshnessCaption(status: status, fetchedAt: snapshot.fetchedAt, now: now)
+            ProviderFreshnessCaption(status: status, fetchedAt: fetchedAt, now: now)
                 .padding(.leading, 28)
+            if status == .tokenExpired {
+                Text(status.reason(now: now))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 28)
+            }
         }
     }
 
@@ -459,6 +462,11 @@ struct UsageDashboardView: View {
                             Text(error)
                         }
                     } actions: {
+                        #if os(macOS)
+                        if viewModel.isClaudeTokenExpired {
+                            CopyClaudeCommandButton()
+                        }
+                        #endif
                         Button("Retry") {
                             Task { await viewModel.refresh(force: true) }
                         }

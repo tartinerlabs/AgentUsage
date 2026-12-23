@@ -775,6 +775,38 @@ struct UsageViewModelRefreshGateTests {
         await viewModel.refresh(force: true)
         #expect(viewModel.status(for: .codex) == .fresh)
         #expect(viewModel.displayedFetchDate() == claudeFetchedAt, "Claude failing: its older fetch")
+        #expect(viewModel.status(for: .claude) == .tokenExpired)
+
+        await mockAPI.setMockError(ClaudeAPIService.APIError.unauthorized)
+        await viewModel.refresh(force: true)
+        #expect(viewModel.isClaudeTokenExpired == false, "a later, different failure is not an expired token")
+    }
+
+    /// The token can lapse while an earlier outage is still open, because only a successful
+    /// fetch closes one. A new outage after that is still reported.
+    @Test @MainActor func expiredTokenOutranksAnEarlierOutage() async {
+        let testDefaults = TestUserDefaults()
+        let mockAPI = MockAPIService()
+        let mockCredentials = MockCredentialProvider()
+        await mockCredentials.configure(credentials: MockCredentialProvider.validCredentials())
+        let viewModel = UsageViewModel(
+            credentialProvider: mockCredentials,
+            apiService: mockAPI,
+            defaults: testDefaults.defaults
+        )
+
+        await mockAPI.setMockError(ClaudeAPIService.APIError.serviceUnavailable)
+        await viewModel.refresh(force: true)
+        #expect(viewModel.status(for: .claude) == .serviceDown)
+
+        await mockAPI.setMockError(CredentialError.expired)
+        await viewModel.refresh(force: true)
+        #expect(viewModel.activeClaudeIncident != nil, "an expired token says nothing about the outage")
+        #expect(viewModel.status(for: .claude) == .tokenExpired)
+
+        await mockAPI.setMockError(ClaudeAPIService.APIError.serviceUnavailable)
+        await viewModel.refresh(force: true)
+        #expect(viewModel.status(for: .claude) == .serviceDown)
     }
 }
 
@@ -877,6 +909,31 @@ struct UsageViewModelNoUsageDataTests {
         #expect(viewModel.providerUsage[.claude] == nil, "dual-written Claude snapshot should be dropped")
         #expect(viewModel.isNoUsageData == true)
         #expect(viewModel.isUsingCachedData == false)
+    }
+
+    /// The empty state would hide why the limits stopped, and how to resume them.
+    @Test @MainActor func expiredTokenStaysExplainedAfterStaleCacheIsDropped() async {
+        let testDefaults = TestUserDefaults()
+        let mockAPI = MockAPIService()
+        let mockCredentials = MockCredentialProvider()
+        await mockCredentials.configure(credentials: MockCredentialProvider.validCredentials())
+        let viewModel = UsageViewModel(
+            credentialProvider: mockCredentials,
+            apiService: mockAPI,
+            defaults: testDefaults.defaults
+        )
+        await mockAPI.setMockSnapshot(makeSnapshot(resetsAt: Date().addingTimeInterval(-3600)))
+        await viewModel.refresh(force: true)
+
+        await mockAPI.setMockError(CredentialError.expired)
+        await viewModel.refresh(force: true)
+
+        #expect(viewModel.snapshot == nil, "expired cached snapshot should be dropped")
+        #expect(viewModel.providerUsage[.claude] == nil, "dual-written Claude snapshot should be dropped")
+        #expect(viewModel.isUsingCachedData == false)
+        #expect(viewModel.isNoUsageData == false)
+        #expect(viewModel.status(for: .claude) == .tokenExpired)
+        #expect(viewModel.errorMessage == CredentialError.expired.localizedDescription)
     }
 
     /// No regression: a non-expired cached snapshot is kept on API error, and a

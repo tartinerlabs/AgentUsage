@@ -22,6 +22,7 @@ extension ProviderStatus {
         case .offline: "wifi.slash"
         case .rateLimited: "hourglass"
         case .serviceDown: "exclamationmark.icloud"
+        case .tokenExpired: "pause.circle"
         case .failed: "xmark.circle"
         }
     }
@@ -40,6 +41,22 @@ struct ProviderFreshnessCaption: View {
     var now: Date = Date()
 
     var body: some View {
+        #if os(macOS)
+        if status == .tokenExpired {
+            HStack(spacing: 8) {
+                caption
+                CopyClaudeCommandButton()
+                    .controlSize(.small)
+            }
+        } else {
+            caption
+        }
+        #else
+        caption
+        #endif
+    }
+
+    private var caption: some View {
         // An HStack, not a Label, so a List row does not indent it as a row icon.
         HStack(spacing: 4) {
             Image(systemName: status.freshnessSymbol)
@@ -57,6 +74,22 @@ struct ProviderFreshnessCaption: View {
         return "\(status.title), updated \(DateFormatters.relativeDescription(from: fetchedAt, to: now))"
     }
 }
+
+#if os(macOS)
+/// Copies the command that renews Claude's token. The sandbox keeps the app from
+/// running it. A session renews the token, or asks to log in if that lapsed too.
+struct CopyClaudeCommandButton: View {
+    @State private var copied = false
+
+    var body: some View {
+        Button(copied ? "Copied" : "Copy Command") {
+            NSPasteboard.general.clearContents()
+            copied = NSPasteboard.general.setString("claude", forType: .string)
+        }
+        .help("Copy “claude” to paste in Terminal")
+    }
+}
+#endif
 
 // MARK: - Extra usage
 
@@ -170,7 +203,7 @@ extension RateLimitResetCredits {
     VStack(alignment: .leading, spacing: 16) {
         ForEach([
             ProviderStatus.cached, .offline, .rateLimited(until: now.addingTimeInterval(2_520)),
-            .serviceDown, .failed(message: "Sign in again with the Grok CLI."),
+            .serviceDown, .tokenExpired, .failed(message: "Sign in again with the Grok CLI."),
         ], id: \.title) { status in
             ProviderFreshnessCaption(status: status, fetchedAt: now.addingTimeInterval(-1_080), now: now)
         }

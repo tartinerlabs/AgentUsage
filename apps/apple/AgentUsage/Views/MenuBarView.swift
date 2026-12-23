@@ -232,6 +232,9 @@ struct MenuBarView: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if viewModel.isClaudeTokenExpired {
+                CopyClaudeCommandButton()
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

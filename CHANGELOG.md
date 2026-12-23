@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Explain on the Mac why Claude limits pause when only the Claude desktop app is in use, with a button to copy the command that resumes them
 - Unlock Pro immediately after a verified purchase without requiring Restore Purchases
 - Warn that a limit runs out early as soon as half of it is used, instead of showing "Too early to estimate" for the first quarter of the window
 - Send one usage alert for the highest threshold reached when usage jumps past several thresholds between refreshes, instead of one alert for each
