@@ -182,6 +182,12 @@ final class UsageViewModel {
     /// The most recent fetch error per provider, cleared on that provider's next success.
     private(set) var providerErrors: [Provider: String] = [:]
 
+    /// Whether the last Claude failure was an expired CLI token.
+    private var claudeFailedWithExpiredToken = false
+
+    /// Whether live Claude limits are waiting for the CLI to renew its token.
+    var isClaudeTokenExpired: Bool { claudeFailedWithExpiredToken && providerErrors[.claude] != nil }
+
     /// Freshness of one provider's data. A rate limit, outage, or failed fetch only
     /// marks the provider it came from, never the whole app.
     func status(for provider: Provider, now: Date = Date()) -> ProviderStatus {
@@ -189,6 +195,7 @@ final class UsageViewModel {
         if isOffline, usage != nil { return .offline }
         if let until = rateLimitedUntil[provider], now < until { return .rateLimited(until: until) }
         if activeIncidents[provider] != nil { return .serviceDown }
+        if provider == .claude, isClaudeTokenExpired { return .tokenExpired }
         if let message = providerErrors[provider] { return .failed(message: message) }
         guard let usage else { return .fresh }
         // Cached only by age: data just loaded from disk or a recent sync is not
@@ -1624,6 +1631,7 @@ extension UsageViewModel {
 
             errorMessage = error.localizedDescription
             providerErrors[.claude] = error.localizedDescription
+            claudeFailedWithExpiredToken = if case CredentialError.expired = error { true } else { false }
             // Back off auto-refresh when rate limited so we stop adding to the load.
             if let cooldown = Self.rateLimitCooldown(for: error) {
                 rateLimitedUntil[.claude] = Date().addingTimeInterval(cooldown)

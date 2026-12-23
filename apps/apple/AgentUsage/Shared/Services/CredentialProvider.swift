@@ -30,7 +30,7 @@ enum CredentialError: LocalizedError {
             return "No OAuth credentials found. Please authenticate with Claude CLI."
         case .expired:
             #if os(macOS)
-            return "Claude token expired. Run `claude` to refresh it."
+            return "Open claude in Terminal to resume live limits. The Claude desktop app signs in separately and can't renew them."
             #else
             return "Credentials have expired. Please re-authenticate with Claude CLI."
             #endif

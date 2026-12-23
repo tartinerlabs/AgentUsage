@@ -775,6 +775,11 @@ struct UsageViewModelRefreshGateTests {
         await viewModel.refresh(force: true)
         #expect(viewModel.status(for: .codex) == .fresh)
         #expect(viewModel.displayedFetchDate() == claudeFetchedAt, "Claude failing: its older fetch")
+        #expect(viewModel.status(for: .claude) == .tokenExpired)
+
+        await mockAPI.setMockError(ClaudeAPIService.APIError.unauthorized)
+        await viewModel.refresh(force: true)
+        #expect(viewModel.isClaudeTokenExpired == false, "a later, different failure is not an expired token")
     }
 }
 

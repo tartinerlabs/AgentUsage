@@ -157,6 +157,13 @@ struct UsageDashboardView: View {
         if status != .fresh {
             ProviderFreshnessCaption(status: status, fetchedAt: snapshot.fetchedAt, now: now)
                 .padding(.leading, 28)
+            if status == .tokenExpired {
+                Text(status.reason(now: now))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 28)
+            }
         }
     }
 
@@ -459,6 +466,11 @@ struct UsageDashboardView: View {
                             Text(error)
                         }
                     } actions: {
+                        #if os(macOS)
+                        if viewModel.isClaudeTokenExpired {
+                            CopyClaudeCommandButton()
+                        }
+                        #endif
                         Button("Retry") {
                             Task { await viewModel.refresh(force: true) }
                         }
