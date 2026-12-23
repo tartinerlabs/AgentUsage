@@ -42,6 +42,24 @@ Compliance: we intend Agent Usage to meet the App Review Guidelines in full. The
 Privacy policy: right-click the menu bar icon and choose About Agent Usage.
 ```
 
+## Next macOS version: "Keep Claude Limits Updated" (draft, not in App Store Connect)
+
+Add this block to the macOS notes for the first version that ships the setting. We disclose it in full and offer to change or remove it. In the same edit, change "never changes the data it reads" in the notes above and the "It never refreshes tokens" line in the 5.2.2 draft below: the app still never does either itself, but with this setting on it runs the user's script, which has Claude Code renew its own login.
+
+```
+OPTIONAL SETTING: KEEP CLAUDE LIMITS UPDATED (Settings > Tracking, off by default)
+
+Agent Usage reads the user's Claude limits with the login that Claude Code, Anthropic's command-line tool, keeps on their Mac. That login lapses after several hours, and only Claude Code can renew it. Without this setting the app then shows "Limits paused" and how to resume.
+
+If the user turns the setting on, the app shows them a short AppleScript in full and asks them to drag it into the app's Application Scripts folder in Finder. The app cannot write to that folder. When the login has lapsed, the app runs the script with NSUserAppleScriptTask. It does this by itself at most once per lapse; the user can ask for another try. The script runs outside the App Sandbox and has one command: "claude update", in the user's own copy of Claude Code, started through macOS's lockf so that two runs can never overlap. That renews the login and may also install a Claude Code update, which the setting and the setup sheet both say.
+
+The app checks that the script is unchanged before each run. The setting adds no login item or background helper: only the running app starts the script. If the user quits the app during a run, that run is left to finish, because stopping Claude Code while it renews its login could sign the user out. The user can turn the setting off or delete the script at any time. Everything else in the app works without it.
+
+To test: it needs Claude Code installed with its own installer and signed in. Turn the setting on, choose Open Folder, drag the script into the folder (or use Copy Script and paste it), then choose Turn On, which runs the script once.
+
+We want to be open about how this works. If you have any concerns, we are happy to change or remove it.
+```
+
 ## Guideline 5.2.2 disclosure draft (not in App Store Connect)
 
 A longer single block that also discloses each provider endpoint and the requests that identify as the provider's own client. It is not in App Store Connect. Use it only if App Review asks how the app gets provider data, after resolving the items below. It is 3,472 characters; its three `[...]` placeholders take 82 of those. Fill them in, then count again, and keep it under 4,000.

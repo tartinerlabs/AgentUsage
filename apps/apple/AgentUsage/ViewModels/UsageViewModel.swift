@@ -195,7 +195,12 @@ final class UsageViewModel {
         if isOffline, usage != nil { return .offline }
         if let until = rateLimitedUntil[provider], now < until { return .rateLimited(until: until) }
         // Before the outage: an incident stays open until a fetch succeeds, which needs a new token.
-        if provider == .claude, isClaudeTokenExpired { return .tokenExpired }
+        if provider == .claude, isClaudeTokenExpired {
+            #if os(macOS)
+            if claudeLoginRenewal?.isRunning == true { return .renewingLogin }
+            #endif
+            return .tokenExpired
+        }
         if activeIncidents[provider] != nil { return .serviceDown }
         if let message = providerErrors[provider] { return .failed(message: message) }
         guard let usage else { return .fresh }
@@ -405,6 +410,9 @@ final class UsageViewModel {
 
     #if os(macOS)
     private let credentialProvider: any CredentialProvider
+    private let claudeLoginRenewal: ClaudeLoginRenewalService?
+    /// The automatic renewal in progress, if any.
+    @ObservationIgnored private var claudeLoginRenewalTask: Task<Void, Never>?
     private let apiService: any APIServiceProtocol
     #endif
     private let usageSyncService: any UsageSyncServicing
@@ -658,6 +666,7 @@ final class UsageViewModel {
     #if os(macOS)
     init(
         credentialProvider: any CredentialProvider,
+        claudeLoginRenewal: ClaudeLoginRenewalService? = nil,
         apiService: (any APIServiceProtocol)? = nil,
         tokenUsageCoordinator: (any TokenUsageCoordinating)? = nil,
         providerUsageServices: [Provider: any ProviderUsageServiceProtocol] = [:],
@@ -667,6 +676,7 @@ final class UsageViewModel {
         defaults: UserDefaults = .standard
     ) {
         self.credentialProvider = credentialProvider
+        self.claudeLoginRenewal = claudeLoginRenewal
         self.apiService = apiService ?? ClaudeAPIService()
         self.usageSyncService = usageSyncService
         self.usageHistoryService = usageHistoryService ?? UsageHistoryService(defaults: defaults)
@@ -855,6 +865,9 @@ final class UsageViewModel {
         guard updated != userDisabledProviders else { return }
         userDisabledProviders = updated
         removeDisabledProviderState()
+        #if os(macOS)
+        if provider == .claude, !enabled { claudeLoginRenewal?.stopTracking() }
+        #endif
         // Wrapped totals every enabled provider, so the cached copy no longer matches.
         ledgerWrapped = nil
 
@@ -1089,6 +1102,16 @@ extension UsageViewModel {
         // inside it are already independent of the Claude API.
         async let providersArm: Void = refreshExtraProviders()
         let (outcome, _) = await (claudeArm, providersArm)
+        await finishRefresh()
+        return outcome
+        #else
+        return await refreshClaudeViaSync()
+        #endif
+    }
+
+    #if os(macOS)
+    /// Save and share what a refresh found.
+    private func finishRefresh() async {
         // Both arms record into history, so reload once they have both landed.
         usageHistory = enabledHistory(await usageHistoryService.getProviderHistory())
         // Persist the enriched provider payload after local log aggregation has
@@ -1104,11 +1127,8 @@ extension UsageViewModel {
         await armResetNotifications()
         // Pick up CLI folders granted or created since the watcher last started.
         cliActivityMonitor?.start()
-        return outcome
-        #else
-        return await refreshClaudeViaSync()
-        #endif
     }
+    #endif
 
     /// Returns the provider-neutral usage snapshot used by provider surfaces.
     /// Claude prefers the dual-written `providerUsage[.claude]` entry and falls
@@ -1521,6 +1541,24 @@ extension UsageViewModel {
     #endif
 
     #if os(macOS)
+    /// Let Claude Code renew its lapsed login, if the user set that up, then fetch again.
+    /// Not awaited by the refresh: an update can take minutes.
+    private func renewClaudeLogin(after error: any Error) {
+        guard case CredentialError.expired(let lapse) = error, let claudeLoginRenewal else { return }
+        claudeLoginRenewal.loginHasLapsed(at: lapse)
+        guard claudeLoginRenewalTask == nil else { return }
+        claudeLoginRenewalTask = Task { [weak self] in
+            let didRun = await claudeLoginRenewal.renew()
+            // Cleared before the refresh, so Try Again works while that is still loading.
+            self?.claudeLoginRenewalTask = nil
+            guard didRun, let self else { return }
+            // Reading the login again tells the service whether the run helped. Only Claude
+            // changed, and the refresh that found the lapse may still be on the rest.
+            _ = await self.refreshClaude()
+            await self.finishRefresh()
+        }
+    }
+
     /// Fetch the Claude rate-window usage snapshot. Runs as an independent arm of
     /// `refresh()`; its success/failure no longer gates the shared rate-limit timestamp.
     private func refreshClaude() async -> ClaudeRefreshOutcome {
@@ -1560,6 +1598,7 @@ extension UsageViewModel {
 
         do {
             let credentials = try await credentialProvider.loadCredentials()
+            claudeLoginRenewal?.loginIsValid()
             planType = await claudePlanName(for: credentials)
             let newSnapshot = try await apiService.fetchUsage(token: credentials.accessToken)
             // Claude may have been turned off while the request was in flight.
@@ -1638,6 +1677,7 @@ extension UsageViewModel {
             errorMessage = error.localizedDescription
             providerErrors[.claude] = error.localizedDescription
             claudeFailedWithExpiredToken = Self.isExpiredTokenError(error)
+            renewClaudeLogin(after: error)
             // Back off auto-refresh when rate limited so we stop adding to the load.
             if let cooldown = Self.rateLimitCooldown(for: error) {
                 rateLimitedUntil[.claude] = Date().addingTimeInterval(cooldown)

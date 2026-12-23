@@ -23,6 +23,7 @@ extension ProviderStatus {
         case .rateLimited: "hourglass"
         case .serviceDown: "exclamationmark.icloud"
         case .tokenExpired: "pause.circle"
+        case .renewingLogin: "arrow.triangle.2.circlepath"
         case .failed: "xmark.circle"
         }
     }
@@ -43,9 +44,13 @@ struct ProviderFreshnessCaption: View {
     var body: some View {
         #if os(macOS)
         if status == .tokenExpired {
-            HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 caption
-                CopyClaudeCommandButton()
+                Text(status.reason(now: now))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                PausedClaudeActions()
                     .controlSize(.small)
             }
         } else {
@@ -76,9 +81,28 @@ struct ProviderFreshnessCaption: View {
 }
 
 #if os(macOS)
-/// Copies the command that renews Claude's token. The sandbox keeps the app from
-/// running it. A session renews the token, or asks to log in if that lapsed too.
-struct CopyClaudeCommandButton: View {
+/// Ways to resume paused Claude limits: by hand, or by letting the app do it from now on.
+struct PausedClaudeActions: View {
+    private let renewal = ClaudeLoginRenewalService.shared
+
+    var body: some View {
+        HStack(spacing: 8) {
+            CopyClaudeCommandButton()
+            // On, but the script was deleted or an app update changed it.
+            if !renewal.isEnabled || renewal.scriptState != .ready {
+                Button(renewal.isEnabled ? "Set Up Again…" : "Keep Updated…") {
+                    renewal.beginSetup()
+                    NotificationCenter.default.post(name: .showSettings, object: SettingsPane.providers)
+                }
+                .help("Let \(Constants.appDisplayName) renew Claude Code’s login for you")
+            }
+        }
+    }
+}
+
+/// Copies the command that renews Claude's token. A session renews the token, or asks
+/// to log in if that lapsed too.
+private struct CopyClaudeCommandButton: View {
     @State private var copied = false
 
     var body: some View {
@@ -203,7 +227,7 @@ extension RateLimitResetCredits {
     VStack(alignment: .leading, spacing: 16) {
         ForEach([
             ProviderStatus.cached, .offline, .rateLimited(until: now.addingTimeInterval(2_520)),
-            .serviceDown, .tokenExpired, .failed(message: "Sign in again with the Grok CLI."),
+            .serviceDown, .tokenExpired, .renewingLogin, .failed(message: "Sign in again with the Grok CLI."),
         ], id: \.title) { status in
             ProviderFreshnessCaption(status: status, fetchedAt: now.addingTimeInterval(-1_080), now: now)
         }

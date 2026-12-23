@@ -108,6 +108,16 @@ decision; don't do it to make a provider "work".
 to read Claude Code's Keychain entry, which is why the App Sandbox doesn't block
 it and why no folder grant is needed for auth.
 
+**The app never renews Claude's login; an opt-in script has Claude Code do it.**
+`ClaudeLoginRenewalService` runs `renew-claude.applescript` from the app's
+Application Scripts folder through `NSUserAppleScriptTask`. The user drags the file
+in, because App Review has rejected apps that write scripts there. It must stay an
+AppleScript: a file dragged out of a sandboxed app is quarantined, and macOS refuses
+to run a shell script with that mark. Its text lives in Swift because Xcode compiles
+`.applescript` resources. Stopping Claude Code while it renews can sign the user out,
+so never add a timeout or cancel, keep the `lockf` in the script (it stops a second run
+even after the app quits), and keep one automatic try per lapse. Changing the script's text makes every user set it up again.
+
 **Reading CLI logs does need a folder grant.**
 `macOS/Services/SandboxFolderAccessService.swift` resolves security-scoped
 bookmarks for `~/.claude`, `~/.codex`, `~/.local/share/opencode`, and `~/.grok` at launch and
