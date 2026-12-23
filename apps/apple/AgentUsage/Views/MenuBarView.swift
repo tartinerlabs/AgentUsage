@@ -93,7 +93,11 @@ struct MenuBarView: View {
     private var providerList: some View {
         let providers = availableProviders
         if providers.isEmpty {
-            if let error = viewModel.errorMessage {
+            if viewModel.status(for: .claude) == .renewingLogin {
+                ProgressView("Renewing Claude Code’s login…")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 40)
+            } else if let error = viewModel.errorMessage {
                 errorSection(error: error)
             } else if viewModel.isNoUsageData {
                 noUsageSection
@@ -233,7 +237,7 @@ struct MenuBarView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if viewModel.isClaudeTokenExpired {
-                CopyClaudeCommandButton()
+                PausedClaudeActions()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -397,10 +401,13 @@ private struct MenuBarProviderGroupBody: View {
             if status != .fresh {
                 VStack(alignment: .leading, spacing: 2) {
                     ProviderFreshnessCaption(status: status, fetchedAt: snapshot?.fetchedAt, now: now)
-                    Text(freshnessDetail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    // The paused caption already gives its reason.
+                    if status != .tokenExpired {
+                        Text(freshnessDetail)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
 

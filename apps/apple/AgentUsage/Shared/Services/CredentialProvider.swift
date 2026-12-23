@@ -15,7 +15,8 @@ enum CredentialError: LocalizedError {
     case fileNotFound
     case invalidFormat
     case missingOAuth
-    case expired
+    /// `at` is when the token expired, which tells one lapse from the next.
+    case expired(at: Date? = nil)
     case missingScope
     case keychainNotFound
     case keychainError(OSStatus)

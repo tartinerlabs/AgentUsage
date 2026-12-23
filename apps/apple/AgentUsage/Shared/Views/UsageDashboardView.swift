@@ -153,13 +153,6 @@ struct UsageDashboardView: View {
         if status != .fresh {
             ProviderFreshnessCaption(status: status, fetchedAt: fetchedAt, now: now)
                 .padding(.leading, 28)
-            if status == .tokenExpired {
-                Text(status.reason(now: now))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, 28)
-            }
         }
     }
 
@@ -450,6 +443,9 @@ struct UsageDashboardView: View {
                         systemImage: "chart.bar.xaxis",
                         description: Text("Usage limits will appear when a connected provider reports a new window.")
                     )
+                } else if viewModel.status(for: .claude) == .renewingLogin {
+                    ProgressView("Renewing Claude Code’s login…")
+                        .padding(40)
                 } else if isLoadingState {
                     ProgressView("Loading usage data…")
                         .padding(40)
@@ -464,7 +460,7 @@ struct UsageDashboardView: View {
                     } actions: {
                         #if os(macOS)
                         if viewModel.isClaudeTokenExpired {
-                            CopyClaudeCommandButton()
+                            PausedClaudeActions()
                         }
                         #endif
                         Button("Retry") {

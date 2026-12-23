@@ -38,6 +38,11 @@ actor MockCredentialProvider: CredentialProvider {
         mockCredentials = credentials
     }
 
+    /// Configure the error thrown on the next load, or nil for none.
+    func setMockError(_ error: Error?) {
+        mockError = error
+    }
+
     /// Reset mock state
     func reset() {
         mockCredentials = nil

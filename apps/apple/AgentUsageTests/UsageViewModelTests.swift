@@ -771,7 +771,7 @@ struct UsageViewModelRefreshGateTests {
         let newest = viewModel.availableProviderSnapshots.map(\.fetchedAt).max()
         #expect(viewModel.displayedFetchDate() == newest, "all fresh: newest fetch")
 
-        await mockAPI.setMockError(CredentialError.expired)
+        await mockAPI.setMockError(CredentialError.expired())
         await viewModel.refresh(force: true)
         #expect(viewModel.status(for: .codex) == .fresh)
         #expect(viewModel.displayedFetchDate() == claudeFetchedAt, "Claude failing: its older fetch")
@@ -799,7 +799,7 @@ struct UsageViewModelRefreshGateTests {
         await viewModel.refresh(force: true)
         #expect(viewModel.status(for: .claude) == .serviceDown)
 
-        await mockAPI.setMockError(CredentialError.expired)
+        await mockAPI.setMockError(CredentialError.expired())
         await viewModel.refresh(force: true)
         #expect(viewModel.activeClaudeIncident != nil, "an expired token says nothing about the outage")
         #expect(viewModel.status(for: .claude) == .tokenExpired)
@@ -925,7 +925,7 @@ struct UsageViewModelNoUsageDataTests {
         await mockAPI.setMockSnapshot(makeSnapshot(resetsAt: Date().addingTimeInterval(-3600)))
         await viewModel.refresh(force: true)
 
-        await mockAPI.setMockError(CredentialError.expired)
+        await mockAPI.setMockError(CredentialError.expired())
         await viewModel.refresh(force: true)
 
         #expect(viewModel.snapshot == nil, "expired cached snapshot should be dropped")
@@ -933,7 +933,7 @@ struct UsageViewModelNoUsageDataTests {
         #expect(viewModel.isUsingCachedData == false)
         #expect(viewModel.isNoUsageData == false)
         #expect(viewModel.status(for: .claude) == .tokenExpired)
-        #expect(viewModel.errorMessage == CredentialError.expired.localizedDescription)
+        #expect(viewModel.errorMessage == CredentialError.expired().localizedDescription)
     }
 
     /// No regression: a non-expired cached snapshot is kept on API error, and a

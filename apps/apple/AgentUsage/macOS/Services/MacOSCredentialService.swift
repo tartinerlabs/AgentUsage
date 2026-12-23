@@ -29,7 +29,7 @@ actor MacOSCredentialService: CredentialProvider {
         // Claude Code owns the credential lifecycle: an expired token is refreshed by
         // running `claude`, not by this read-only viewer.
         if credentials.isExpired {
-            throw CredentialError.expired
+            throw CredentialError.expired(at: credentials.expiresAtDate)
         }
 
         return credentials

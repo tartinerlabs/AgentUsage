@@ -305,9 +305,9 @@ struct AgentUsageApp: App {
                     }
                 }
                 .task {
-                    // Status item right-click menu: Settings….
-                    for await _ in NotificationCenter.default.notifications(named: .showSettings) {
-                        openMainWindow(to: .settings(.general))
+                    // Status item right-click menu: Settings…. A pane can be named as the object.
+                    for await notification in NotificationCenter.default.notifications(named: .showSettings) {
+                        openMainWindow(to: .settings(notification.object as? SettingsPane ?? .general))
                     }
                 }
         }

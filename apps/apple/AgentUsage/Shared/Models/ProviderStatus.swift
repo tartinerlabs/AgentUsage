@@ -23,6 +23,8 @@ enum ProviderStatus: Equatable, Sendable {
     /// The CLI's access token lapsed. Only the CLI renews it, so live limits wait
     /// until it runs, even while the provider's desktop app is in use.
     case tokenExpired
+    /// The user's script is having the CLI renew that token.
+    case renewingLogin
     /// The last fetch failed for another reason (auth, invalid response, network).
     case failed(message: String)
 }
@@ -36,6 +38,7 @@ extension ProviderStatus {
         case .rateLimited: "Rate limited"
         case .serviceDown: "Service down"
         case .tokenExpired: "Limits paused"
+        case .renewingLogin: "Renewing login"
         case .failed: "Update failed"
         }
     }
@@ -48,6 +51,7 @@ extension ProviderStatus {
         case .rateLimited: "hourglass"
         case .serviceDown: "exclamationmark.triangle.fill"
         case .tokenExpired: "pause.circle.fill"
+        case .renewingLogin: "arrow.triangle.2.circlepath"
         case .failed: "xmark.circle.fill"
         }
     }
@@ -56,7 +60,7 @@ extension ProviderStatus {
     var severity: UsageStatus {
         switch self {
         case .fresh: .onTrack
-        case .cached, .offline, .rateLimited, .tokenExpired: .warning
+        case .cached, .offline, .rateLimited, .tokenExpired, .renewingLogin: .warning
         case .serviceDown, .failed: .critical
         }
     }
@@ -70,7 +74,8 @@ extension ProviderStatus {
         case .rateLimited(let until):
             "Automatic refresh resumes \(Self.relativeFormatter.localizedString(for: until, relativeTo: now))."
         case .serviceDown: "The service returned a server error."
-        case .tokenExpired: CredentialError.expired.localizedDescription
+        case .tokenExpired: CredentialError.expired().localizedDescription
+        case .renewingLogin: "Claude Code is renewing its login."
         case .failed(let message): message
         }
         let age = fetchedAt.map { "Last updated \(DateFormatters.relativeDescription(from: $0, to: now))." }

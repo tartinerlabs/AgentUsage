@@ -99,6 +99,7 @@ enum DependencyContainer {
         let providerUsageServices = createProviderUsageServices()
         return UsageViewModel(
             credentialProvider: credentialProvider,
+            claudeLoginRenewal: .shared,
             tokenUsageCoordinator: tokenUsageCoordinator,
             providerUsageServices: providerUsageServices,
             usageHistoryService: usageHistoryService,

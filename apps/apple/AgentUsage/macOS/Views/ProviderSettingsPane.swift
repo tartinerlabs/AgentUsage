@@ -29,6 +29,10 @@ struct ProviderSettingsPane: View {
                         + "and stops sharing it with iPhone and iPad. At least one provider stays on."
                 )
             }
+
+            if viewModel.isProviderEnabled(.claude) {
+                ClaudeLoginRenewalSection()
+            }
         }
         .formStyle(.grouped)
     }
