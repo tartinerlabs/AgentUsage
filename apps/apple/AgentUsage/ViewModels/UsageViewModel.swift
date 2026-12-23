@@ -194,8 +194,9 @@ final class UsageViewModel {
         let usage = usageSnapshot(for: provider)
         if isOffline, usage != nil { return .offline }
         if let until = rateLimitedUntil[provider], now < until { return .rateLimited(until: until) }
-        if activeIncidents[provider] != nil { return .serviceDown }
+        // Before the outage: an incident stays open until a fetch succeeds, which needs a new token.
         if provider == .claude, isClaudeTokenExpired { return .tokenExpired }
+        if activeIncidents[provider] != nil { return .serviceDown }
         if let message = providerErrors[provider] { return .failed(message: message) }
         guard let usage else { return .fresh }
         // Cached only by age: data just loaded from disk or a recent sync is not
@@ -207,6 +208,11 @@ final class UsageViewModel {
     /// Whether any visible provider is showing data that isn't fresh.
     var hasStaleProviderStatus: Bool {
         availableProviders.contains { status(for: $0) != .fresh }
+    }
+
+    /// Whether an error means Claude Code's token has lapsed and only the CLI can renew it.
+    nonisolated static func isExpiredTokenError(_ error: Error) -> Bool {
+        if case CredentialError.expired = error { true } else { false }
     }
 
     /// Whether an error indicates a provider outage (HTTP 5xx / service unavailable),
@@ -1631,7 +1637,7 @@ extension UsageViewModel {
 
             errorMessage = error.localizedDescription
             providerErrors[.claude] = error.localizedDescription
-            claudeFailedWithExpiredToken = if case CredentialError.expired = error { true } else { false }
+            claudeFailedWithExpiredToken = Self.isExpiredTokenError(error)
             // Back off auto-refresh when rate limited so we stop adding to the load.
             if let cooldown = Self.rateLimitCooldown(for: error) {
                 rateLimitedUntil[.claude] = Date().addingTimeInterval(cooldown)
@@ -1645,13 +1651,17 @@ extension UsageViewModel {
             // cached data is from before a reset and is now stale. Drop it and
             // show "No usage data" rather than holding onto pre-reset percentages.
             if let cached = snapshot, cached.allWindowsExpired {
-                Logger.viewModel.info("Cached snapshot is stale (all windows expired) — showing No usage data")
+                Logger.viewModel.info("Dropped the cached snapshot: all of its windows have expired")
                 snapshot = nil
                 providerUsage[.claude] = nil
-                isNoUsageData = true
                 isUsingCachedData = false
-                errorMessage = nil
-                providerErrors[.claude] = nil
+                // An expired token keeps its error: the empty state would hide why the
+                // limits stopped and how to resume them.
+                if !claudeFailedWithExpiredToken {
+                    isNoUsageData = true
+                    errorMessage = nil
+                    providerErrors[.claude] = nil
+                }
             } else if snapshot != nil {
                 isUsingCachedData = true
                 Logger.viewModel.warning("API fetch failed, using cached data: \(error.localizedDescription)")
