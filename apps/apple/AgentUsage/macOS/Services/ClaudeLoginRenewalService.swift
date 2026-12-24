@@ -40,10 +40,15 @@ final class ClaudeLoginRenewalService {
     ///
     /// `lockf` ships with macOS and refuses to start while an earlier run holds the lock,
     /// even one from before the app quit. macOS releases the lock when that run ends.
+    ///
+    /// `/usage` waits for the renewed login to be saved. `claude update` and `claude auth
+    /// status` can quit before that when Anthropic is slow to answer, which signs the user
+    /// out. The options leave out the user's hooks, plugins and MCP servers, and keep no session.
     static let scriptSource = """
         -- Renews Claude Code's login for Agent Usage, one run at a time.
-        -- This also installs Claude Code updates.
-        do shell script "lockf -kt 0 ~/Library/Caches/com.tartinerlabs.AgentUsage.renewal.lock ~/.local/bin/claude update"
+        -- Claude Code does that when it is asked for your usage.
+        do shell script "lockf -kt 0 ~/Library/Caches/com.tartinerlabs.AgentUsage.renewal.lock \
+        ~/.local/bin/claude -p /usage --safe-mode --no-session-persistence"
 
         """
 
@@ -54,9 +59,9 @@ final class ClaudeLoginRenewalService {
     }
 
     /// A run outlives the app if it quits, and the script's lock stops a second one. This is
-    /// only how long a relaunch waits before it calls such a run failed: Claude Code allows
-    /// an update 10 minutes to download. Measured in time the Mac was awake, because the
-    /// script stops while it sleeps.
+    /// only how long a relaunch waits before it calls such a run failed, and is far longer
+    /// than a renewal takes. Measured in time the Mac was awake, because the script stops
+    /// while it sleeps.
     static let unfinishedRunLimit: TimeInterval = 15 * 60
 
     private(set) var isEnabled: Bool
@@ -310,6 +315,10 @@ final class ClaudeLoginRenewalService {
         let text = error.localizedDescription
         if text.contains("claude: No such file or directory") {
             return "Claude Code wasn’t found at ~/.local/bin/claude, where its own installer puts it."
+        }
+        // `--safe-mode` arrived in Claude Code 2.1.169.
+        if text.contains("unknown option") {
+            return "This needs a newer version of Claude Code. Update it, then try again."
         }
         guard let cause = text.range(of: "execution error: ") else { return text }
         return text[cause.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)

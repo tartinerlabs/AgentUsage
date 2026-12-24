@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Keep Claude limits updated on the Mac when only the Claude desktop app is in use: an optional setting under Settings › Tracking has Claude Code renew its login, through a script you add once. The script also installs Claude Code updates
+- Keep Claude limits updated on the Mac when only the Claude desktop app is in use: an optional setting under Settings › Tracking has Claude Code renew its login, through a script you add once
 
 ### Changed
 
