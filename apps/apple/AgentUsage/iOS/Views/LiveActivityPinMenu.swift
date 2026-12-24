@@ -115,7 +115,7 @@ struct LiveActivityPinMenu: View {
         }
     }
 
-    /// "82% · Runs out early", "$112 of $250 · Lasts to reset", or "Locked".
+    /// "82% · Runs out early", "$112 of $250 · On track", or "Locked".
     private func subtitle(for window: UsageWindow) -> String {
         if window.lockedReason != nil { return "Locked" }
         let value = window.budget.map { "\($0.formattedUsed) of \($0.formattedLimit)" }

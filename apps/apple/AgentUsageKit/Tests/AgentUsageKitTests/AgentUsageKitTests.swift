@@ -1320,7 +1320,7 @@ struct PaceTests {
     }
 
     @Test func presentation() {
-        #expect(Pace.onTrack.label == "Lasts to reset")
+        #expect(Pace.onTrack.label == "On track")
         #expect(Pace.runsOutEarly.label == "Runs out early")
         #expect(Pace.limitReached.label == "Limit reached")
         #expect(Pace.onTrack.symbol == "checkmark.circle.fill")
@@ -1480,7 +1480,7 @@ struct PaceTests {
         let runOut = window.projectedRunOut(at: now)
         #expect(runOut != nil && runOut! > window.resetsAt)
         #expect(window.pace(at: now) == .onTrack)
-        #expect(window.paceLabel(at: now) == "Lasts to reset")
+        #expect(window.paceLabel(at: now) == "On track")
     }
 
     @Test func runOutExactlyAtResetLastsToReset() throws {

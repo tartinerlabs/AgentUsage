@@ -38,7 +38,7 @@ public enum Pace: String, Sendable, Equatable {
 
     public var label: String {
         switch self {
-        case .onTrack: "Lasts to reset"
+        case .onTrack: "On track"
         case .runsOutEarly: "Runs out early"
         case .limitReached: "Limit reached"
         }
@@ -117,7 +117,7 @@ extension UsageWindow {
     }
 
     /// Status words for the pace: `Pace.label`, except that a green window makes
-    /// no "lasts" claim without a projection. It reads "No estimate" when it has
+    /// no "on track" claim without a projection. It reads "No estimate" when it has
     /// no elapsed fraction at all, and "Too early to estimate" while
     /// `hasProjection(at:)` is false. nil when `pace(at:)` is nil.
     public func paceLabel(at now: Date) -> String? {

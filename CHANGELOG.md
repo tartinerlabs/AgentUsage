@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Show how old the limits from your Mac are on iPhone and iPad, and the sync bar on iPhone only when your Mac has not shared usage recently, you are offline or syncing needs setting up
 - Select a day, week or month in the Spend chart to see its cost
 - Remove the test notification button from Settings
+- Say that a limit is "On track" instead of "Lasts to reset", which could be read as the last one to reset
 
 ### Fixed
 
