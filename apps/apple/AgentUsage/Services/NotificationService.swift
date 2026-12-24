@@ -183,11 +183,11 @@ actor NotificationService: NotificationServiceProtocol {
         if old.utilization - new.utilization >= 25 { return true }
         // A reset time that was missing reads as the moment of the fetch, so nothing has passed.
         if let measuredAt = old.measuredAt, abs(old.resetsAt.timeIntervalSince(measuredAt)) < 1 { return false }
-        guard new.resetsAt.timeIntervalSince(readAt) > 60 else { return false }
         // The next reset is about a full period after the last. Less is the same one, moved,
         // unless usage fell and the old one has passed.
         let hasLength = new.totalDuration > 0
         if hasLength, new.resetsAt.timeIntervalSince(old.resetsAt) >= new.totalDuration * 0.9 { return true }
+        guard new.resetsAt.timeIntervalSince(readAt) > 60 else { return false }
         return readAt >= old.resetsAt && (!hasLength || new.utilization < old.utilization)
     }
 
@@ -205,6 +205,8 @@ actor NotificationService: NotificationServiceProtocol {
         // when alerts were off in between.
         let previous = [oldUsage, last?.usage].compactMap(\.self)
             .max { ($0.measuredAt ?? .distantPast) < ($1.measuredAt ?? .distantPast) }
+        // Refreshes can overlap, so an older reading can arrive last. It would look like a reset.
+        if let previousAt = previous?.measuredAt, readAt < previousAt { return }
 
         var passed: Set<Int> = []
         if let last, !Self.hasReset(from: last.usage, to: newUsage, readAt: readAt) {

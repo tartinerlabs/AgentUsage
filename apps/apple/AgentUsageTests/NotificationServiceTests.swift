@@ -253,6 +253,39 @@ struct NotificationServiceTests {
         #expect(await center.notifications().map(\.title) == ["Claude Current session: 50%"])
     }
 
+    /// Two refreshes can overlap, and the one that read usage first can finish last.
+    @Test func anOlderReadingThatArrivesLateIsIgnored() async {
+        let center = RecordingUserNotificationCenterClient()
+        let service = makeService(center: center)
+        let start = Date()
+        func reading(_ session: Double, second: Double) -> ProviderUsageSnapshot {
+            providerSnapshot(
+                provider: .codex, utilization: session, resetsAt: start.addingTimeInterval(3_600),
+                type: .codexFiveHour, now: start.addingTimeInterval(second)
+            )
+        }
+
+        await service.checkThresholdCrossings(oldSnapshot: reading(20, second: 0), newSnapshot: reading(60, second: 10))
+        await service.checkThresholdCrossings(oldSnapshot: reading(60, second: 10), newSnapshot: reading(20, second: 5))
+        await service.checkThresholdCrossings(oldSnapshot: reading(20, second: 5), newSnapshot: reading(61, second: 20))
+
+        #expect(await center.notifications().map(\.title) == ["Codex 5-hour limit: 50%"])
+    }
+
+    /// The Mac woke up with seconds left in the next period.
+    @Test func aReadingInTheLastMinuteOfTheNextPeriodAlerts() async {
+        let center = RecordingUserNotificationCenterClient()
+        let service = makeService(center: center)
+        let reset = Date().addingTimeInterval(30)
+
+        await service.checkThresholdCrossings(
+            oldSnapshot: snapshot(session: 80, sessionReset: reset.addingTimeInterval(-5 * 3_600)),
+            newSnapshot: snapshot(session: 80, sessionReset: reset)
+        )
+
+        #expect(await center.notifications().map(\.title) == ["Claude Current session: 75%"])
+    }
+
     /// After a relaunch the app can't tell whether it already alerted for a limit that its cached
     /// reading lacks, so it stays silent.
     @Test func aRelaunchStaysSilentAboutLimitsItHasNotCached() async {
