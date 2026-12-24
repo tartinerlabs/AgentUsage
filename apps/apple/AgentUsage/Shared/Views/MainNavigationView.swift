@@ -173,6 +173,7 @@ struct MainNavigationView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     /// What each tab has pushed, so an alert can push a page and the sync bar can pop one.
     @State private var tabPaths: [AppSection: NavigationPath] = [:]
+    @State private var scrollsToContinuitySync = false
     @State private var onboardingStore = OnboardingStore(platform: .mobile)
     @Environment(ProStore.self) private var proStore
     @State private var isPresentingPaywall = false
@@ -367,7 +368,11 @@ struct MainNavigationView: View {
             }
         }
         .modifier(LiquidGlassTabBarBehaviour(
-            onOpenSyncSettings: { selection = .section(.settings) }
+            onOpenSyncSettings: {
+                selection = .section(.settings)
+                tabPaths[.settings] = nil
+                scrollsToContinuitySync = true
+            }
         ))
     }
     #endif
@@ -384,7 +389,7 @@ struct MainNavigationView: View {
             historyContent
         #else
         case .section(.settings):
-            SettingsView()
+            SettingsView(scrollsToContinuitySync: $scrollsToContinuitySync)
         #endif
         case .provider(let provider):
             ProviderDetailView(provider: provider)

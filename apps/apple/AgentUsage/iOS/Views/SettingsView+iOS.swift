@@ -10,6 +10,8 @@ import UIKit
 
 /// iOS Settings view
 struct SettingsView: View {
+    /// Set by the sync bar, and cleared once Continuity Sync is on screen.
+    var scrollsToContinuitySync: Binding<Bool> = .constant(false)
     @Environment(\.colorScheme) private var colorScheme
     @Environment(UsageViewModel.self) private var viewModel
     @Environment(ProStore.self) private var proStore
@@ -27,10 +29,22 @@ struct SettingsView: View {
         case notifications
     }
 
+    private static let continuitySyncRow = "continuitySync"
+
     var body: some View {
+        ScrollViewReader { proxy in
+            form.onChange(of: scrollsToContinuitySync.wrappedValue, initial: true) { _, scrolls in
+                guard scrolls else { return }
+                scrollsToContinuitySync.wrappedValue = false
+                withAnimation { proxy.scrollTo(Self.continuitySyncRow, anchor: .center) }
+            }
+        }
+    }
+
+    private var form: some View {
         @Bindable var viewModel = viewModel
 
-        Form {
+        return Form {
             proSection
 
             Section {
@@ -88,6 +102,7 @@ struct SettingsView: View {
                     status: viewModel.appConnectionStatus,
                     networkStatus: viewModel.continuityNetworkStatus
                 )
+                .id(Self.continuitySyncRow)
 
                 if viewModel.appConnectionRevoked {
                     Button {
