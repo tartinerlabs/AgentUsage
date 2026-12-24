@@ -171,6 +171,9 @@ struct MainNavigationView: View {
 
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    /// What each tab has pushed, so an alert can push a page and the sync bar can pop one.
+    @State private var tabPaths: [AppSection: NavigationPath] = [:]
+    @State private var scrollsToContinuitySync = false
     @State private var onboardingStore = OnboardingStore(platform: .mobile)
     @Environment(ProStore.self) private var proStore
     @State private var isPresentingPaywall = false
@@ -247,6 +250,21 @@ struct MainNavigationView: View {
         .sheet(isPresented: $isPresentingPaywall) {
             ProPaywallView(source: paywallSource)
                 .environment(proStore)
+        }
+        .onChange(of: viewModel.openedAlertProvider, initial: true) { _, provider in
+            guard let provider else { return }
+            viewModel.openedAlertProvider = nil
+            // Either would cover the page.
+            isPresentingPaywall = false
+            onboardingStore.dismissWithoutCompleting()
+            // An old alert can be about a provider that is no longer shared.
+            let hasPage = viewModel.hasProviderData(provider)
+            if hasPage, horizontalSizeClass == .regular {
+                selection = .provider(provider)
+            } else {
+                selection = .section(.dashboard)
+                tabPaths[.dashboard] = hasPage ? NavigationPath([provider]) : nil
+            }
         }
         // Locked widgets open agentusage://pro.
         .onOpenURL { url in
@@ -325,6 +343,10 @@ struct MainNavigationView: View {
         }
         .onChange(of: tabSelection.wrappedValue) {
             detailPath = NavigationPath()
+            #if os(iOS)
+            // Picking a row here also leaves what the tabs had pushed in a narrower window.
+            tabPaths = [:]
+            #endif
         }
     }
 
@@ -335,14 +357,22 @@ struct MainNavigationView: View {
         TabView(selection: tabSelection) {
             ForEach(sections) { section in
                 Tab(section.title, systemImage: section.systemImage, value: NavigationTarget.section(section)) {
-                    NavigationStack {
+                    NavigationStack(path: Binding(
+                        get: { tabPaths[section, default: NavigationPath()] },
+                        set: { tabPaths[section] = $0 }
+                    )) {
                         destination(for: .section(section))
+                            .navigationDestination(for: Provider.self) { ProviderDetailView(provider: $0) }
                     }
                 }
             }
         }
         .modifier(LiquidGlassTabBarBehaviour(
-            onOpenSyncSettings: { selection = .section(.settings) }
+            onOpenSyncSettings: {
+                selection = .section(.settings)
+                tabPaths[.settings] = nil
+                scrollsToContinuitySync = true
+            }
         ))
     }
     #endif
@@ -359,7 +389,7 @@ struct MainNavigationView: View {
             historyContent
         #else
         case .section(.settings):
-            SettingsView()
+            SettingsView(scrollsToContinuitySync: $scrollsToContinuitySync)
         #endif
         case .provider(let provider):
             ProviderDetailView(provider: provider)

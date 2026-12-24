@@ -60,5 +60,15 @@ final class iOSAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationC
         #endif
         return [.banner, .list, .sound]
     }
+
+    // Not the async version, which calls back off the main thread.
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        viewModel?.openedAlertProvider = NotificationService.provider(in: response.notification.request.content.userInfo)
+        completionHandler()
+    }
 }
 #endif
