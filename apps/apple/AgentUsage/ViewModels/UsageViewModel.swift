@@ -2110,8 +2110,8 @@ extension UsageViewModel {
             .min()
     }
 
-    /// The values a widget actually shows: whole-percent utilization, pace and
-    /// reset times per window. Fetch timestamps are excluded because they change
+    /// The values that iPhone and iPad show or alert on: whole-percent utilization, pace and
+    /// reset times per window, banked resets and extra usage spend. Fetch timestamps are excluded because they change
     /// on every refresh.
     private static func publishSignature(
         planType: String,
@@ -2130,7 +2130,8 @@ extension UsageViewModel {
                 let resets = snapshot.rateLimitResetCredits.map { credits in
                     "\(credits.availableCount)@\(credits.expirations.map { String(Int($0.timeIntervalSince1970 / 60)) }.joined(separator: "/"))"
                 }
-                return "\(snapshot.provider.rawValue):\(snapshot.planName ?? ""):\(windows.joined(separator: ",")):\(resets ?? "")"
+                let spend = snapshot.extraUsage.map { String(Int(($0.used * 100).rounded())) }
+                return "\(snapshot.provider.rawValue):\(snapshot.planName ?? ""):\(windows.joined(separator: ",")):\(resets ?? ""):\(spend ?? "")"
             }
         return ([planType] + providers).joined(separator: "|")
     }

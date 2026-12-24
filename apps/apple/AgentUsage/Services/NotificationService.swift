@@ -84,17 +84,35 @@ actor NotificationService: NotificationServiceProtocol {
     /// in its period. Kept here because a provider can leave a limit out of a reading.
     private var tracked: [WindowKey: (usage: UsageWindow, passed: Set<Int>)] = [:]
 
-    // Providers already notified about the current extra usage activation
-    private var notifiedExtraUsage: Set<Provider> = []
+    private let defaults: UserDefaults
+    private static let extraUsageKey = "extraUsageAlertedLimits"
+
+    /// Each provider's last reading with limits since launch, to see whether spend went up.
+    private var lastReadings: [Provider: ProviderUsageSnapshot] = [:]
+
+    /// The full limits whose extra usage the user has been told about, with when they reset.
+    /// Saved, because a relaunch could not tell whether spend that goes up is news.
+    private func extraUsageLimits(of provider: Provider) -> [String: Date] {
+        defaults.dictionary(forKey: Self.extraUsageKey)?[provider.rawValue] as? [String: Date] ?? [:]
+    }
+
+    private func setExtraUsageLimits(_ limits: [String: Date], of provider: Provider) {
+        guard limits != extraUsageLimits(of: provider) else { return }
+        var saved = defaults.dictionary(forKey: Self.extraUsageKey) ?? [:]
+        saved[provider.rawValue] = limits
+        defaults.set(saved, forKey: Self.extraUsageKey)
+    }
 
     init(
         notificationCenter: any UserNotificationCenterClient = SystemUserNotificationCenterClient(),
         settingsProvider: @escaping @Sendable () -> NotificationSettings = {
             NotificationSettings.load()
-        }
+        },
+        defaults: UserDefaults = .standard
     ) {
         self.notificationCenter = notificationCenter
         self.settingsProvider = settingsProvider
+        self.defaults = defaults
     }
 
     // MARK: - Settings
@@ -154,26 +172,69 @@ actor NotificationService: NotificationServiceProtocol {
             )
         }
 
-        // Check for extra usage activation
         if currentSettings.notifyExtraUsage {
-            let wasActive = oldSnapshot?.windows.contains(where: \.isUsingExtraUsage) ?? false
-            let isActive = newSnapshot.windows.contains(where: \.isUsingExtraUsage)
+            await checkExtraUsage(from: oldSnapshot, to: newSnapshot)
+        }
+    }
 
-            if oldSnapshot == nil {
-                // First-observation suppression applies to extra usage too. Remember
-                // the observed state so a later deactivation can re-arm the alert.
-                if isActive {
-                    notifiedExtraUsage.insert(provider)
-                } else {
-                    notifiedExtraUsage.remove(provider)
-                }
-            } else if !wasActive && isActive && !notifiedExtraUsage.contains(provider) {
-                await sendExtraUsageNotification(providerName: provider.displayName)
-                notifiedExtraUsage.insert(provider)
-            } else if !isActive {
-                notifiedExtraUsage.remove(provider)
+    /// Alerts once when usage starts to be billed beyond the plan: a limit goes past 100%, or
+    /// spend goes up while a limit is full, because a provider can stop counting at 100%. Spend
+    /// that goes up with no full limit is left alone, because it can arrive after the reset.
+    private func checkExtraUsage(from old: ProviderUsageSnapshot?, to new: ProviderUsageSnapshot) async {
+        // The caller's reading is the cached one after a relaunch, and newer than the last one
+        // seen here when the alert was off in between.
+        let previous = [old, lastReadings[new.provider]].compactMap(\.self)
+            .filter { !$0.windows.isEmpty }
+            .max { $0.fetchedAt < $1.fetchedAt }
+        guard !new.windows.isEmpty, new.fetchedAt >= previous?.fetchedAt ?? .distantPast else { return }
+        lastReadings[new.provider] = new
+
+        var told = extraUsageLimits(of: new.provider)
+        for window in new.windows {
+            guard let resetsAt = told[window.windowID.rawValue] else { continue }
+            if !window.isAtLimit || Self.isNextPeriod(window, after: resetsAt, readAt: new.fetchedAt) {
+                told[window.windowID.rawValue] = nil
             }
         }
+
+        var hasSpent = false
+        if let before = previous?.extraUsage?.used, let after = new.extraUsage?.used {
+            hasSpent = after - before > 0.005
+        }
+        let full = new.windows.filter { $0.isAtLimit && !$0.isOneTime }
+        var hasStarted = false
+        for window in full where told[window.windowID.rawValue] == nil {
+            let before = previous?.windows.first { $0.windowID == window.windowID }
+            if let before, !Self.hasReset(from: before, to: window, readAt: new.fetchedAt) {
+                if before.isUsingExtraUsage {
+                    // Under way before this could be saved.
+                    told[window.windowID.rawValue] = window.resetsAt
+                } else if window.isUsingExtraUsage || hasSpent {
+                    hasStarted = true
+                }
+            } else if window.isUsingExtraUsage {
+                // First-observation suppression applies to extra usage too.
+                if previous == nil { told[window.windowID.rawValue] = window.resetsAt } else { hasStarted = true }
+            }
+        }
+
+        // While one of the plan's own limits is full, billing goes on, whichever limit joins it.
+        let goesOn = full.contains { told[$0.windowID.rawValue] != nil && $0.sideLimitName == nil }
+        if hasStarted || goesOn {
+            for window in full { told[window.windowID.rawValue] = window.resetsAt }
+        }
+        // Saved before sending: another check can run while that waits.
+        setExtraUsageLimits(told, of: new.provider)
+        if hasStarted, !goesOn {
+            await sendExtraUsageNotification(provider: new.provider, cost: new.extraUsage)
+        }
+    }
+
+    /// Whether `window` belongs to a later period than the one that ended at `resetsAt`: about
+    /// a full period later. Less is the same reset, moved.
+    private static func isNextPeriod(_ window: UsageWindow, after resetsAt: Date, readAt: Date) -> Bool {
+        guard window.totalDuration > 0 else { return resetsAt < readAt && window.resetsAt.timeIntervalSince(readAt) > 60 }
+        return window.resetsAt.timeIntervalSince(resetsAt) >= window.totalDuration * 0.9
     }
 
     /// Whether the limit has reset since `old` was read, so its percentage says nothing about
@@ -183,12 +244,9 @@ actor NotificationService: NotificationServiceProtocol {
         if old.utilization - new.utilization >= 25 { return true }
         // A reset time that was missing reads as the moment of the fetch, so nothing has passed.
         if let measuredAt = old.measuredAt, abs(old.resetsAt.timeIntervalSince(measuredAt)) < 1 { return false }
-        // The next reset is about a full period after the last. Less is the same one, moved,
-        // unless usage fell and the old one has passed.
-        let hasLength = new.totalDuration > 0
-        if hasLength, new.resetsAt.timeIntervalSince(old.resetsAt) >= new.totalDuration * 0.9 { return true }
-        guard new.resetsAt.timeIntervalSince(readAt) > 60 else { return false }
-        return readAt >= old.resetsAt && (!hasLength || new.utilization < old.utilization)
+        if isNextPeriod(new, after: old.resetsAt, readAt: readAt) { return true }
+        // Usage that fell after the old reset passed, in a period that is shorter than usual.
+        return new.utilization < old.utilization && readAt >= old.resetsAt && new.resetsAt.timeIntervalSince(readAt) > 60
     }
 
     private func checkWindow(
@@ -402,10 +460,14 @@ actor NotificationService: NotificationServiceProtocol {
         }
     }
 
-    private func sendExtraUsageNotification(providerName: String) async {
+    private func sendExtraUsageNotification(provider: Provider, cost: ExtraUsageCost?) async {
         let content = UNMutableNotificationContent()
-        content.title = "\(providerName) Extra Usage Started"
-        content.body = "You've exceeded your plan limit. Usage is now billed at API rates."
+        content.title = "\(provider.displayName) Extra Usage Started"
+        content.body = if let cost, cost.used > 0.005 {
+            "Usage beyond your plan is being billed. You've spent \(cost.formattedUsed) of your \(cost.formattedLimit) limit."
+        } else {
+            "You've exceeded your plan limit. Usage is now billed at API rates."
+        }
         content.sound = .default
 
         let request = UNNotificationRequest(

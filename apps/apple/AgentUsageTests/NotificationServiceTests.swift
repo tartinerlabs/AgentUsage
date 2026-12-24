@@ -12,6 +12,8 @@ import UserNotifications
 
 @Suite("NotificationService")
 struct NotificationServiceTests {
+    private let testDefaults = TestUserDefaults()
+
     @Test func permissionStatesMapToDeliverability() {
         #expect(SystemUserNotificationCenterClient.permissionState(for: .notDetermined) == .notDetermined)
         #expect(SystemUserNotificationCenterClient.permissionState(for: .denied) == .denied)
@@ -222,12 +224,13 @@ struct NotificationServiceTests {
     @Test func turningALimitOnIsSilentAboutLevelsItHasPassed() async {
         let center = RecordingUserNotificationCenterClient()
         let settings = OSAllocatedUnfairLock(initialState: sessionSettings(.off))
-        let service = NotificationService(notificationCenter: center, settingsProvider: { settings.withLock { $0 } })
+        let service = NotificationService(notificationCenter: center, settingsProvider: { settings.withLock { $0 } }, defaults: testDefaults.defaults)
         let reset = Date().addingTimeInterval(3_600)
 
         await service.checkThresholdCrossings(oldSnapshot: nil, newSnapshot: snapshot(session: 20, sessionReset: reset))
         await service.checkThresholdCrossings(oldSnapshot: nil, newSnapshot: snapshot(session: 60, sessionReset: reset))
-        settings.withLock { $0 = sessionSettings(.from25) }
+        let on = sessionSettings(.from25)
+        settings.withLock { $0 = on }
         await service.checkThresholdCrossings(oldSnapshot: nil, newSnapshot: snapshot(session: 61, sessionReset: reset))
         #expect(await center.notifications().isEmpty)
 
@@ -606,6 +609,121 @@ struct NotificationServiceTests {
         )
     }
 
+    /// Claude readings with the session limit and the month's spend, a minute apart.
+    private func alertsForSpend(
+        _ readings: [(session: Double, spent: Double?)], relaunchesBefore relaunch: Int? = nil, nextPeriodFrom next: Int? = nil
+    ) async -> [String] {
+        let center = RecordingUserNotificationCenterClient()
+        let start = Date()
+        let saved = TestUserDefaults()
+        var service = makeService(center: center, settings: sessionSettings(.off), defaults: saved.defaults)
+        var last: ProviderUsageSnapshot?
+        for (index, reading) in readings.enumerated() {
+            if index == relaunch {
+                service = makeService(center: center, settings: sessionSettings(.off), defaults: saved.defaults)
+            }
+            let time = start.addingTimeInterval(Double(index) * 60 + (index >= next ?? .max ? 5 * 3_600 : 0))
+            let reset = start.addingTimeInterval(index >= next ?? .max ? 6 * 3_600 : 3_600)
+            let snapshot = ProviderUsageSnapshot(
+                provider: .claude,
+                windows: [UsageWindow(utilization: reading.session, resetsAt: reset, windowType: .session)],
+                extraUsage: reading.spent.map { ExtraUsageCost(used: $0, limit: 50, currencyCode: "USD") },
+                fetchedAt: time
+            )
+            await service.checkThresholdCrossings(oldSnapshot: last, newSnapshot: snapshot)
+            last = snapshot
+        }
+        return await center.notifications().map(\.body)
+    }
+
+    /// The provider stops counting at 100%, so only the money shows that extra usage started.
+    @Test func spendAlertsWhileTheLimitStaysAt100Percent() async {
+        let bodies = await alertsForSpend([(90, 10), (100, 10), (100, 12.4), (100, 15), (100, 20)])
+        let spent = ExtraUsageCost(used: 12.4, limit: 50, currencyCode: "USD")
+        #expect(bodies == [
+            "Usage beyond your plan is being billed. You've spent \(spent.formattedUsed) of your \(spent.formattedLimit) limit.",
+        ])
+    }
+
+    @Test func spendAlertsAgainOnlyForTheNextFullLimit() async {
+        #expect(await alertsForSpend([(100, 10), (100, 12), (5, 12), (100, 12), (100, 13)]).count == 2)
+        // The Mac slept from one full session to the next, so it never saw the limit empty.
+        #expect(await alertsForSpend([(100, 10), (100, 12), (100, 13), (100, 14)], nextPeriodFrom: 2).count == 2)
+    }
+
+    /// Bills arrive late, and a limit that has room again is not being billed.
+    @Test func spendWithoutAFullLimitIsSilent() async {
+        #expect(await alertsForSpend([(100, 10), (100, 12), (5, 12), (6, 12.5)]).count == 1)
+        #expect(await alertsForSpend([(90, 10), (100, 10), (5, 12)]).isEmpty)
+        #expect(await alertsForSpend([(90, 10), (100, 10), (5, 10), (6, 12)]).isEmpty)
+        #expect(await alertsForSpend([(40, 10), (41, 11)]).isEmpty)
+    }
+
+    @Test func aFullLimitWithoutSpendIsSilent() async {
+        #expect(await alertsForSpend([(40, 10), (100, 10), (100, 10)]).isEmpty, "nothing more was spent")
+        #expect(await alertsForSpend([(100, nil), (100, 10), (100, 10)]).isEmpty, "turned on after spending earlier")
+    }
+
+    @Test func spendDoesNotAlertAgainAfterARelaunch() async {
+        #expect(await alertsForSpend([(100, 10), (100, 12), (100, 14)], relaunchesBefore: 2).count == 1)
+        #expect(await alertsForSpend([(100, 10), (100, 12), (100, 14)], relaunchesBefore: 1).count == 1, "still told once")
+    }
+
+    /// Two refreshes that started from the same reading, then one from a Mac without Claude's limits.
+    @Test func overlappingAndEmptyReadingsDoNotRepeatExtraUsageAlerts() async {
+        let center = RecordingUserNotificationCenterClient()
+        let service = makeService(center: center, settings: sessionSettings(.off))
+        let start = Date()
+        func reading(_ session: Double?, _ spent: Double?, minute: Double) -> ProviderUsageSnapshot {
+            ProviderUsageSnapshot(
+                provider: .claude,
+                windows: session.map { [UsageWindow(utilization: $0, resetsAt: start.addingTimeInterval(3_600), windowType: .session)] } ?? [],
+                extraUsage: spent.map { ExtraUsageCost(used: $0, limit: 50, currencyCode: "USD") },
+                fetchedAt: start.addingTimeInterval(minute * 60)
+            )
+        }
+        let before = reading(90, 10, minute: 0), full = reading(100, 12, minute: 1), empty = reading(nil, nil, minute: 3)
+
+        await service.checkThresholdCrossings(oldSnapshot: before, newSnapshot: full)
+        await service.checkThresholdCrossings(oldSnapshot: before, newSnapshot: reading(100, 12, minute: 2))
+        await service.checkThresholdCrossings(oldSnapshot: full, newSnapshot: empty)
+        await service.checkThresholdCrossings(oldSnapshot: empty, newSnapshot: reading(100, 14, minute: 4))
+        await service.checkThresholdCrossings(oldSnapshot: full, newSnapshot: reading(100, 16, minute: 5))
+
+        #expect(await center.notifications().map(\.title) == ["Claude Extra Usage Started"])
+    }
+
+    /// The week fills up during a full session, and a model's limit stays full for days.
+    @Test func onlyThePlansOwnLimitsKeepExtraUsageGoing() async {
+        func alerts(_ readings: [(session: Double, week: Double, fable: Double, spent: Double)]) async -> Int {
+            let center = RecordingUserNotificationCenterClient()
+            let saved = TestUserDefaults()
+            var settings = sessionSettings(.off)
+            settings[.claude, "opus"] = .off
+            settings[.claude, "fable"] = .off
+            let service = makeService(center: center, settings: settings, defaults: saved.defaults)
+            let start = Date()
+            var last: ProviderUsageSnapshot?
+            for (index, reading) in readings.enumerated() {
+                let next = ProviderUsageSnapshot(
+                    provider: .claude,
+                    windows: [
+                        UsageWindow(utilization: reading.session, resetsAt: start.addingTimeInterval(3_600), windowType: .session),
+                        UsageWindow(utilization: reading.week, resetsAt: start.addingTimeInterval(86_400), windowType: .opus),
+                        UsageWindow(utilization: reading.fable, resetsAt: start.addingTimeInterval(86_400), windowType: .fable),
+                    ],
+                    extraUsage: ExtraUsageCost(used: reading.spent, limit: 50, currencyCode: "USD"),
+                    fetchedAt: start.addingTimeInterval(Double(index) * 60)
+                )
+                await service.checkThresholdCrossings(oldSnapshot: last, newSnapshot: next)
+                last = next
+            }
+            return await center.notifications().count
+        }
+        #expect(await alerts([(100, 90, 0, 10), (100, 90, 0, 12), (100, 100, 0, 14), (0, 100, 0, 16)]) == 1, "it never stopped")
+        #expect(await alerts([(50, 50, 100, 10), (50, 50, 100, 12), (100, 60, 100, 12), (100, 60, 100, 14)]) == 2, "Fable, then the plan")
+    }
+
     @Test func firstSnapshotWithExtraUsageDoesNotAlert() async {
         let center = RecordingUserNotificationCenterClient()
         let service = makeService(
@@ -744,11 +862,13 @@ struct NotificationServiceTests {
 
     private func makeService(
         center: RecordingUserNotificationCenterClient,
-        settings: NotificationSettings = NotificationSettings()
+        settings: NotificationSettings = NotificationSettings(),
+        defaults: UserDefaults? = nil
     ) -> NotificationService {
         NotificationService(
             notificationCenter: center,
-            settingsProvider: { settings }
+            settingsProvider: { settings },
+            defaults: defaults ?? testDefaults.defaults
         )
     }
 
