@@ -36,8 +36,7 @@ struct ClaudeLoginRenewalSection: View {
         } footer: {
             Text(
                 "Claude’s limits pause when Claude Code’s login lapses, which happens if you only use the Claude "
-                    + "desktop app. When this is on, \(Constants.appDisplayName) runs a script you add to renew it. "
-                    + "The script also installs Claude Code updates."
+                    + "desktop app. When this is on, \(Constants.appDisplayName) runs a script you add to renew it."
             )
         }
         .sheet(isPresented: $renewal.isPresentingSetup) {

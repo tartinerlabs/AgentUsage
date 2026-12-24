@@ -116,7 +116,11 @@ AppleScript: a file dragged out of a sandboxed app is quarantined, and macOS ref
 to run a shell script with that mark. Its text lives in Swift because Xcode compiles
 `.applescript` resources. Stopping Claude Code while it renews can sign the user out,
 so never add a timeout or cancel, keep the `lockf` in the script (it stops a second run
-even after the app quits), and keep one automatic try per lapse. Changing the script's text makes every user set it up again.
+even after the app quits), and keep one automatic try per lapse. The command must stay
+`claude -p /usage`, which waits until the new login is saved: `claude update` and
+`claude auth status` can quit first when Anthropic is slow to answer (seen from 7 and 10
+seconds on 2.1.357), and the next `claude` command then signs the user out. Changing
+the script's text makes every user set it up again.
 
 **Reading CLI logs does need a folder grant.**
 `macOS/Services/SandboxFolderAccessService.swift` resolves security-scoped

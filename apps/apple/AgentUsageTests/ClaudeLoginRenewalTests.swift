@@ -73,10 +73,11 @@ struct ClaudeLoginRenewalTests {
     }
 
     /// The lock is what keeps two runs apart once the app has quit.
-    @Test func shippedScriptRunsOnlyClaudeUpdateBehindALock() {
+    @Test func shippedScriptRunsOnlyClaudeUsageBehindALock() {
         let commands = ClaudeLoginRenewalService.scriptSource.split(separator: "\n").filter { !$0.hasPrefix("--") }
         let lock = "lockf -kt 0 ~/Library/Caches/com.tartinerlabs.AgentUsage.renewal.lock"
-        #expect(commands == ["do shell script \"\(lock) ~/.local/bin/claude update\""])
+        let claude = "~/.local/bin/claude -p /usage --safe-mode --no-session-persistence"
+        #expect(commands == ["do shell script \"\(lock) \(claude)\""])
     }
 
     @Test func scriptStateFollowsTheFolder() throws {
@@ -137,6 +138,11 @@ struct ClaudeLoginRenewalTests {
     @Test func missingClaudeCodeIsExplained() {
         let error = ScriptFailure(errorDescription: "execution error: lockf: /Users/me/.local/bin/claude: No such file or directory (1)")
         #expect(ClaudeLoginRenewalService.explanation(for: error).hasPrefix("Claude Code wasn’t found"))
+    }
+
+    @Test func outdatedClaudeCodeIsExplained() {
+        let error = ScriptFailure(errorDescription: "execution error: error: unknown option '--safe-mode' (1)")
+        #expect(ClaudeLoginRenewalService.explanation(for: error).contains("newer version of Claude Code"))
     }
 
     @Test func reopenedSetupIsNotFinishedByTheCancelledOne() async throws {
@@ -313,7 +319,7 @@ struct ClaudeLoginRenewalTests {
         )
     }
 
-    /// `claude update` can renew the login and then fail to install the update.
+    /// Claude Code can renew the login and then fail to read the usage.
     @Test(arguments: [true, false])
     func pausedLimitsResumeByThemselves(scriptFailsAfterRenewing: Bool) async throws {
         let service = try await makeEnabledService()
@@ -321,7 +327,7 @@ struct ClaudeLoginRenewalTests {
         await credentials.setMockError(CredentialError.expired(at: lapse))
         let viewModel = await makeViewModel(service, credentials: credentials)
         var statusWhileRunning: ProviderStatus?
-        if scriptFailsAfterRenewing { runner.error = ScriptFailure(errorDescription: "execution error: No space left (1)") }
+        if scriptFailsAfterRenewing { runner.error = ScriptFailure(errorDescription: "execution error: Some problem (1)") }
         runner.onRun = {
             statusWhileRunning = viewModel.status(for: .claude)
             await credentials.setMockError(nil)
