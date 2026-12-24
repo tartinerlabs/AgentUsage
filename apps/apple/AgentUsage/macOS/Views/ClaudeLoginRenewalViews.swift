@@ -90,7 +90,10 @@ struct ClaudeLoginRenewalSection: View {
     }
 }
 
-/// Drag the script into its folder, then run it once to turn the setting on.
+/// Open the folder, drag the script into it, then run it once to turn the setting on.
+///
+/// The app cannot write to that folder, so it cannot take the drop itself. Don't draw the
+/// folder here: it looks like an installer window, and people drop the script on the picture.
 struct ClaudeLoginRenewalSetupView: View {
     let renewal: ClaudeLoginRenewalService
     /// The script may have renewed the login, even if setup did not finish.
@@ -107,7 +110,7 @@ struct ClaudeLoginRenewalSetupView: View {
                 Text("Only Claude Code can renew its login, and macOS needs you to add the script that runs it. You only do this once.")
                     .foregroundStyle(.secondary)
             }
-            dragArea
+            steps
             scriptDetails
             if let error = renewal.setupError {
                 Label("The script didn’t run. \(error)", systemImage: "exclamationmark.triangle")
@@ -127,31 +130,54 @@ struct ClaudeLoginRenewalSetupView: View {
         }
     }
 
-    private var dragArea: some View {
+    private var steps: some View {
         GroupBox {
-            VStack(spacing: 10) {
-                HStack(spacing: 20) {
-                    file(NSWorkspace.shared.icon(for: .appleScript), name: ClaudeLoginRenewalService.scriptName)
+            VStack(spacing: 0) {
+                step(1, "Open the Scripts folder", detail: "It opens in Finder.") {
+                    Button("Open Folder") { renewal.openScriptsFolder() }
+                }
+                Divider()
+                step(2, "Drag this script into that Finder window", detail: dragDetail) {
+                    if !isReady {
+                        Button("Copy") { renewal.copyScriptFile() }
+                            .help("Copy the script file, to paste into the folder instead of dragging")
+                    }
+                    Image(nsImage: NSWorkspace.shared.icon(for: .appleScript))
+                        .resizable()
+                        .frame(width: 48, height: 48)
                         .opacity(isReady ? 0.35 : 1)
                         // A file URL, so Finder makes the copy.
                         .onDrag {
                             guard let file = ClaudeLoginRenewalService.scriptFileForDragging() else { return NSItemProvider() }
                             return NSItemProvider(object: file as NSURL)
                         }
-                        .help("Drag into the Scripts folder")
-                    Image(systemName: isReady ? "checkmark" : "arrow.right")
-                        .font(.title.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                    file(NSWorkspace.shared.icon(for: .folder), name: "Scripts folder")
+                        .help("Drag into the Finder window")
+                        .accessibilityLabel(ClaudeLoginRenewalService.scriptName)
                 }
-                Text(instruction)
-                    .font(.callout)
-                    .foregroundStyle(isReady ? .primary : .secondary)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
         }
+    }
+
+    private func step(
+        _ number: Int, _ title: String, detail: String, @ViewBuilder trailing: () -> some View
+    ) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: isReady ? "checkmark.circle.fill" : "\(number).circle.fill")
+                .font(.title2)
+                .foregroundStyle(isReady ? AnyShapeStyle(.green) : AnyShapeStyle(.tint))
+                .accessibilityLabel(isReady ? "Done" : "Step \(number)")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(detail)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer()
+            trailing()
+        }
+        .frame(minHeight: 48)
+        .padding(10)
     }
 
     private var scriptDetails: some View {
@@ -181,48 +207,26 @@ struct ClaudeLoginRenewalSetupView: View {
                 Text("Running the script once to check it…")
                     .font(.callout)
                     .foregroundStyle(.secondary)
-            } else if !isReady {
-                Button("Copy Script") { renewal.copyScriptFile() }
-                    .help("Copy the script file, to paste into the folder instead of dragging")
             }
             Spacer()
             Button("Cancel", role: .cancel) { renewal.isPresentingSetup = false }
                 .keyboardShortcut(.cancelAction)
-            if isReady {
-                Button("Turn On") {
-                    Task { if await renewal.finishSetup() { onScriptRun() } }
-                }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(renewal.isRunning)
-            } else {
-                Button("Open Folder") { renewal.openScriptsFolder() }
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
+            Button("Turn On") {
+                Task { if await renewal.finishSetup() { onScriptRun() } }
             }
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(!isReady || renewal.isRunning)
         }
         .controlSize(.large)
     }
 
-    private var instruction: String {
+    private var dragDetail: String {
         switch renewal.scriptState {
-        case .missing: "Open the folder, then drag the script into it, or copy and paste it."
-        case .changed: "The script in the folder is different from this one. Drag this one in to replace it."
-        case .ready: "Script added"
+        case .missing: "Or copy it here and paste it there."
+        case .changed: "The one in the folder is different. Replace it with this one."
+        case .ready: "Script added."
         }
-    }
-
-    private func file(_ icon: NSImage, name: String) -> some View {
-        VStack(spacing: 4) {
-            Image(nsImage: icon)
-                .resizable()
-                .frame(width: 64, height: 64)
-            Text(name)
-                .font(.callout)
-        }
-        .frame(width: 170)
-        .contentShape(.rect)
-        .accessibilityElement(children: .combine)
     }
 }
 

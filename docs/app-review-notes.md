@@ -55,7 +55,7 @@ If the user turns the setting on, the app shows them a short AppleScript in full
 
 The app checks that the script is unchanged before each run. The setting adds no login item or background helper: only the running app starts the script. If the user quits the app during a run, that run is left to finish, because stopping Claude Code while it renews its login could sign the user out. The user can turn the setting off or delete the script at any time. Everything else in the app works without it.
 
-To test: it needs Claude Code installed with its own installer and signed in. Turn the setting on, choose Open Folder, drag the script into the folder (or use Copy Script and paste it), then choose Turn On, which runs the script once.
+To test: it needs Claude Code installed with its own installer and signed in. Turn the setting on, choose Open Folder, drag the script into the Finder window that opens (or use Copy and paste it there), then choose Turn On, which runs the script once.
 
 We want to be open about how this works. If you have any concerns, we are happy to change or remove it.
 ```
