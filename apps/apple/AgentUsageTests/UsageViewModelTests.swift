@@ -479,27 +479,34 @@ struct UsageViewModelNotificationTests {
         #expect(!testDefaults.defaults.bool(forKey: "notificationsEnabled"))
     }
 
-    @Test @MainActor func testNotificationUsesInjectedServiceWithoutUsageDataOrPreference() async {
+    @Test @MainActor func alertChoicesPersistAndRearmResetAlerts() async {
+        let testDefaults = TestUserDefaults()
+        testDefaults.defaults.set(true, forKey: "notificationsEnabled")
         let notifications = MockNotificationService()
         #if os(macOS)
         let viewModel = UsageViewModel(
             credentialProvider: MockCredentialProvider(),
             notificationService: notifications,
-            defaults: TestUserDefaults().defaults
+            defaults: testDefaults.defaults
         )
         #else
         let viewModel = UsageViewModel(
             notificationService: notifications,
-            defaults: TestUserDefaults().defaults
+            defaults: testDefaults.defaults
         )
         #endif
 
-        await viewModel.sendTestNotification()
+        await viewModel.setAlertLevel(.from75, for: "opus", of: .claude)
+        #expect(await notifications.resetArmCount == 1)
+        viewModel.setNotifyExtraUsage(false)
 
-        #expect(!viewModel.notificationsEnabled)
-        #expect(viewModel.snapshot == nil)
-        #expect(viewModel.notificationTestResult == .sent)
-        #expect(await notifications.testNotificationCount == 1)
+        // Each change keeps the others.
+        let saved = NotificationSettings.load(defaults: testDefaults.defaults)
+        #expect(saved == viewModel.notificationSettings)
+        #expect(saved[.claude, "opus"] == .from75)
+        #expect(saved[.codex, "codexWeekly"] == .from25)
+        #expect(!saved.notifyExtraUsage)
+        #expect(saved.notifyOnReset)
     }
 }
 
@@ -1539,22 +1546,25 @@ struct UsageViewModelVerifiedContinuitySyncTests {
         viewModel.providerDetails[.antigravity] = Self.detail(todayCost: 100, monthCost: 100)
 
         await viewModel.refreshContinuitySync()
+        func totalSpend(for period: UsagePeriod) -> Double {
+            viewModel.spendProviders.compactMap { viewModel.spendCost(for: $0, period: period) }.reduce(0, +)
+        }
 
         #expect(viewModel.spendProviders == [.claude, .codex])
-        #expect(viewModel.totalSpend(for: .today) == 6)
-        #expect(viewModel.totalSpend(for: .last30Days) == 19)
-        #expect(viewModel.totalSpend(for: .last7Days) == 6)
+        #expect(totalSpend(for: .today) == 6)
+        #expect(totalSpend(for: .last30Days) == 19)
+        #expect(totalSpend(for: .last7Days) == 6)
         #expect(viewModel.spendTokens(for: .claude, period: .last7Days) == nil)
         #expect(viewModel.spendCost(for: .claude, period: .last90Days) == nil)
 
         viewModel.usageSource = .mac(id: viewModel.localDeviceID)
-        #expect(viewModel.totalSpend(for: .today) == 3)
-        #expect(viewModel.totalSpend(for: .last30Days) == 14)
+        #expect(totalSpend(for: .today) == 3)
+        #expect(totalSpend(for: .last30Days) == 14)
 
         viewModel.usageSource = .mac(id: "other")
         #expect(viewModel.spendProviders == [.claude])
-        #expect(viewModel.totalSpend(for: .today) == 3)
-        #expect(viewModel.totalSpend(for: .last30Days) == 5)
+        #expect(totalSpend(for: .today) == 3)
+        #expect(totalSpend(for: .last30Days) == 5)
     }
 
     @Test @MainActor func spendSeriesIsDatedAndSummedAcrossProviders() {
@@ -1683,6 +1693,58 @@ struct UsageViewModelMobileContinuityTests {
         #expect(viewModel.snapshot?.session?.utilization == 42)
         #expect(viewModel.snapshot?.fetchedAt == snapshot.fetchedAt)
         #expect(viewModel.providerUsage[.claude]?.windows.first?.utilization == 42)
+    }
+
+    /// The sync bar stays hidden while the Mac's usage is recent, and appears with time alone.
+    @Test @MainActor func syncBarAppearsOnceTheMacsUsageIsOld() {
+        let testDefaults = TestUserDefaults()
+        let now = Date()
+        let cached = Self.snapshot(session: 20, reset: now.addingTimeInterval(3_600), fetchedAt: now)
+        UsageSnapshotStore(defaults: testDefaults.defaults).save(
+            snapshot: cached,
+            planType: "Pro",
+            providerSnapshots: [ClaudeAPIService.providerSnapshot(from: cached)],
+            fetchedAt: now
+        )
+        let viewModel = UsageViewModel(
+            notificationService: MockNotificationService(),
+            defaults: testDefaults.defaults
+        )
+        guard !viewModel.isOffline else { return } // Offline always shows it.
+
+        #expect(!SyncAccessoryState(viewModel, now: now.addingTimeInterval(60)).needsAttention)
+        #expect(SyncAccessoryState(viewModel, now: now.addingTimeInterval(7 * 3_600)).needsAttention)
+        #expect(SyncAccessoryState(UsageViewModel(defaults: TestUserDefaults().defaults), now: now).needsAttention, "no Mac yet")
+    }
+
+    /// The Mac keeps sharing a failing provider's old limits beside current ones, and doesn't
+    /// say that it is failing.
+    @Test @MainActor func limitsAgeCoversTheOldestLimitsThatLookLive() {
+        func age(claudeHoursAgo: Double) -> String? {
+            let testDefaults = TestUserDefaults()
+            let now = Date()
+            let claude = Self.snapshot(
+                session: 20, reset: now.addingTimeInterval(3_600), fetchedAt: now.addingTimeInterval(-claudeHoursAgo * 3_600)
+            )
+            let codex = ProviderUsageSnapshot(
+                provider: .codex,
+                windows: [UsageWindow(utilization: 30, resetsAt: now.addingTimeInterval(86_400), windowType: .codexWeekly)],
+                fetchedAt: now
+            )
+            UsageSnapshotStore(defaults: testDefaults.defaults).save(
+                snapshot: claude,
+                planType: "Pro",
+                providerSnapshots: [ClaudeAPIService.providerSnapshot(from: claude), codex],
+                fetchedAt: claude.fetchedAt
+            )
+            let viewModel = UsageViewModel(notificationService: MockNotificationService(), defaults: testDefaults.defaults)
+            #expect(viewModel.availableProviderSnapshots.count == 2)
+            return viewModel.limitsAge(now: now)
+        }
+        // Offline, every provider says its own age.
+        guard !UsageViewModel(defaults: TestUserDefaults().defaults).isOffline else { return }
+        #expect(age(claudeHoursAgo: 5)?.contains("5") == true, "both look live: the older one")
+        #expect(age(claudeHoursAgo: 7) == "just now", "Claude says its own age by now")
     }
 
     @Test @MainActor func cachedPreThresholdSnapshotAlertsAfterRelaunch() async {

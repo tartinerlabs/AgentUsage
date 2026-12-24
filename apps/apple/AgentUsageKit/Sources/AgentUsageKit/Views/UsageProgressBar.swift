@@ -79,7 +79,7 @@ public struct UsageBarGaugeStyle: GaugeStyle {
 }
 
 /// A usage window's pace bar: the fill is what has been used, in the pace colour,
-/// over a lighter region and a tick showing how far through the window you are.
+/// with a tick showing how far through the window you are.
 ///
 /// A window with no elapsed value (no reset date, one-time credit) draws a plain
 /// fill with no tick. A window past its reset date (rolled over, or an expired
@@ -88,22 +88,18 @@ public struct PaceBar: View {
     let progress: Double
     let elapsed: Double?
     let tint: Color
-    let showsElapsedRegion: Bool
     let showsTickAtLimit: Bool
     let accentsFill: Bool
 
     /// - Parameters:
     ///   - tint: Overrides the pace colour of the fill (e.g. `.secondary` for a
     ///     neutral or stale glance). Ignored for a window past its reset.
-    ///   - showsElapsedRegion: Draw the tinted elapsed region. Glance surfaces
-    ///     (widgets, Live Activity) pass false and keep only the tick.
     ///   - showsTickAtLimit: Keep the elapsed tick once the fill is full.
     ///   - accentsFill: Put the fill in the widget accented group.
     public init(
         usage: UsageWindow,
         now: Date,
         tint: Color? = nil,
-        showsElapsedRegion: Bool = true,
         showsTickAtLimit: Bool = true,
         accentsFill: Bool = false
     ) {
@@ -116,7 +112,6 @@ public struct PaceBar: View {
             elapsed = nil
             self.tint = .secondary
         }
-        self.showsElapsedRegion = showsElapsedRegion
         self.showsTickAtLimit = showsTickAtLimit
         self.accentsFill = accentsFill
     }
@@ -129,7 +124,6 @@ public struct PaceBar: View {
             PaceBarGaugeStyle(
                 elapsed: elapsed,
                 tint: tint,
-                showsElapsedRegion: showsElapsedRegion,
                 showsTickAtLimit: showsTickAtLimit,
                 accentsFill: accentsFill
             )
@@ -137,32 +131,26 @@ public struct PaceBar: View {
     }
 }
 
-/// The pace bar's look: an 8-point track, the elapsed region at `tint` 30%
-/// opacity, the used fill in `tint`, and a 2-point elapsed tick in the primary
-/// colour that stays visible once the fill has passed it. Shapes only, as in
-/// `UsageBarGaugeStyle`.
+/// The pace bar's look: an 8-point track, the used fill in `tint`, and a 2-point elapsed
+/// tick in the primary colour that stays visible once the fill has passed it. Shapes only,
+/// as in `UsageBarGaugeStyle`.
 ///
-/// Glance surfaces pass `showsElapsedRegion: false` and `showsTickAtLimit: false`:
-/// no tinted elapsed region, and no tick once the bar is full. The defaults keep
-/// the in-app look.
+/// Widgets and the Live Activity pass `showsTickAtLimit: false`: no tick once the bar is full.
 public struct PaceBarGaugeStyle: GaugeStyle {
-    /// How far through the window you are, `0...1`, or nil for no elapsed region or tick.
+    /// How far through the window you are, `0...1`, or nil for no tick.
     let elapsed: Double?
     let tint: Color
-    let showsElapsedRegion: Bool
     let showsTickAtLimit: Bool
     let accentsFill: Bool
 
     public init(
         elapsed: Double?,
         tint: Color,
-        showsElapsedRegion: Bool = true,
         showsTickAtLimit: Bool = true,
         accentsFill: Bool = false
     ) {
         self.elapsed = elapsed.map { $0.isFinite ? min(max($0, 0), 1) : 0 }
         self.tint = tint
-        self.showsElapsedRegion = showsElapsedRegion
         self.showsTickAtLimit = showsTickAtLimit
         self.accentsFill = accentsFill
     }
@@ -178,11 +166,6 @@ public struct PaceBarGaugeStyle: GaugeStyle {
             ZStack {
                 RoundedRectangle(cornerRadius: 4)
                     .fill(Color.secondary.opacity(0.18))
-
-                if showsElapsedRegion, let elapsed {
-                    UsageBarFill(fraction: elapsed)
-                        .fill(tint.opacity(0.3))
-                }
 
                 UsageBarFill(fraction: configuration.value)
                     .fill(tint)

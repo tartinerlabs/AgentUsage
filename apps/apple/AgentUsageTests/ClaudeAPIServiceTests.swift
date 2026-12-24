@@ -132,18 +132,19 @@ struct ClaudeAPIServiceTests {
     }
 
     @Test(arguments: [
-        (clears: #""clears": ["five_hour", "seven_day"],"#, isWeekly: true),
-        (clears: #""clears": ["five_hour"],"#, isWeekly: false),
-        (clears: #""clears": ["seven_day_overage_included"],"#, isWeekly: false),
-        (clears: #""clears": null,"#, isWeekly: false),
-        (clears: "", isWeekly: false),
+        (clears: #""clears": ["five_hour", "seven_day"],"#, isWeekly: true, isSession: true),
+        (clears: #""clears": ["five_hour"],"#, isWeekly: false, isSession: true),
+        (clears: #""clears": ["seven_day_overage_included"],"#, isWeekly: false, isSession: false),
+        (clears: #""clears": null,"#, isWeekly: false, isSession: false),
+        (clears: "", isWeekly: false, isSession: false),
     ])
-    func bankedResetSaysWhetherItRefillsTheWeeklyLimit(clears: String, isWeekly: Bool) throws {
+    func bankedResetSaysWhichLimitsItRefills(clears: String, isWeekly: Bool, isSession: Bool) throws {
         let grant = Self.launchGrant.replacingOccurrences(of: #""clears": ["five_hour", "seven_day"],"#, with: clears)
         let credits = try #require(try bankedResets(grant))
         #expect(credits.expirations.count == 1)
         #expect(credits.weeklyExpirations == (isWeekly ? credits.expirations : []))
-        #expect(credits.removingExpired(at: Self.now)?.weeklyExpirations == credits.weeklyExpirations)
+        #expect(credits.sessionExpirations == (isSession ? credits.expirations : []))
+        #expect(credits.removingExpired(at: Self.now) == credits)
     }
 
     @Test func weeklyResetsAreSoonestFirstAndDropOff() throws {
@@ -160,6 +161,7 @@ struct ClaudeAPIServiceTests {
         let credits = try JSONDecoder().decode(RateLimitResetCredits.self, from: saved)
         #expect(credits.expirations.count == 1)
         #expect(credits.weeklyExpirations.isEmpty)
+        #expect(credits.sessionExpirations.isEmpty)
     }
 
     @Test func spentPausedAndExpiredGrantsBankNothing() throws {

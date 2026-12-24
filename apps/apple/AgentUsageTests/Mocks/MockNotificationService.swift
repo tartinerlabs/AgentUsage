@@ -14,13 +14,11 @@ actor MockNotificationService: NotificationServiceProtocol {
     /// Configurable permission state
     var hasPermission = true
     var currentPermissionState: NotificationPermissionState = .authorized
-    var testNotificationResult: NotificationTestResult = .sent
 
     /// Track notification requests
     private(set) var permissionRequestCount = 0
     private(set) var permissionCheckCount = 0
     private(set) var thresholdCheckCount = 0
-    private(set) var testNotificationCount = 0
 
     /// Track threshold crossing calls
     private(set) var lastOldSnapshot: ProviderUsageSnapshot?
@@ -64,11 +62,6 @@ actor MockNotificationService: NotificationServiceProtocol {
         resetCancelCount += 1
     }
 
-    func sendTestNotification() async -> NotificationTestResult {
-        testNotificationCount += 1
-        return testNotificationResult
-    }
-
     func configurePermission(
         state: NotificationPermissionState,
         grantsPermission: Bool
@@ -81,11 +74,9 @@ actor MockNotificationService: NotificationServiceProtocol {
     func reset() {
         hasPermission = true
         currentPermissionState = .authorized
-        testNotificationResult = .sent
         permissionRequestCount = 0
         permissionCheckCount = 0
         thresholdCheckCount = 0
-        testNotificationCount = 0
         resetArmCount = 0
         resetCancelCount = 0
         lastOldSnapshot = nil

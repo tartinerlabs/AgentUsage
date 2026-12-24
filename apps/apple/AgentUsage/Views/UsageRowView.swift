@@ -6,77 +6,144 @@
 import SwiftUI
 import AgentUsageKit
 
-/// One rate window: the name and value, the pace bar, then the pace symbol and
-/// words with the reset time. Locked windows, windows waiting for an update
-/// after a reset, and expired one-time allowances are neutral grey, never a pace
-/// colour.
+/// One rate window: its name and value, the pace bar with a marker for the time elapsed, then
+/// the pace symbol and words with the reset time. One design for every overview and each
+/// provider's page. Locked windows, windows waiting for an update after a reset, and expired
+/// one-time allowances are neutral grey, never a pace colour.
 struct UsageRowView: View {
+    /// How much of the row shares a line. Each falls back to the next narrower one.
+    enum Layout {
+        /// Name, bar, value, pace and reset on one line, for the Mac window.
+        case oneLine
+        /// Name, bar and value, then pace and reset, for the popover.
+        case twoLines
+        /// Name and value, the bar, then pace and reset.
+        case stacked
+    }
+
     let title: String
     let usage: UsageWindow
+    /// Named to VoiceOver where rows of several providers share a screen.
+    var provider: Provider?
     var now: Date = Date()
     var showExtraUsage: Bool = true
     var isCurrent: Bool = true
-    #if os(macOS)
-    var showsElapsedRegion = true
-    #else
-    private let showsElapsedRegion = false
-    #endif
-    /// No longer drawn: the pace symbol in the status line replaces the dot.
-    /// Kept only because the redesign spec previews still pass it.
-    var showStatusDot: Bool = false
+    var layout = Layout.stacked
+    /// Whether a reset under 24 hours away says how long that is.
+    var showsCountdown = true
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title)
-                    .font(.subheadline)
-                Spacer()
-                if let valueText {
-                    Text(valueText)
-                        .font(.headline)
-                        .monospacedDigit()
-                        .foregroundStyle(isNeutral ? .secondary : .primary)
+        Group {
+            switch layout {
+            case .oneLine:
+                ViewThatFits(in: .horizontal) {
+                    oneLine
+                    twoLines
+                    stacked
                 }
+            case .twoLines:
+                ViewThatFits(in: .horizontal) {
+                    twoLines
+                    stacked
+                }
+            case .stacked:
+                stacked
             }
-
-            Group {
-                if isNeutral {
-                    // An empty grey bar with no elapsed tick: the stored percentage
-                    // belongs to a period that has ended, or the window is locked.
-                    Gauge(value: 0) { Text(title) }
-                        .gaugeStyle(AgentUsageKit.PaceBarGaugeStyle(elapsed: nil, tint: .secondary))
-                } else {
-                    PaceBar(
-                        usage: usage,
-                        now: now,
-                        tint: isCurrent ? nil : .secondary,
-                        showsElapsedRegion: showsElapsedRegion
-                    )
-                    .help("The marker shows how much of the limit period has elapsed.")
-                }
-            }
-            .accessibilityHidden(true) // The bar is decorative; the text carries it.
-
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 4) {
-                    statusLabel
-                    Spacer()
-                    resetText
-                }
-                .lineLimit(1)
-                VStack(alignment: .leading, spacing: 2) {
-                    statusLabel
-                    resetText
-                }
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
         }
         // MARK: - Accessibility
-        .accessibilityElement(children: .combine)
+        // Not `.combine`: the checkmark symbol would make every healthy limit "Selected".
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
         .accessibilityValue(accessibilityValue)
-        .accessibilityHint(resetClockText)
+    }
+
+    // MARK: - Layouts
+
+    private var oneLine: some View {
+        HStack(spacing: 14) {
+            Text(title).fixedSize().frame(minWidth: 60, alignment: .leading)
+            bar.frame(minWidth: 110)
+            value.fixedSize().frame(minWidth: 42, alignment: .trailing)
+            if isNeutral {
+                // No reset time to line up, so the words take both columns.
+                statusLabel.fixedSize().frame(minWidth: 330, alignment: .leading)
+            } else {
+                statusLabel.fixedSize().frame(minWidth: 178, alignment: .leading)
+                // Fits "Expires Wed 10:44 AM", so 12-hour times keep the columns lined up.
+                resetText.fixedSize().frame(minWidth: 138, alignment: .trailing)
+            }
+        }
+    }
+
+    /// The bar takes all the width a short name leaves in the popover, so a longer name does
+    /// not fit and stacks, and every bar here starts at the same place.
+    private var twoLines: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 10) {
+                Text(title).fixedSize().frame(minWidth: 52, alignment: .leading)
+                bar.frame(minWidth: 216)
+                value.fixedSize().frame(minWidth: 38, alignment: .trailing)
+            }
+            statusLine
+        }
+    }
+
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title)
+                    Spacer()
+                    value
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                    value
+                }
+            }
+            bar
+            statusLine
+        }
+    }
+
+    // MARK: - Parts
+
+    private var value: some View {
+        Text(valueText)
+            .font(.headline)
+            .monospacedDigit()
+            .foregroundStyle(isNeutral ? .secondary : .primary)
+    }
+
+    private var bar: some View {
+        Group {
+            if isNeutral {
+                // An empty grey bar with no elapsed tick: the stored percentage
+                // belongs to a period that has ended, or the window is locked.
+                Gauge(value: 0) { Text(title) }
+                    .gaugeStyle(AgentUsageKit.PaceBarGaugeStyle(elapsed: nil, tint: .secondary))
+            } else {
+                PaceBar(usage: usage, now: now, tint: isCurrent ? nil : .secondary)
+                    .help("The marker shows how much of the limit period has elapsed.")
+            }
+        }
+        .accessibilityHidden(true) // The bar is decorative; the text carries it.
+    }
+
+    private var statusLine: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 4) {
+                statusLabel
+                Spacer()
+                resetText
+            }
+            .lineLimit(1)
+            VStack(alignment: .leading, spacing: 2) {
+                statusLabel
+                resetText
+            }
+        }
+        .font(.caption)
     }
 
     // MARK: - Status line
@@ -98,6 +165,7 @@ struct UsageRowView: View {
                 Text(statusWords)
             }
         }
+        .foregroundStyle(.secondary)
     }
 
     /// "Resets 4:52 pm", with the system countdown ("in 2 hr, 5 min") appended
@@ -105,13 +173,16 @@ struct UsageRowView: View {
     @ViewBuilder
     private var resetText: some View {
         if !isNeutral {
-            if usage.showsResetCountdown(at: now) {
-                // Hours and minutes from the caller's clock, not the live
-                // `.relative` style, which ticks in seconds under an hour.
-                Text("\(resetClockText), in \((now..<max(now, usage.resetsAt)).formatted(.components(style: .abbreviated, fields: [.hour, .minute])))")
-            } else {
-                Text(resetClockText)
+            Group {
+                if showsCountdown, usage.showsResetCountdown(at: now) {
+                    // Hours and minutes from the caller's clock, not the live
+                    // `.relative` style, which ticks in seconds under an hour.
+                    Text("\(resetClockText), in \((now..<max(now, usage.resetsAt)).formatted(.components(style: .abbreviated, fields: [.hour, .minute])))")
+                } else {
+                    Text(resetClockText)
+                }
             }
+            .foregroundStyle(.secondary)
         }
     }
 
@@ -144,9 +215,9 @@ struct UsageRowView: View {
         showExtraUsage && usage.isUsingExtraUsage
     }
 
-    /// "Limit reached, +12% extra" past the plan limit; otherwise the pace words.
+    /// "Runs out about 10:29", "Limit reached, +12% extra" past the plan limit, or the pace words.
     private var statusWords: String {
-        let words = usage.paceLabel(at: now) ?? ""
+        let words = usage.runOutText(at: now, approximate: true) ?? usage.paceLabel(at: now) ?? ""
         return showsExtra ? "\(words), +\(usage.extraUsagePercent)% extra" : words
     }
 
@@ -154,10 +225,9 @@ struct UsageRowView: View {
         usage.resetClockText(at: now)
     }
 
-    /// "82%", "$112 of $250" for a dollar budget, "–" while waiting, nil when locked.
-    private var valueText: String? {
-        if isLocked { return nil }
-        if hasRolledOver || hasExpired { return "–" }
+    /// "82%", "$112 of $250" for a dollar budget, "–" while locked, waiting or expired.
+    private var valueText: String {
+        if isNeutral { return "–" }
         if let budget = usage.budget {
             return "\(budget.formattedUsed) of \(budget.formattedLimit)"
         }
@@ -168,26 +238,48 @@ struct UsageRowView: View {
     // MARK: - Accessibility Helpers
 
     private var accessibilityLabel: String {
-        "\(title) usage"
+        [provider?.displayName, "\(title) usage"].compactMap(\.self).joined(separator: ", ")
     }
 
-    private var accessibilityValue: String {
+    var accessibilityValue: String {
         if isLocked { return "locked" }
-        if hasRolledOver { return "waiting for update" }
-        if hasExpired { return "expired" }
-        var parts = [usage.budget == nil ? "\(usage.percentUsed) percent used" : "\(valueText ?? "") used"]
+        if hasRolledOver { return "\(resetClockText), waiting for update" }
+        if hasExpired { return resetClockText }
+        var parts = [usage.budget == nil ? "\(usage.percentUsed) percent used" : "\(valueText) used"]
         if !isCurrent { parts.append("last reported") }
         if let elapsed = usage.elapsedFraction(at: now) {
             parts.append("\(Int((elapsed * 100).rounded())) percent of the time elapsed")
         }
-        if showsExtra {
-            parts.append("\(usage.extraUsagePercent) percent extra usage")
-        }
-        if isCurrent, let words = usage.paceLabel(at: now) {
-            parts.append(words)
-        }
+        if isCurrent { parts.append(statusWords) }
+        parts.append(resetClockText)
         return parts.joined(separator: ", ")
     }
+}
+
+#Preview("Layouts") {
+    let now = Date()
+    func window(_ utilization: Double, resetIn: TimeInterval, _ type: UsageWindowType, lockedReason: String? = nil) -> UsageWindow {
+        UsageWindow(utilization: utilization, resetsAt: now.addingTimeInterval(resetIn), windowType: type)
+            .with(lockedReason: lockedReason)
+    }
+    let windows = [
+        window(82, resetIn: 86_400 * 5, .opus),
+        window(112, resetIn: 52 * 60, .session),
+        window(12, resetIn: 86_400 * 3, .design),
+        window(0, resetIn: 86_400 * 3, .fable, lockedReason: "not_in_plan"),
+        window(60, resetIn: -600, .codexFiveHour),
+    ]
+    return VStack(alignment: .leading, spacing: 24) {
+        VStack(spacing: 12) {
+            ForEach(windows, id: \.windowID) { UsageRowView(title: $0.shortLimitName, usage: $0, now: now, layout: .twoLines, showsCountdown: false) }
+        }
+        .frame(width: 328)
+        VStack(spacing: 12) {
+            ForEach(windows, id: \.windowID) { UsageRowView(title: $0.shortLimitName, usage: $0, now: now, layout: .oneLine, showsCountdown: false) }
+        }
+        .frame(width: 640)
+    }
+    .padding()
 }
 
 #Preview {

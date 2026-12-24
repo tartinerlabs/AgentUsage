@@ -89,8 +89,9 @@ extension UsageCalculations {
     /// Picks the verdict from every provider's live windows.
     ///
     /// One-time credits count as live but are never ranked.
-    /// A reached limit outranks everything; among several, the one that resets
-    /// last wins, since it blocks longest. Otherwise the earliest projected
+    /// A reached limit outranks everything; among several, the plan's own come before
+    /// a single model's, then the one that resets last wins, since it blocks longest.
+    /// Otherwise the earliest projected
     /// run-out wins. Canonical `Provider` order, then the snapshot's window order,
     /// breaks ties. Deliberately not `UsageActivitySelection.mostUrgent`, which
     /// ranks by the threshold-based `UsageStatus`.
@@ -111,7 +112,11 @@ extension UsageCalculations {
                 guard !window.isOneTime else { continue }
                 switch window.pace(at: now) {
                 case .limitReached:
-                    if window.resetsAt > (limit?.window.resetsAt ?? .distantPast) {
+                    let isPlans = window.sideLimitName == nil
+                    let limitIsPlans = limit.map { $0.window.sideLimitName == nil } ?? false
+                    if isPlans == limitIsPlans
+                        ? window.resetsAt > (limit?.window.resetsAt ?? .distantPast)
+                        : isPlans || limit == nil {
                         limit = (snapshot.provider, window)
                     }
                 case .runsOutEarly:
@@ -130,32 +135,5 @@ extension UsageCalculations {
             return .runsOutEarly(provider: earliest.provider, window: earliest.window, runOut: earliest.runOut)
         }
         return hasLiveWindow ? .allClear : .noData
-    }
-
-    /// The live window a one-line provider summary shows: the most severe pace
-    /// (limit reached, then runs out early, then on track), then the highest
-    /// utilization, then the sooner reset. One-time credits rank below every
-    /// recurring window. nil when no window is live.
-    public static func tightestWindow(
-        in snapshot: ProviderUsageSnapshot,
-        asOf now: Date = Date()
-    ) -> UsageWindow? {
-        snapshot.liveWindows(now: now).max { lhs, rhs in
-            if lhs.isOneTime != rhs.isOneTime { return lhs.isOneTime }
-            let lhsSeverity = paceSeverity(lhs.pace(at: now))
-            let rhsSeverity = paceSeverity(rhs.pace(at: now))
-            if lhsSeverity != rhsSeverity { return lhsSeverity < rhsSeverity }
-            if lhs.utilization != rhs.utilization { return lhs.utilization < rhs.utilization }
-            return lhs.resetsAt > rhs.resetsAt
-        }
-    }
-
-    private static func paceSeverity(_ pace: Pace?) -> Int {
-        switch pace {
-        case .limitReached: 3
-        case .runsOutEarly: 2
-        case .onTrack: 1
-        case nil: 0
-        }
     }
 }

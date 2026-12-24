@@ -7,10 +7,9 @@
 //  one control you reach for on the right).
 //
 //  iOS never fetches provider usage itself — every number on screen is whatever
-//  the Mac last published over CloudKit — so how old that snapshot is decides
-//  whether anything else can be trusted. It therefore sits on every tab. It stays
-//  neutral while sync is healthy and turns orange only when the data is stale,
-//  the device is offline, or there's no Mac to sync from.
+//  the Mac last published over CloudKit — so an old snapshot means nothing else
+//  can be trusted. It therefore appears on every tab, but only while the data is
+//  stale, the device is offline, or there's no Mac to sync from.
 //
 
 #if os(iOS)
@@ -19,7 +18,25 @@ import SwiftUI
 
 /// What the accessory is saying. Derived from `appConnectionStatus`, the network,
 /// and snapshot age so it reuses the Settings wording rather than inventing more.
-private enum SyncAccessoryState: Equatable {
+enum SyncAccessoryState: Equatable {
+    init(_ viewModel: UsageViewModel, now: Date) {
+        let syncedAt = viewModel.lastSyncedAt
+        switch viewModel.appConnectionStatus {
+        case _ where viewModel.isLoading || viewModel.isRefreshingContinuitySync, .checking:
+            self = .checking
+        case _ where viewModel.isOffline:
+            self = .offline(syncedAt)
+        case .revoked, .waitingForMac, .needsSetup:
+            self = .noMac(title: viewModel.appConnectionStatus.title)
+        case .linked, .syncedFromMac, .waitingForDevices:
+            guard let syncedAt else {
+                self = .noMac(title: viewModel.appConnectionStatus.title)
+                return
+            }
+            self = now.timeIntervalSince(syncedAt) > Constants.syncFallbackThreshold ? .stale(syncedAt) : .synced(syncedAt)
+        }
+    }
+
     case synced(Date)
     case stale(Date)
     case offline(Date?)
@@ -79,7 +96,7 @@ struct SyncStatusTabAccessory: View {
         // Ages are minute-granularity; the timeline also re-reads `lastSyncedAt`,
         // which lives in UserDefaults rather than observable state.
         TimelineView(.periodic(from: .now, by: 60)) { context in
-            let state = state(now: context.date)
+            let state = SyncAccessoryState(viewModel, now: context.date)
             HStack(spacing: placement == .inline ? 8 : 12) {
                 Button(action: onOpenSyncSettings) {
                     statusLabel(state, now: context.date)
@@ -96,33 +113,9 @@ struct SyncStatusTabAccessory: View {
             .padding(.horizontal, placement == .inline ? 12 : 16)
             .frame(maxHeight: .infinity)
         }
-        .onDisappear { feedbackTask?.cancel() }
     }
 
     // MARK: Status
-
-    private func state(now: Date) -> SyncAccessoryState {
-        if viewModel.isLoading || viewModel.isRefreshingContinuitySync {
-            return .checking
-        }
-        switch viewModel.appConnectionStatus {
-        case .revoked, .waitingForMac, .needsSetup:
-            if viewModel.isOffline { return .offline(viewModel.lastSyncedAt) }
-            return .noMac(title: viewModel.appConnectionStatus.title)
-        case .checking:
-            return .checking
-        case .linked, .syncedFromMac, .waitingForDevices:
-            break
-        }
-        if viewModel.isOffline { return .offline(viewModel.lastSyncedAt) }
-        guard let syncedAt = viewModel.lastSyncedAt else {
-            return .noMac(title: viewModel.appConnectionStatus.title)
-        }
-        if now.timeIntervalSince(syncedAt) > Constants.syncFallbackThreshold {
-            return .stale(syncedAt)
-        }
-        return .synced(syncedAt)
-    }
 
     @ViewBuilder
     private func statusLabel(_ state: SyncAccessoryState, now: Date) -> some View {
@@ -200,7 +193,8 @@ struct SyncStatusTabAccessory: View {
         feedbackTask?.cancel()
         feedback = nil
         feedbackTask = Task {
-            let outcome = await viewModel.refresh(force: true)
+            // In its own task, so a second tap cancels the note below and never the refresh.
+            let outcome = await Task { await viewModel.refresh(force: true) }.value
             guard !Task.isCancelled else { return }
             // `.failed` also covers "the Mac's snapshot is older than the fallback
             // threshold", so compare fetch times rather than trusting the outcome alone.

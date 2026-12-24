@@ -285,6 +285,32 @@ public struct UsageWindow: Sendable, Codable, Identifiable {
         return displayName
     }
 
+    /// `limitName` where a provider heading gives the context: "Week" and "Fable"
+    /// rather than "Week, all models" and "Week, Fable".
+    public var shortLimitName: String {
+        switch windowType {
+        case .opus: "Week"
+        case .sonnet, .design, .fable: displayName
+        default: limitName
+        }
+    }
+
+    /// The name of a limit beside the plan's own session, week or month: "Fable",
+    /// "GPT-5.3-Codex-Spark" or "Usage credit". Reaching one does not stop the provider, so
+    /// wherever a provider's name alone would say that, this goes with it. nil for the plan's own.
+    public var sideLimitName: String? {
+        if let model = scope?.model { return model }
+        switch windowType {
+        case .sonnet, .design, .fable:
+            return displayName
+        // Grok's month, and a Codex plan limit of an unusual length, are the plan's own.
+        case .custom where windowID.rawValue != "grok.monthly" && !windowID.rawValue.hasPrefix("codex-custom-"):
+            return displayName.hasSuffix(" limit") ? String(displayName.dropLast(" limit".count)) : displayName
+        default:
+            return nil
+        }
+    }
+
     /// The spec name for a standard window length, within 5%.
     private static func periodName(for duration: TimeInterval) -> String? {
         let hour: TimeInterval = 60 * 60
@@ -686,6 +712,8 @@ public struct RateLimitResetCredits: Sendable, Codable, Equatable {
     /// Those of `expirations` whose reset refills Claude's weekly limit for all models, soonest
     /// first. Empty when that is not known, as for resets added by hand, and for Codex.
     public let weeklyExpirations: [Date]
+    /// The same for Claude's 5-hour session limit.
+    public let sessionExpirations: [Date]
     /// Claude grant labels (e.g. "Claude Opus 5.5 launch: one usage-limit reset…"), one per live grant.
     public let grantLabels: [String]
     /// Claude `cooldown_until`: a banked reset can't be used again before this time.
@@ -701,6 +729,7 @@ public struct RateLimitResetCredits: Sendable, Codable, Equatable {
         availableCount: Int,
         expirations: [Date] = [],
         weeklyExpirations: [Date] = [],
+        sessionExpirations: [Date] = [],
         grantLabels: [String] = [],
         cooldownUntil: Date? = nil,
         checkedAt: Date? = nil,
@@ -709,6 +738,7 @@ public struct RateLimitResetCredits: Sendable, Codable, Equatable {
         self.availableCount = availableCount
         self.expirations = expirations
         self.weeklyExpirations = weeklyExpirations
+        self.sessionExpirations = sessionExpirations
         self.grantLabels = grantLabels
         self.cooldownUntil = cooldownUntil
         self.checkedAt = checkedAt
@@ -719,6 +749,7 @@ public struct RateLimitResetCredits: Sendable, Codable, Equatable {
         case availableCount
         case expirations
         case weeklyExpirations
+        case sessionExpirations
         case grantLabels
         case cooldownUntil
         case checkedAt
@@ -730,6 +761,7 @@ public struct RateLimitResetCredits: Sendable, Codable, Equatable {
         availableCount = try container.decode(Int.self, forKey: .availableCount)
         expirations = try container.decodeIfPresent([Date].self, forKey: .expirations) ?? []
         weeklyExpirations = try container.decodeIfPresent([Date].self, forKey: .weeklyExpirations) ?? []
+        sessionExpirations = try container.decodeIfPresent([Date].self, forKey: .sessionExpirations) ?? []
         grantLabels = try container.decodeIfPresent([String].self, forKey: .grantLabels) ?? []
         cooldownUntil = try container.decodeIfPresent(Date.self, forKey: .cooldownUntil)
         checkedAt = try container.decodeIfPresent(Date.self, forKey: .checkedAt)
@@ -751,6 +783,7 @@ public struct RateLimitResetCredits: Sendable, Codable, Equatable {
             availableCount: count,
             expirations: live,
             weeklyExpirations: weeklyExpirations.filter { $0 > now },
+            sessionExpirations: sessionExpirations.filter { $0 > now },
             grantLabels: grantLabels,
             cooldownUntil: cooldownUntil,
             checkedAt: checkedAt,

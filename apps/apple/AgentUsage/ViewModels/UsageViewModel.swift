@@ -378,7 +378,7 @@ final class UsageViewModel {
     }
 
     private(set) var notificationPermissionState: NotificationPermissionState = .notDetermined
-    private(set) var notificationTestResult: NotificationTestResult?
+    private(set) var notificationSettings: NotificationSettings
 
     #if os(macOS)
     /// Pinnable providers in `availableProviders` order (newest local session first),
@@ -710,6 +710,7 @@ final class UsageViewModel {
         self.showExtraUsageIndicators = defaults.object(forKey: "showExtraUsageIndicators") as? Bool ?? true
         self.appConnectionRevoked = defaults.bool(forKey: Constants.continuitySyncRevokedKey)
         self.notificationsEnabled = defaults.bool(forKey: "notificationsEnabled")
+        self.notificationSettings = .load(defaults: defaults)
         self.rateLimitedUntil = Self.loadRateLimitedUntil(from: defaults)
         self.usageSource = defaults.string(forKey: Self.usageSourceKey)
             .flatMap(UsageSourceSelection.init(rawValue:)) ?? .allMacs
@@ -745,6 +746,7 @@ final class UsageViewModel {
         self.isProUnlocked = widgetStorage.isProUnlocked
         self.appConnectionRevoked = defaults.bool(forKey: Constants.continuitySyncRevokedKey)
         self.notificationsEnabled = defaults.bool(forKey: "notificationsEnabled")
+        self.notificationSettings = .load(defaults: defaults)
         self.rateLimitedUntil = Self.loadRateLimitedUntil(from: defaults)
         self.usageSource = defaults.string(forKey: Self.usageSourceKey)
             .flatMap(UsageSourceSelection.init(rawValue:)) ?? .allMacs
@@ -988,7 +990,6 @@ final class UsageViewModel {
     func setNotificationsEnabled(_ enabled: Bool) async {
         // Report the state that results: a denied permission leaves alerts off.
         defer { Analytics.capture(.settingChanged, ["setting": "usage_alerts", "value": notificationsEnabled]) }
-        notificationTestResult = nil
         guard enabled else {
             notificationsEnabled = false
             await notificationService.cancelResetNotifications()
@@ -1027,25 +1028,25 @@ final class UsageViewModel {
         }
     }
 
-    func sendTestNotification() async {
-        notificationTestResult = await notificationService.sendTestNotification()
-        await refreshNotificationPermissionState()
-    }
-
-    func clearNotificationTestResult() {
-        notificationTestResult = nil
+    /// Where alerts start for one limit. A level the limit has already passed stays silent
+    /// until its next period.
+    func setAlertLevel(_ level: AlertLevel, for window: UsageWindowID, of provider: Provider) async {
+        Analytics.capture(.settingChanged, ["setting": "alert_level", "value": level.rawValue])
+        notificationSettings[provider, window] = level
+        notificationSettings.save(defaults: defaults)
+        await armResetNotifications()
     }
 
     func setNotifyOnReset(_ enabled: Bool) async {
         Analytics.capture(.settingChanged, ["setting": "reset_alerts", "value": enabled])
-        var settings = NotificationSettings.load(defaults: defaults)
-        settings.notifyOnReset = enabled
-        settings.save(defaults: defaults)
-        if enabled {
-            await armResetNotifications()
-        } else {
-            await notificationService.cancelResetNotifications()
-        }
+        notificationSettings.notifyOnReset = enabled
+        notificationSettings.save(defaults: defaults)
+        await armResetNotifications()
+    }
+
+    func setNotifyExtraUsage(_ enabled: Bool) {
+        notificationSettings.notifyExtraUsage = enabled
+        notificationSettings.save(defaults: defaults)
     }
 
     private func checkUsageNotifications(
@@ -1571,11 +1572,6 @@ extension UsageViewModel {
         case .last30Days: return detail.last30Days.tokens.totalTokens
         case .last7Days, .last90Days, .last180Days, .lastYear: return nil
         }
-    }
-
-    /// Token cost across every Spend provider over `period` (30 days at most).
-    func totalSpend(for period: UsagePeriod) -> Double {
-        spendProviders.compactMap { spendCost(for: $0, period: period) }.reduce(0, +)
     }
 
     /// Daily token cost across every Spend provider, oldest first, for the last

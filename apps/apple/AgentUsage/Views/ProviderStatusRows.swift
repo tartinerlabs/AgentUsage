@@ -2,9 +2,8 @@
 //  ProviderStatusRows.swift
 //  AgentUsage
 //
-//  Rows that sit beside the pace rows: the neutral freshness caption, the
-//  extra-usage meter, and name-and-value rows such as banked limit resets and
-//  Codex credits. One design for every surface that shows a provider.
+//  Rows that sit beside the limit rows: the neutral freshness caption and the
+//  extra-usage meter. One design for every surface that shows a provider.
 //
 
 import SwiftUI
@@ -165,6 +164,11 @@ struct ExtraUsageRow: View {
 }
 
 extension ProviderUsageSnapshot {
+    /// A limit is past 100% and what is used now is billed.
+    nonisolated var isBillingExtraUsage: Bool {
+        extraUsage != nil && windows.contains(where: \.isUsingExtraUsage)
+    }
+
     /// When the extra-usage cap starts again: the end of the billing cycle for
     /// providers whose on-demand spend follows one. Claude reports no reset
     /// date for its monthly limit, so it gets nil.
@@ -175,49 +179,6 @@ extension ProviderUsageSnapshot {
         default:
             nil
         }
-    }
-}
-
-// MARK: - Name and value
-
-/// A name and value with no bar ("Limit resets", "Credits"), in the pace rows'
-/// type styles, with an optional neutral caption.
-struct UsageValueRow: View {
-    let name: String
-    let value: String
-    var note: String?
-    var noteSymbol = "clock"
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(name)
-                    .font(.subheadline)
-                Spacer()
-                Text(value)
-                    .font(.headline)
-                    .monospacedDigit()
-            }
-            if let note {
-                // An HStack, so a List row does not indent it as a row icon.
-                HStack(spacing: 4) {
-                    Image(systemName: noteSymbol)
-                    Text(note)
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-extension RateLimitResetCredits {
-    /// "1 expires Fri 9 am": how many banked resets lapse first, and when.
-    nonisolated func expiryNote(now: Date) -> String? {
-        guard let soonest = soonestExpiration else { return nil }
-        let count = expirations.filter { $0 == soonest }.count
-        return "\(count) \(count == 1 ? "expires" : "expire") \(UsageWindow.resetClockLabel(for: soonest, now: now))"
     }
 }
 
@@ -235,8 +196,6 @@ extension RateLimitResetCredits {
             extraUsage: ExtraUsageCost(used: 12.40, limit: 50, currencyCode: "USD"),
             capResetsAt: now.addingTimeInterval(1_900_000)
         )
-        UsageValueRow(name: "Limit resets", value: "2 available", note: "1 expires Fri 9 am")
-        UsageValueRow(name: "Credits", value: "1,250 available")
     }
     .padding()
     .frame(width: 340)

@@ -140,20 +140,16 @@ struct ProviderDetailView: View {
             } header: {
                 Text("Limits")
             } footer: {
-                #if os(macOS)
-                if !usage.windows.isEmpty {
-                    Text("The bar is what you have used. The lighter region is how far through the window you are.")
-                }
-                #else
                 VStack(alignment: .leading, spacing: 6) {
                     if !usage.windows.isEmpty {
                         Text("The bar shows usage. The marker shows how much time has elapsed.")
                     }
+                    #if os(iOS)
                     if provider == .claude, let note = Self.bankedResetsUpdateNote(in: viewModel) {
                         Text(note)
                     }
+                    #endif
                 }
-                #endif
             }
         }
     }

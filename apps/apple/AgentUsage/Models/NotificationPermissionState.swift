@@ -16,7 +16,7 @@ nonisolated enum NotificationPermissionState: Equatable, Sendable {
     }
 }
 
-/// Result of sending the synthetic notification used by Settings diagnostics.
+/// Result of the test notification that iOS Debug builds send for `--diagnose-test-notification`.
 nonisolated enum NotificationTestResult: Equatable, Sendable {
     case sent
     case permissionDenied
