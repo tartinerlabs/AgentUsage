@@ -219,8 +219,10 @@ kept for a future direct-distribution build. Signing and notarisation were
 removed from it because Xcode Cloud now notarises; `release.yml` still references
 the deleted steps and must be rewritten to start from the notarised zip before
 it is re-enabled. CI, archiving, and distribution run on Xcode
-Cloud, configured in App Store Connect: PR Validation (pull requests to `main`),
-TestFlight (pushes to `main`, Internal group only), and Production (`v*` tags:
+Cloud, configured in App Store Connect: PR Validation (pull requests to `main`; turned
+off since 24 December 2026, so no tests run on pull requests), Main → App Store Connect
+(pushes to `main`; builds can go to TestFlight and App Review, and a post-action delivers
+each one to the Internal group), and Production (`v*` tags:
 external TestFlight group on both platforms, plus a Notarize post-action on the
 macOS archive; download the notarised app from the build's Artifacts). External
 testing lives only on Production so that ordinary merges don't spend Beta App
@@ -258,10 +260,10 @@ test actions must use scheme settings (or explicitly select `DebugCloud`).
 
 **The shared scheme’s default test plan is unit tests only**
 (`AgentUsage.xctestplan`). Xcode Cloud “Use Scheme Settings” follows that plan,
-so PR Validation can be marked Required to Pass once macOS is green. UI tests
-live in `AgentUsageUI.xctestplan` — run them locally (and optionally point the
+and so does PR Validation if it is turned back on. UI tests live in
+`AgentUsageUI.xctestplan` — run them locally (and optionally point the
 iOS Cloud test action at that plan). A menu bar extra is not a reliable Cloud
 macOS UI destination. Much of the unit suite is `#if os(macOS)` (credentials,
-Codex/OpenCode log sources). Still run
+Codex/OpenCode log sources). While PR Validation is off nothing else runs the tests, so run
 `xcodebuild -project apps/apple/AgentUsage.xcodeproj -scheme AgentUsage test` locally
 before merging macOS changes.
