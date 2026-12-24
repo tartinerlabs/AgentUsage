@@ -58,7 +58,9 @@ final class ClaudeLoginRenewalService {
     /// out. The options leave out the user's hooks, plugins and MCP servers, and keep no session.
     ///
     /// `findResets`: only the usage screen looks up banked resets; `-p /usage` leaves them out.
-    /// Closing it stops Claude Code, so it must only run while the login is far from expiring.
+    /// Closing it stops Claude Code, so it must only run while the login is far from expiring. The
+    /// Mac can still sleep past that, so it never closes Claude Code while that holds the lock it
+    /// takes to renew. A crash can leave that lock behind, hence the look at its age and owner.
     /// Never have it press a key: that screen can use a reset, and the question Claude Code asks
     /// about a new folder is the user's to answer. Hence a folder they already trust, outside
     /// the ones macOS asks about, and without that folder's own settings, which can change the
@@ -84,6 +86,7 @@ final class ClaudeLoginRenewalService {
         set settings {{\"disableRemoteControl\":true,\"remoteControlAtStartup\":false}}
         set trusted {.projects // {} | to_entries[] | select(.value.hasTrustDialogAccepted).key}
         set resets {.cachedUsageUtilization | select(.fetchedAtMs > $t).utilization.cedar_ember // empty | {grants, cooldown_until}}
+        set lock $env(HOME)/.claude/.oauth_refresh.lock
         set picked 0
         foreach folder [split [exec jq -r $trusted $state] \\n] {
           if {[regexp {/(Desktop|Documents|Downloads|Mobile Documents|CloudStorage)(/|$)|^/Volumes/} $folder]} continue
@@ -93,19 +96,34 @@ final class ClaudeLoginRenewalService {
           }
         }
         if {!$picked} {error {no trusted folder}}
-        set began [clock seconds]
-        spawn $env(HOME)/.local/bin/claude /usage --safe-mode --setting-sources user --settings $settings
-        while {[clock seconds] - $began < 30} {
-          expect -timeout 1 eof break
-          if {![catch {exec jq -ce --argjson t $since $resets $state} found]} {
-            puts $found
-            break
-          }
+        proc second {} {
+          global awake last ended
+          expect -timeout 1 eof {set ended 1}
+          incr awake
+          if {abs([clock seconds] - $last) > 10} {set awake 0}
+          set last [clock seconds]
         }
-        # The Mac slept, so the login may be renewing now. Let that finish.
-        if {[clock seconds] - $began > 60} {catch {expect -timeout 180 eof}}
-        catch {exec kill [exp_pid]}
+        proc renewing {} {
+          global lock claude since
+          expr {![catch {file mtime $lock} made] && $made * 1000 > $since
+            && [catch {exec jq -e --argjson p $claude {.pid and .pid != $p} $lock.owner}]}
+        }
+        set awake 10
+        set last [clock seconds]
+        set ended 0
+        set answer {}
+        set claude [spawn $env(HOME)/.local/bin/claude /usage --safe-mode --setting-sources user --settings $settings]
+        for {set i 0} {$i < 30 && !$ended && $answer eq {}} {incr i} {
+          second
+          if {![catch {exec jq -ce --argjson t $since $resets $state} found]} {set answer $found}
+        }
+        # Stopping Claude Code while it renews your login can sign you out, so wait for that however
+        # long it takes. It can start just after the Mac wakes, so first stay awake for ten seconds.
+        if {!$ended} second
+        while {!$ended && ($awake < 10 || [renewing])} {second}
+        catch {exec kill $claude}
         catch {expect -timeout 5 eof}
+        puts $answer
         END")
         end findResets
 

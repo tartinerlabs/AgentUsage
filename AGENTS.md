@@ -126,7 +126,9 @@ Anthropic gives banked limit resets only to Claude Code, and only its interactiv
 screen asks for them: `-p /usage` leaves them out and hides them for about a minute. So the
 script's `findResets` opens that screen, waits for the answer in `~/.claude.json`, passes the
 app only the resets, and closes it. Run it only while the login is far from expiring, because
-closing it stops Claude Code. Never have it press a key, which could use a reset; that is why
+closing it stops Claude Code. The Mac can still sleep past that, so keep the wait for
+`~/.claude/.oauth_refresh.lock`, which Claude Code holds until a renewed login is saved, and
+never put a time limit on it. Never have it press a key, which could use a reset; that is why
 it starts in a folder the user already trusts instead of answering the trust question. Keep
 Remote Control off in it, or every check connects the Mac to the user's Claude account.
 Several Macs overwrite one shared record, so a report carries `checkedAt`: iPhone keeps the

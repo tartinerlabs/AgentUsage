@@ -101,6 +101,15 @@ struct ClaudeLoginRenewalTests {
         #expect(script.contains("CLAUDE_CODE_SKIP_PROMPT_HISTORY 1"), "leaves no session behind")
     }
 
+    /// Closing Claude Code while it renews the login can sign the user out.
+    @Test func lookupNeverClosesClaudeCodeDuringARenewal() throws {
+        let script = ClaudeLoginRenewalService.scriptSource
+        let wait = try #require(script.firstRange(of: "|| [renewing])} {second}"))
+        let close = try #require(script.firstRange(of: "exec kill $claude"))
+        #expect(wait.upperBound < close.lowerBound)
+        #expect(script.components(separatedBy: "kill").count == 2, "one place closes it")
+    }
+
     @Test func scriptStateFollowsTheFolder() throws {
         let service = makeService()
         #expect(service.scriptState == .missing)
@@ -511,6 +520,35 @@ struct ClaudeLoginRenewalTests {
         await viewModel.refreshContinuitySync()
         #expect(viewModel.claudeBankedResets()?.expirations.count == 1)
         #expect(await sharedResets() == nil, "ones added by hand stay on this Mac")
+    }
+
+    /// iPhone and iPad drop a report after a day, so they need to hear that it still holds. The
+    /// refresh before the lookup shares the older report, or none if that is over a day old.
+    @Test(arguments: [(hoursAgo: 25.0, isSharedBefore: false), (hoursAgo: 4.0, isSharedBefore: true)])
+    func findingTheSameResetsSharesTheNewReport(hoursAgo: Double, isSharedBefore: Bool) async throws {
+        try installScript()
+        let old = RateLimitResetCredits(availableCount: 1, expirations: [expiry], checkedAt: hoursFromNow(-hoursAgo))
+        testDefaults.defaults.set(true, forKey: "claudeLoginRenewalEnabled")
+        testDefaults.defaults.set(try JSONEncoder().encode(old), forKey: "claudeBankedResets")
+        // Not due, so only the lookup below runs.
+        testDefaults.defaults.set(Date(), forKey: "claudeBankedResetsLookedUpAt")
+        runner.foundResets = answer()
+        let service = makeService()
+        let credentials = MockCredentialProvider()
+        await credentials.configure(credentials: MockCredentialProvider.validCredentials())
+        let syncService = MockUsageSyncService()
+        let viewModel = await makeViewModel(service, credentials: credentials, syncService: syncService)
+        func shared() async -> RateLimitResetCredits? {
+            await syncService.lastPublishedProviderSnapshots()?.first { $0.provider == .claude }?.rateLimitResetCredits
+        }
+        await viewModel.refresh(force: true)
+        await viewModel.refreshContinuitySync()
+        #expect(runner.lookups == 0)
+        #expect(await shared() == (isSharedBefore ? old : nil))
+
+        await viewModel.findClaudeResets(userAsked: true)
+        #expect(viewModel.claudeCodeResets?.expirations == [expiry])
+        #expect(await shared() == viewModel.claudeCodeResets)
     }
 
     /// Without the script, nothing notices that a reset was used.

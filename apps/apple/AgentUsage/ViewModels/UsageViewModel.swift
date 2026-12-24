@@ -871,12 +871,10 @@ final class UsageViewModel {
     /// Have Claude Code look up banked resets when that is due, or now if the user asked.
     func findClaudeResets(userAsked: Bool = false) async {
         guard let claudeLoginRenewal, isProviderEnabled(.claude) else { return }
-        let earlier = claudeLoginRenewal.bankedResets
-        guard await claudeLoginRenewal.findResets(userAsked: userAsked), hasContinuityPayload, !appConnectionRevoked,
-              let found = claudeLoginRenewal.bankedResets,
-              found.availableCount != earlier?.availableCount || found.expirations != earlier?.expirations
+        guard await claudeLoginRenewal.findResets(userAsked: userAsked), hasContinuityPayload, !appConnectionRevoked
         else { return }
-        // Straight away: this is rare, and the refresh before it has just shared without them.
+        // Even if nothing changed: iPhone and iPad drop a report after a day, and the refresh
+        // before this has just shared the older one. Lookups are hours apart, so pushes stay rare.
         await publishContinuitySnapshot(force: true)
     }
 

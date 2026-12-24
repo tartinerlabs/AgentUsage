@@ -1810,6 +1810,19 @@ struct UsageViewModelMobileContinuityTests {
         #expect(relaunchedViewModel.effortSummary(for: .codex, period: .last30Days) == effortSummary)
     }
 
+    /// The Mac may be off, so nothing newer arrives to say that one was used.
+    @Test(arguments: [(hoursAgo: 1.0, isListed: true), (hoursAgo: 25.0, isListed: false)])
+    @MainActor func claudePageDropsAReportOlderThanADay(hoursAgo: Double, isListed: Bool) {
+        let now = Date()
+        let resets = RateLimitResetCredits(
+            availableCount: 1,
+            expirations: [now.addingTimeInterval(7 * 86_400)],
+            checkedAt: now.addingTimeInterval(-hoursAgo * 3_600)
+        )
+        let claude = ProviderUsageSnapshot(provider: .claude, windows: [], rateLimitResetCredits: resets, fetchedAt: now)
+        #expect(ProviderDetailView.resetCredits(in: claude, now: now) == (isListed ? resets : nil))
+    }
+
     /// Every Mac writes the same record, but only one that may ask Claude Code knows the resets.
     @Test(arguments: [(hoursAgo: 1.0, isKept: true), (hoursAgo: 25.0, isKept: false)])
     @MainActor func anotherMacDoesNotHideBankedResets(hoursAgo: Double, isKept: Bool) async {

@@ -106,7 +106,7 @@ struct ProviderDetailView: View {
     private func limitsSection(now: Date) -> some View {
         if let usage {
             let showExtra = viewModel.showExtraUsageIndicators
-            let credits = resetCredits(in: usage, now: now)
+            let credits = Self.resetCredits(in: usage, now: now)
             Section {
                 ForEach(usage.windows) { window in
                     UsageRowView(
@@ -151,13 +151,14 @@ struct ProviderDetailView: View {
     }
 
     /// Banked resets to list under Limits. On the Mac, Claude's have a section of their own.
-    private func resetCredits(in usage: ProviderUsageSnapshot, now: Date) -> RateLimitResetCredits? {
-        guard provider == .claude else { return usage.rateLimitResetCredits }
+    static func resetCredits(in usage: ProviderUsageSnapshot, now: Date) -> RateLimitResetCredits? {
+        guard usage.provider == .claude else { return usage.rateLimitResetCredits }
         #if os(macOS)
         return nil
         #else
-        // The Mac that shared them may have been asleep since one expired.
-        return usage.rateLimitResetCredits?.removingExpired(at: now)
+        // The Mac that shared them may have been off since one expired or was used.
+        guard let reported = usage.rateLimitResetCredits, reported.isRecentReport(at: now) else { return nil }
+        return reported.removingExpired(at: now)
         #endif
     }
 
@@ -421,7 +422,8 @@ private func providerDetailPreviewModel() -> UsageViewModel {
             planName: "Max 20x",
             rateLimitResetCredits: RateLimitResetCredits(
                 availableCount: 2,
-                expirations: [now.addingTimeInterval(3 * 86400)]
+                expirations: [now.addingTimeInterval(3 * 86400)],
+                checkedAt: now
             ),
             effortSummaries: [
                 EffortPeriodSummary(
