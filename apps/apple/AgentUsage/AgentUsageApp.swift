@@ -5,6 +5,7 @@
 //  Created by Tartiner Labs on 31/12/25.
 //
 
+import AgentUsageKit
 import SwiftUI
 #if os(macOS)
 import OSLog
@@ -174,6 +175,17 @@ struct AgentUsageApp: App {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    /// Opens the provider's page, or Usage without one that has data: an old alert can be about
+    /// a provider that has since been turned off.
+    private func openPage(of provider: Provider?) {
+        appDelegate.openedAlertProvider = nil
+        if let provider, viewModel.hasProviderData(provider) {
+            openMainWindow(to: .provider(provider))
+        } else {
+            openMainWindow(to: .section(.dashboard))
+        }
+    }
+
     #endif
 
     @SceneBuilder
@@ -299,10 +311,11 @@ struct AgentUsageApp: App {
                     }
                 }
                 .task {
-                    // Status item right-click menu: Open Window.
-                    for await _ in NotificationCenter.default.notifications(named: .showDashboard) {
-                        openMainWindow(to: .section(.dashboard))
-                    }
+                    // Status item right-click menu: Open Window. An alert the user opens names
+                    // its provider as the object.
+                    let requests = NotificationCenter.default.notifications(named: .showDashboard)
+                    if let provider = appDelegate.openedAlertProvider { openPage(of: provider) }
+                    for await request in requests { openPage(of: request.object as? Provider) }
                 }
                 .task {
                     // Status item right-click menu: Settings…. A pane can be named as the object.

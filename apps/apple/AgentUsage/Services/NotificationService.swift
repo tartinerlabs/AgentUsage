@@ -115,6 +115,15 @@ actor NotificationService: NotificationServiceProtocol {
         self.defaults = defaults
     }
 
+    // MARK: - Opening alerts
+
+    private static let providerKey = "provider"
+
+    /// The provider an alert is about. Alerts that earlier versions scheduled don't say.
+    nonisolated static func provider(in userInfo: [AnyHashable: Any]) -> Provider? {
+        (userInfo[providerKey] as? String).flatMap(Provider.init(rawValue:))
+    }
+
     // MARK: - Settings
 
     /// Get current notification settings
@@ -287,7 +296,7 @@ actor NotificationService: NotificationServiceProtocol {
         // a burst of stale lower alerts.
         if let highest = crossed.max() {
             await sendNotification(
-                providerName: provider.displayName,
+                provider: provider,
                 threshold: highest,
                 usage: newUsage
             )
@@ -374,7 +383,7 @@ actor NotificationService: NotificationServiceProtocol {
             guard interval > 0 else { continue }
             await sendScheduledResetNotification(
                 identifier: identifier,
-                providerName: candidate.provider.displayName,
+                provider: candidate.provider,
                 windowName: candidate.window.displayName,
                 timeInterval: max(interval, 1)
             )
@@ -431,12 +440,13 @@ actor NotificationService: NotificationServiceProtocol {
     #endif
 
     private func sendNotification(
-        providerName: String,
+        provider: Provider,
         threshold: Int,
         usage: UsageWindow
     ) async {
         let content = UNMutableNotificationContent()
-        content.title = "\(providerName) \(usage.displayName): \(threshold)%"
+        content.title = "\(provider.displayName) \(usage.displayName): \(threshold)%"
+        content.userInfo = [Self.providerKey: provider.rawValue]
 
         let limit = Self.limitPhrase(for: usage.displayName)
         if threshold == 100 {
@@ -463,6 +473,7 @@ actor NotificationService: NotificationServiceProtocol {
     private func sendExtraUsageNotification(provider: Provider, cost: ExtraUsageCost?) async {
         let content = UNMutableNotificationContent()
         content.title = "\(provider.displayName) Extra Usage Started"
+        content.userInfo = [Self.providerKey: provider.rawValue]
         content.body = if let cost, cost.used > 0.005 {
             "Usage beyond your plan is being billed. You've spent \(cost.formattedUsed) of your \(cost.formattedLimit) limit."
         } else {
@@ -485,12 +496,13 @@ actor NotificationService: NotificationServiceProtocol {
 
     private func sendScheduledResetNotification(
         identifier: String,
-        providerName: String,
+        provider: Provider,
         windowName: String,
         timeInterval: TimeInterval
     ) async {
         let content = UNMutableNotificationContent()
-        content.title = "\(providerName) \(windowName) reset"
+        content.title = "\(provider.displayName) \(windowName) reset"
+        content.userInfo = [Self.providerKey: provider.rawValue]
         content.body = "Your \(Self.limitPhrase(for: windowName)) has reset."
         content.sound = .default
 

@@ -385,6 +385,11 @@ final class UsageViewModel {
         wantsNotifications && notificationPermissionState != .denied
     }
 
+    #if os(iOS)
+    /// The provider of an alert the user opened, until `MainNavigationView` shows its page.
+    var openedAlertProvider: Provider?
+    #endif
+
     private(set) var notificationPermissionState: NotificationPermissionState = .notDetermined
     private(set) var notificationSettings: NotificationSettings
 

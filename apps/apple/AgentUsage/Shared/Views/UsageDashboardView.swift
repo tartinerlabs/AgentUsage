@@ -189,11 +189,8 @@ struct UsageDashboardView: View {
     private func providerLink(_ provider: Provider, planName: String?) -> some View {
         #if os(iOS)
         if sizeClass == .compact {
-            NavigationLink {
-                ProviderDetailView(provider: provider)
-            } label: {
-                providerLabel(provider, planName: planName)
-            }
+            // By value, so the tab's path holds it.
+            NavigationLink(value: provider) { providerLabel(provider, planName: planName) }
         } else {
             Button { selectedTab = .provider(provider) } label: { providerLabel(provider, planName: planName) }
         }

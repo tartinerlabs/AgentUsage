@@ -724,6 +724,25 @@ struct NotificationServiceTests {
         #expect(await alerts([(50, 50, 100, 10), (50, 50, 100, 12), (100, 60, 100, 12), (100, 60, 100, 14)]) == 2, "Fable, then the plan")
     }
 
+    @Test func everyAlertSaysWhichProviderItIsAbout() async {
+        let center = RecordingUserNotificationCenterClient()
+        let service = makeService(center: center)
+        let now = Date()
+        func codex(_ utilization: Double) -> ProviderUsageSnapshot {
+            providerSnapshot(
+                provider: .codex, utilization: utilization, resetsAt: now.addingTimeInterval(3_600), type: .codexWeekly, now: now
+            )
+        }
+
+        await service.checkThresholdCrossings(oldSnapshot: codex(95), newSnapshot: codex(101))
+        await service.armResetNotifications(from: [codex(101)], now: now)
+
+        let notifications = await center.notifications()
+        #expect(notifications.count == 3, "a level, extra usage and the reset")
+        #expect(notifications.allSatisfy { $0.provider == .codex })
+        #expect(NotificationService.provider(in: [:]) == nil, "scheduled by an earlier version")
+    }
+
     @Test func firstSnapshotWithExtraUsageDoesNotAlert() async {
         let center = RecordingUserNotificationCenterClient()
         let service = makeService(
@@ -922,6 +941,7 @@ private actor RecordingUserNotificationCenterClient: UserNotificationCenterClien
         let title: String
         let body: String
         let triggerInterval: TimeInterval?
+        let provider: Provider?
     }
 
     private var currentPermissionState: NotificationPermissionState
@@ -955,7 +975,8 @@ private actor RecordingUserNotificationCenterClient: UserNotificationCenterClien
             identifier: request.identifier,
             title: request.content.title,
             body: request.content.body,
-            triggerInterval: triggerInterval
+            triggerInterval: triggerInterval,
+            provider: NotificationService.provider(in: request.content.userInfo)
         )
         requests.append(recorded)
         if request.trigger != nil {

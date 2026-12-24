@@ -6,6 +6,7 @@
 //
 
 #if os(macOS)
+import AgentUsageKit
 import AppKit
 import SwiftUI
 import UserNotifications
@@ -15,6 +16,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private var windowObservers: [NSObjectProtocol] = []
     private var statusItemRightClickMonitor: Any?
     private var didAttachStatusItemMenuRecognizer = false
+    /// The provider of an alert the user opened, until its page is shown. Opening one can launch
+    /// the app, before anything listens for the `.showDashboard` that also names it.
+    var openedAlertProvider: Provider?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupWindowObservers()
@@ -42,6 +46,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     ) async -> UNNotificationPresentationOptions {
         // Show banner and play sound even when app is in foreground
         [.banner, .sound]
+    }
+
+    // Not the async version, which calls back off the main thread.
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        openedAlertProvider = NotificationService.provider(in: response.notification.request.content.userInfo)
+        NotificationCenter.default.post(name: .showDashboard, object: openedAlertProvider)
+        completionHandler()
     }
 
     private func setupWindowObservers() {
