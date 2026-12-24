@@ -684,7 +684,7 @@ public struct RateLimitResetCredits: Sendable, Codable, Equatable {
     /// Empty when only the usage-body count was available (no dedicated fetch).
     public let expirations: [Date]
     /// Those of `expirations` whose reset refills Claude's weekly limit for all models, soonest
-    /// first. Empty when that is not known, as for resets added by hand.
+    /// first. Empty when that is not known, as for resets added by hand, and for Codex.
     public let weeklyExpirations: [Date]
     /// Claude grant labels (e.g. "Claude Opus 5.5 launch: one usage-limit reset…"), one per live grant.
     public let grantLabels: [String]

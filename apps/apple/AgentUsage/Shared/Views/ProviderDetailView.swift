@@ -125,7 +125,7 @@ struct ProviderDetailView: View {
                         name: "Limit resets",
                         value: "\(credits.availableCount) available",
                         note: resetCreditsNote(credits, now: now),
-                        detail: Self.resetPaceNote(credits, in: viewModel, now: now)
+                        detail: Self.resetPaceNote(credits, for: provider, in: viewModel, now: now)
                     )
                     .help(credits.tooltipText(now: now) ?? "")
                 }
@@ -185,11 +185,16 @@ struct ProviderDetailView: View {
     }
     #endif
 
-    /// Said about the expiry that `resetCreditsNote` names, so nil when a reset that does not
-    /// refill the weekly limit expires sooner.
-    static func resetPaceNote(_ credits: RateLimitResetCredits, in viewModel: UsageViewModel, now: Date) -> String? {
-        guard credits.weeklyExpirations.first == credits.soonestExpiration else { return nil }
-        return viewModel.claudeResetPaceNote(for: credits, now: now)
+    /// Said about the expiry that `resetCreditsNote` names, so nil when a Claude reset that does
+    /// not refill the weekly limit expires sooner.
+    static func resetPaceNote(
+        _ credits: RateLimitResetCredits,
+        for provider: Provider,
+        in viewModel: UsageViewModel,
+        now: Date
+    ) -> String? {
+        guard provider == .codex || credits.weeklyExpirations.first == credits.soonestExpiration else { return nil }
+        return viewModel.resetPaceNote(for: credits, provider: provider, now: now)
     }
 
     /// "1 expires in 5h" within a day, "1 expires Fri 9 AM" within the week,

@@ -258,7 +258,7 @@ struct ClaudeResetsSection: View {
         let credits = viewModel.claudeBankedResets(now: now)
         let isReported = viewModel.claudeCodeResets != nil
         let expirations = credits?.expirations ?? []
-        let paceNote = credits.flatMap { viewModel.claudeResetPaceNote(for: $0, now: now) }
+        let paceNote = credits.flatMap { viewModel.resetPaceNote(for: $0, provider: .claude, now: now) }
         // Only the first to expire: using it changes the estimate for the others.
         let notedIndex = credits?.weeklyExpirations.first.flatMap { expirations.firstIndex(of: $0) }
         Section {

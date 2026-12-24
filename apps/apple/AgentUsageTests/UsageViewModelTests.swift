@@ -321,6 +321,51 @@ struct UsageViewModelInitialStateTests {
         #expect(viewModel.refreshInterval == .oneMinute)
     }
 
+    /// Codex sends no list of weekly resets, as every one of its resets refills the weekly limit.
+    @Test @MainActor func codexPageSaysHowMuchWillBeUsedWhenAResetExpires() throws {
+        let now = Date()
+        func days(_ days: Double) -> Date { now.addingTimeInterval(days * 86_400) }
+        func note(expiresInDays: [Double], hasWeeklyLimit: Bool = true, fetchedAt: Date = now) throws -> String? {
+            let modelLimit = UsageWindow(
+                utilization: 80, resetsAt: days(3), windowID: "codex.model.spark.weekly",
+                displayName: "Spark weekly limit", totalDuration: 7 * 86_400
+            )
+            // Four of seven days in.
+            let weekly = UsageWindow(utilization: 40, resetsAt: days(3), windowType: .codexWeekly)
+            let testDefaults = TestUserDefaults()
+            UsageSnapshotStore(defaults: testDefaults.defaults).save(
+                snapshot: UsageSnapshot(
+                    session: nil, opus: UsageWindow(utilization: 56, resetsAt: days(3), windowType: .opus),
+                    sonnet: nil, fetchedAt: now
+                ),
+                planType: "Max",
+                providerSnapshots: [ProviderUsageSnapshot(
+                    provider: .codex,
+                    windows: [modelLimit] + (hasWeeklyLimit ? [weekly] : []),
+                    rateLimitResetCredits: RateLimitResetCredits(
+                        availableCount: expiresInDays.count, expirations: expiresInDays.map(days)
+                    ),
+                    fetchedAt: fetchedAt
+                )],
+                fetchedAt: now
+            )
+            #if os(macOS)
+            let viewModel = UsageViewModel(credentialProvider: MockCredentialProvider(), defaults: testDefaults.defaults)
+            #else
+            let viewModel = UsageViewModel(defaults: testDefaults.defaults)
+            #endif
+            let usage = try #require(viewModel.usageSnapshot(for: .codex))
+            let credits = try #require(ProviderDetailView.resetCredits(in: usage, now: now))
+            return ProviderDetailView.resetPaceNote(credits, for: .codex, in: viewModel, now: now)
+        }
+        #expect(try note(expiresInDays: [1, 2]) == "At this pace, you’ll have used about 50% when this expires.")
+        #expect(try note(expiresInDays: [4]) == nil, "the limit renews by itself first")
+        #expect(try note(expiresInDays: [-0.1, 1]) == nil, "expired since the last refresh")
+        #expect(try note(expiresInDays: []) == nil, "only the count is known")
+        #expect(try note(expiresInDays: [1], hasWeeklyLimit: false) == nil)
+        #expect(try note(expiresInDays: [1], fetchedAt: days(-0.5)) == nil, "the limits are out of date")
+    }
+
     #if os(macOS)
     @Test @MainActor func claudeUsageSnapshotUsesTheUnifiedProviderRepresentation() async {
         let testDefaults = TestUserDefaults()
@@ -1880,7 +1925,7 @@ struct UsageViewModelMobileContinuityTests {
             await viewModel.refreshContinuitySync()
             let usage = try #require(viewModel.usageSnapshot(for: .claude))
             let credits = try #require(ProviderDetailView.resetCredits(in: usage, now: now))
-            return ProviderDetailView.resetPaceNote(credits, in: viewModel, now: now)
+            return ProviderDetailView.resetPaceNote(credits, for: .claude, in: viewModel, now: now)
         }
         #expect(try await note(expirations: [days(1), days(2)], weekly: [days(1), days(2)])
             == "At this pace, you’ll have used about 50% when this expires.")

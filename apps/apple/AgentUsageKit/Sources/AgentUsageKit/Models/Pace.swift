@@ -245,7 +245,9 @@ extension RateLimitResetCredits {
     /// How far the weekly limit gets before the first reset that refills it expires. nil when the
     /// limit renews by itself before that, has been reached, or cannot be projected yet.
     public func paceNote(weekly: UsageWindow, at now: Date) -> String? {
-        guard let expiry = weeklyExpirations.first, expiry < weekly.resetsAt,
+        // Every Codex reset refills its weekly limit. Claude reports which of its resets do.
+        let refills = weekly.windowType == .codexWeekly ? expirations : weeklyExpirations
+        guard let expiry = refills.first, expiry > now, expiry < weekly.resetsAt,
               weekly.pace(at: now) != .limitReached,
               let runOut = weekly.projectedRunOut(at: now),
               let used = weekly.projectedUtilization(at: expiry, now: now)

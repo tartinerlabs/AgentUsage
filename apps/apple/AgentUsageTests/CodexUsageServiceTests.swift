@@ -458,6 +458,9 @@ struct CodexUsageServiceTests {
 
         #expect(snapshot?.rateLimitResetCredits?.expirations == [expiry])
         #expect(snapshot?.creditBalance == CreditBalance(remaining: 300))
+        let weekly = try #require(snapshot?.windows.first { $0.windowType == .codexWeekly })
+        #expect(snapshot?.rateLimitResetCredits?.paceNote(weekly: weekly, at: now)
+            == "At this pace, you’ll have used about 55% when this expires.")
     }
 
     // MARK: - Reset Credits
