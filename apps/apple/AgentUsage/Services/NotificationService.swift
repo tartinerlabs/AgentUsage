@@ -75,16 +75,14 @@ actor NotificationService: NotificationServiceProtocol {
     private let notificationCenter: any UserNotificationCenterClient
     private nonisolated let settingsProvider: @Sendable () -> NotificationSettings
 
-    /// Identifies one window's reset period. Keeping `resetsAt` as a field rather than
-    /// baking it into a string lets eviction order by recency instead of by name.
-    private struct WindowPeriodKey: Hashable {
+    private struct WindowKey: Hashable {
         let provider: Provider
         let windowID: UsageWindowID
-        let resetsAt: TimeInterval
     }
 
-    // Track notified thresholds per provider window and reset time to avoid duplicates
-    private var notifiedThresholds: [WindowPeriodKey: Set<Int>] = [:]
+    /// The last reading of each limit since launch, with the levels that were passed or alerted
+    /// in its period. Kept here because a provider can leave a limit out of a reading.
+    private var tracked: [WindowKey: (usage: UsageWindow, passed: Set<Int>)] = [:]
 
     // Providers already notified about the current extra usage activation
     private var notifiedExtraUsage: Set<Provider> = []
@@ -104,13 +102,6 @@ actor NotificationService: NotificationServiceProtocol {
     /// Get current notification settings
     nonisolated var settings: NotificationSettings {
         settingsProvider()
-    }
-
-    // MARK: - Helpers
-
-    /// Truncate date to second precision to avoid false positives from API timestamp variations
-    private func dateToSeconds(_ date: Date) -> TimeInterval {
-        return floor(date.timeIntervalSince1970)
     }
 
     // MARK: - Permissions
@@ -147,17 +138,19 @@ actor NotificationService: NotificationServiceProtocol {
     ) async {
         let currentSettings = settings
         let provider = newSnapshot.provider
+        // What the app finds when it first reads a provider is not news. A limit that joins later
+        // is: some are left out until they are used, or right after a reset.
+        let isFirstReading = !tracked.keys.contains { $0.provider == provider }
 
         // Windows are matched by ID; providers may reorder them between fetches.
         for newUsage in newSnapshot.windows {
-            let thresholds = currentSettings[provider, newUsage.windowID].thresholds
-            if thresholds.isEmpty { continue }
-            let oldUsage = oldSnapshot?.windows.first { $0.windowID == newUsage.windowID }
             await checkWindow(
                 provider: provider,
-                oldUsage: oldUsage,
+                oldUsage: oldSnapshot?.windows.first { $0.windowID == newUsage.windowID },
                 newUsage: newUsage,
-                thresholds: thresholds
+                readAt: newSnapshot.fetchedAt,
+                isFirstReading: isFirstReading,
+                thresholds: currentSettings[provider, newUsage.windowID].thresholds
             )
         }
 
@@ -183,80 +176,63 @@ actor NotificationService: NotificationServiceProtocol {
         }
     }
 
+    /// Whether the limit has reset since `old` was read, so its percentage says nothing about
+    /// `new`.
+    private static func hasReset(from old: UsageWindow, to new: UsageWindow, readAt: Date) -> Bool {
+        // Using a banked reset empties a limit early.
+        if old.utilization - new.utilization >= 25 { return true }
+        // A reset time that was missing reads as the moment of the fetch, so nothing has passed.
+        if let measuredAt = old.measuredAt, abs(old.resetsAt.timeIntervalSince(measuredAt)) < 1 { return false }
+        guard new.resetsAt.timeIntervalSince(readAt) > 60 else { return false }
+        // The next reset is about a full period after the last. Less is the same one, moved,
+        // unless usage fell and the old one has passed.
+        let hasLength = new.totalDuration > 0
+        if hasLength, new.resetsAt.timeIntervalSince(old.resetsAt) >= new.totalDuration * 0.9 { return true }
+        return readAt >= old.resetsAt && (!hasLength || new.utilization < old.utilization)
+    }
+
     private func checkWindow(
         provider: Provider,
         oldUsage: UsageWindow?,
         newUsage: UsageWindow,
+        readAt: Date,
+        isFirstReading: Bool,
         thresholds: [Int]
     ) async {
-        let newPercent = newUsage.percentUsed
-        let oldPercent = oldUsage?.percentUsed ?? 0
+        let key = WindowKey(provider: provider, windowID: newUsage.windowID)
+        let last = tracked[key]
+        // The caller's reading is the cached one after a relaunch, and newer than the tracked one
+        // when alerts were off in between.
+        let previous = [oldUsage, last?.usage].compactMap(\.self)
+            .max { ($0.measuredAt ?? .distantPast) < ($1.measuredAt ?? .distantPast) }
 
-        // Create unique key for this window's reset period (using second precision)
-        let windowKey = WindowPeriodKey(
-            provider: provider,
-            windowID: newUsage.windowID,
-            resetsAt: dateToSeconds(newUsage.resetsAt)
-        )
-
-        // Reset alerts are scheduled against `resetsAt` rather than observed on
-        // the next snapshot. Still drop threshold-dedup state for the old period.
-        if let oldUsage, dateToSeconds(oldUsage.resetsAt) != dateToSeconds(newUsage.resetsAt) {
-            let oldKey = WindowPeriodKey(
-                provider: provider,
-                windowID: newUsage.windowID,
-                resetsAt: dateToSeconds(oldUsage.resetsAt)
-            )
-            notifiedThresholds.removeValue(forKey: oldKey)
+        var passed: Set<Int> = []
+        if let last, !Self.hasReset(from: last.usage, to: newUsage, readAt: readAt) {
+            passed = last.passed
         }
-
-        // Initialize set for this window if needed
-        // Pre-populate already-passed thresholds to prevent false "crossing" notifications on first launch
-        if notifiedThresholds[windowKey] == nil {
-            notifiedThresholds[windowKey] = []
-            // Suppress alerts only when this is the first snapshot the app has ever
-            // observed. If a cached old snapshot exists, preserve the crossing so an
-            // iOS process relaunch does not lose the notification.
-            if oldUsage == nil {
-                for threshold in thresholds where newPercent >= threshold {
-                    notifiedThresholds[windowKey]?.insert(threshold)
-                }
+        if let previous {
+            if !Self.hasReset(from: previous, to: newUsage, readAt: readAt) {
+                passed.formUnion(thresholds.filter { previous.percentUsed >= $0 })
             }
+        } else if isFirstReading {
+            passed.formUnion(thresholds.filter { newUsage.percentUsed >= $0 })
         }
+        let crossed = thresholds.filter { newUsage.percentUsed >= $0 && !passed.contains($0) }
 
-        // Thresholds crossed since the last observation (old < threshold <= new) that
-        // haven't been notified in this window yet.
-        let crossedThresholds = thresholds.filter { threshold in
-            oldPercent < threshold && newPercent >= threshold
-                && !(notifiedThresholds[windowKey]?.contains(threshold) ?? false)
-        }
+        // Recorded before sending: another check can run while that waits.
+        tracked[key] = (newUsage, passed.union(crossed))
 
         // A long gap between observations (Mac asleep, iOS suspended) can jump past
-        // several thresholds at once. Alert only for the highest and mark the rest
-        // as notified, instead of delivering a burst of stale lower alerts.
-        if let highest = crossedThresholds.max() {
+        // several thresholds at once. Alert only for the highest instead of delivering
+        // a burst of stale lower alerts.
+        if let highest = crossed.max() {
             await sendNotification(
                 providerName: provider.displayName,
                 threshold: highest,
                 usage: newUsage
             )
-            notifiedThresholds[windowKey]?.formUnion(crossedThresholds)
-        }
-
-        // Clean up old window keys, keeping the most recent reset periods. Evicting by
-        // reset time rather than by key ordering keeps every live window's dedupe state.
-        if notifiedThresholds.count > Self.maxTrackedWindowPeriods {
-            let staleKeys = notifiedThresholds.keys
-                .sorted { $0.resetsAt < $1.resetsAt }
-                .prefix(notifiedThresholds.count - Self.maxTrackedWindowPeriods)
-            for key in staleKeys {
-                notifiedThresholds.removeValue(forKey: key)
-            }
         }
     }
-
-    /// Room for every live window across all providers plus their previous periods.
-    private static let maxTrackedWindowPeriods = 64
 
     // MARK: - Test Notifications
 

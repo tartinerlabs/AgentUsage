@@ -1845,6 +1845,46 @@ struct UsageViewModelMobileContinuityTests {
         #expect(await notifications.thresholdCheckCount == 1)
     }
 
+    /// A Mac whose Codex login has lapsed keeps sharing its last reading beside current Claude limits.
+    @Test @MainActor func olderCodexReadingFromAnotherMacIsNotShown() async {
+        let now = Date()
+        func record(minutesAgo: Double, codex: Double, codexHoursAgo: Double) -> SyncedUsageSnapshot {
+            let claude = Self.snapshot(
+                session: 20, reset: now.addingTimeInterval(3_600), fetchedAt: now.addingTimeInterval(-minutesAgo * 60)
+            )
+            let codexReadAt = now.addingTimeInterval(-codexHoursAgo * 3_600)
+            return SyncedUsageSnapshot(
+                snapshot: claude,
+                planType: "Pro",
+                providerSnapshots: [
+                    ClaudeAPIService.providerSnapshot(from: claude),
+                    ProviderUsageSnapshot(
+                        provider: .codex,
+                        windows: [UsageWindow(
+                            utilization: codex, resetsAt: codexReadAt.addingTimeInterval(7_200), windowType: .codexWeekly
+                        )],
+                        fetchedAt: codexReadAt
+                    ),
+                ],
+                fetchedAt: claude.fetchedAt
+            )
+        }
+        let syncService = MockUsageSyncService()
+        let viewModel = UsageViewModel(
+            usageSyncService: syncService,
+            notificationService: MockNotificationService(),
+            defaults: TestUserDefaults().defaults
+        )
+
+        await syncService.configureFetchedSnapshot(record(minutesAgo: 3, codex: 60, codexHoursAgo: 0))
+        await viewModel.refreshContinuitySync()
+        await syncService.configureFetchedSnapshot(record(minutesAgo: 1, codex: 80, codexHoursAgo: 72))
+        await viewModel.refreshContinuitySync()
+
+        #expect(viewModel.usageSnapshot(for: .claude)?.fetchedAt == now.addingTimeInterval(-60), "the record was used")
+        #expect(viewModel.usageSnapshot(for: .codex)?.windows.first?.percentUsed == 60)
+    }
+
     @Test @MainActor func disabledUsageAlertsSkipSyncedSnapshotEvaluation() async {
         let syncService = MockUsageSyncService()
         let notifications = MockNotificationService()

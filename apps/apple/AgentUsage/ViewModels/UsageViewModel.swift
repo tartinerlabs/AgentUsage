@@ -1891,8 +1891,15 @@ extension UsageViewModel {
         // quota snapshot, including when the record contains effort data only.
         snapshot = synced.snapshot
         planType = synced.planType
-        let syncedProviderSnapshots = enabledProviderSnapshots(from: synced.providerSnapshots)
-            .map { keepingKnownResets(in: $0) }
+        let syncedProviderSnapshots = enabledProviderSnapshots(from: synced.providerSnapshots).map { shared in
+            // Another Mac can share a provider it has not been able to read for days. The whole
+            // record is skipped when that is Claude, which has to match `snapshot`.
+            if shared.provider != .claude, let current = providerUsage[shared.provider],
+               !current.windows.isEmpty, current.fetchedAt > shared.fetchedAt {
+                return keepingKnownResets(in: shared, limits: current)
+            }
+            return keepingKnownResets(in: shared)
+        }
         providerUsage = providerUsageDictionary(from: syncedProviderSnapshots)
         isUsingCachedData = isCached
         isNoUsageData = false
@@ -1921,7 +1928,10 @@ extension UsageViewModel {
     /// All Macs write one shared record, but only those that may ask Claude Code, or where the
     /// user added them by hand, know about banked resets. Of what this device knows and what was
     /// shared now, keep the newest report for a day. Without one, keep the list last changed by hand.
-    private func keepingKnownResets(in synced: ProviderUsageSnapshot) -> ProviderUsageSnapshot {
+    /// `limits` is this device's newer reading, when what was shared is older.
+    private func keepingKnownResets(
+        in synced: ProviderUsageSnapshot, limits: ProviderUsageSnapshot? = nil
+    ) -> ProviderUsageSnapshot {
         let now = Date()
         let resets = [synced.rateLimitResetCredits, providerUsage[synced.provider]?.rateLimitResetCredits].compactMap { $0 }
         let report = resets
@@ -1930,8 +1940,8 @@ extension UsageViewModel {
         let addedByHand = resets
             .filter { $0.enteredAt != nil }
             .max { ($0.enteredAt ?? .distantPast) < ($1.enteredAt ?? .distantPast) }
-        var kept = synced
-        kept.rateLimitResetCredits = report ?? addedByHand ?? synced.rateLimitResetCredits
+        var kept = limits ?? synced
+        kept.rateLimitResetCredits = report ?? addedByHand ?? kept.rateLimitResetCredits
         return kept
     }
 
