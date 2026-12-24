@@ -38,7 +38,7 @@ public enum Pace: String, Sendable, Equatable {
 
     public var label: String {
         switch self {
-        case .onTrack: "Lasts to reset"
+        case .onTrack: "On track"
         case .runsOutEarly: "Runs out early"
         case .limitReached: "Limit reached"
         }
@@ -80,7 +80,8 @@ extension UsageWindow {
     }
 
     /// When the allowance runs out at the average rate so far: a straight line from
-    /// the window's start through the current utilization.
+    /// the window's start through the utilization at `measuredAt`. It stays put until usage
+    /// is read again, so it can have passed by `now`.
     ///
     /// nil when `hasProjection(at:)` is false or nothing has been used.
     public func projectedRunOut(at now: Date) -> Date? {
@@ -88,7 +89,7 @@ extension UsageWindow {
             return nil
         }
         let start = resetsAt.addingTimeInterval(-totalDuration)
-        let elapsed = now.timeIntervalSince(start)
+        let elapsed = (measuredAt ?? now).timeIntervalSince(start)
         return start.addingTimeInterval(elapsed * 100 / utilization)
     }
 
@@ -96,7 +97,7 @@ extension UsageWindow {
     public func projectedUtilization(at date: Date, now: Date) -> Double? {
         guard projectedRunOut(at: now) != nil else { return nil }
         let start = resetsAt.addingTimeInterval(-totalDuration)
-        return utilization * date.timeIntervalSince(start) / now.timeIntervalSince(start)
+        return utilization * date.timeIntervalSince(start) / (measuredAt ?? now).timeIntervalSince(start)
     }
 
     /// Pace as of an explicit moment. Widgets pass their entry date; see `status(from:)`.
@@ -116,7 +117,7 @@ extension UsageWindow {
     }
 
     /// Status words for the pace: `Pace.label`, except that a green window makes
-    /// no "lasts" claim without a projection. It reads "No estimate" when it has
+    /// no "on track" claim without a projection. It reads "No estimate" when it has
     /// no elapsed fraction at all, and "Too early to estimate" while
     /// `hasProjection(at:)` is false. nil when `pace(at:)` is nil.
     public func paceLabel(at now: Date) -> String? {
@@ -129,21 +130,22 @@ extension UsageWindow {
         return pace.label
     }
 
-    /// Whether the pace rests on a projection at `now`: enough of the window has
-    /// elapsed (`minimumElapsedFractionForEstimate`) to say whether it lasts, or
+    /// Whether the pace rests on a projection at `now`: enough of the window had
+    /// elapsed at `measuredAt` (`minimumElapsedFractionForEstimate`) to say whether it lasts, or
     /// enough is used (`minimumUtilizationForEarlyEstimate`) that it cannot be a burst.
     /// False exactly when `paceLabel(at:)` reads "No estimate" or "Too early to
     /// estimate" for a green window, and for a window past its reset. Glance
     /// surfaces draw a green check only when this is true.
     public func hasProjection(at now: Date) -> Bool {
-        guard let fraction = elapsedFraction(at: now) else { return false }
+        guard !isExpired(from: now), let fraction = elapsedFraction(at: measuredAt ?? now) else { return false }
         return fraction >= Self.minimumElapsedFractionForEstimate
-            || utilization >= Self.minimumUtilizationForEarlyEstimate
+            || (fraction > 0 && utilization >= Self.minimumUtilizationForEarlyEstimate)
     }
 
     /// Run-out phrase for a window that `runsOutEarly`: "Runs out 3:40 pm" today,
     /// "Runs out Fri" within the coming week, "Runs out 1 Jan" after that.
     /// `approximate` reads "Runs out about 3:40 pm" (the Live Activity's wording).
+    /// "May have run out" once that time has passed and usage has not been read since.
     /// nil unless `pace(at:)` is `.runsOutEarly`.
     public func runOutText(
         at now: Date,
@@ -152,6 +154,7 @@ extension UsageWindow {
         locale: Locale = .current
     ) -> String? {
         guard pace(at: now) == .runsOutEarly, let runOut = projectedRunOut(at: now) else { return nil }
+        guard runOut > now else { return "May have run out" }
         let clock = Self.runOutClockLabel(for: runOut, now: now, calendar: calendar, locale: locale)
         return approximate ? "Runs out about \(clock)" : "Runs out \(clock)"
     }
@@ -273,7 +276,10 @@ extension RateLimitResetCredits {
         guard runOut < expiry else {
             return "At this pace, you’ll have used about \(Int(used.rounded()))% when this expires."
         }
-        let isUsableThen = (cooldownUntil ?? .distantPast) <= runOut
-        return "At this pace, you’ll run out before this expires." + (isUsableThen ? " You can use it then." : "")
+        let isUsable = (cooldownUntil ?? .distantPast) <= max(runOut, now)
+        guard runOut > now else {
+            return "You may have run out already." + (isUsable ? " You can use this now." : "")
+        }
+        return "At this pace, you’ll run out before this expires." + (isUsable ? " You can use it then." : "")
     }
 }

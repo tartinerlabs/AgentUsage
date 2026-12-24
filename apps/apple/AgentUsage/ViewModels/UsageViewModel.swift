@@ -127,6 +127,7 @@ final class UsageViewModel {
     private(set) var publishedSyncGeneration: String?
     @ObservationIgnored private var lastPublishedSignature: String?
     @ObservationIgnored private var lastPublishedAt: Date?
+    @ObservationIgnored private var lastPublishedRunOut: Date?
     private(set) var continuityReceipts: [UsageSyncDevice: ContinuityReceipt] = [:]
     private(set) var isCheckingContinuityReceipts = false
     /// Identifies this Mac's local usage ledger in Continuity Sync.
@@ -371,10 +372,17 @@ final class UsageViewModel {
     private var isSceneActive = false
     #endif
 
-    private(set) var notificationsEnabled: Bool {
+    /// The alerts switch as the user left it. The system's permission is separate, so blocking
+    /// notifications there doesn't forget it.
+    private var wantsNotifications: Bool {
         didSet {
-            defaults.set(notificationsEnabled, forKey: "notificationsEnabled")
+            defaults.set(wantsNotifications, forKey: "notificationsEnabled")
         }
+    }
+
+    /// Whether alerts are on and the system lets them through.
+    var notificationsEnabled: Bool {
+        wantsNotifications && notificationPermissionState != .denied
     }
 
     private(set) var notificationPermissionState: NotificationPermissionState = .notDetermined
@@ -709,7 +717,7 @@ final class UsageViewModel {
         self.customClaudeResets = defaults.array(forKey: Self.customClaudeResetsKey) as? [Date] ?? []
         self.showExtraUsageIndicators = defaults.object(forKey: "showExtraUsageIndicators") as? Bool ?? true
         self.appConnectionRevoked = defaults.bool(forKey: Constants.continuitySyncRevokedKey)
-        self.notificationsEnabled = defaults.bool(forKey: "notificationsEnabled")
+        self.wantsNotifications = defaults.bool(forKey: "notificationsEnabled")
         self.notificationSettings = .load(defaults: defaults)
         self.rateLimitedUntil = Self.loadRateLimitedUntil(from: defaults)
         self.usageSource = defaults.string(forKey: Self.usageSourceKey)
@@ -745,7 +753,7 @@ final class UsageViewModel {
         self.autoPinLiveActivityAtLimit = defaults.bool(forKey: "autoPinLiveActivityAtLimit")
         self.isProUnlocked = widgetStorage.isProUnlocked
         self.appConnectionRevoked = defaults.bool(forKey: Constants.continuitySyncRevokedKey)
-        self.notificationsEnabled = defaults.bool(forKey: "notificationsEnabled")
+        self.wantsNotifications = defaults.bool(forKey: "notificationsEnabled")
         self.notificationSettings = .load(defaults: defaults)
         self.rateLimitedUntil = Self.loadRateLimitedUntil(from: defaults)
         self.usageSource = defaults.string(forKey: Self.usageSourceKey)
@@ -991,29 +999,20 @@ final class UsageViewModel {
         // Report the state that results: a denied permission leaves alerts off.
         defer { Analytics.capture(.settingChanged, ["setting": "usage_alerts", "value": notificationsEnabled]) }
         guard enabled else {
-            notificationsEnabled = false
+            wantsNotifications = false
             await notificationService.cancelResetNotifications()
             return
         }
 
-        let currentState = await notificationService.permissionState()
-        notificationPermissionState = currentState
-
-        switch currentState {
-        case .authorized:
-            notificationsEnabled = true
-        case .notDetermined:
+        var state = await notificationService.permissionState()
+        if state == .notDetermined {
             let granted = await notificationService.requestPermission()
-            if granted {
-                notificationPermissionState = .authorized
-                notificationsEnabled = true
-            } else {
-                notificationPermissionState = await notificationService.permissionState()
-                notificationsEnabled = false
-            }
-        case .denied:
-            notificationsEnabled = false
+            state = granted ? .authorized : await notificationService.permissionState()
         }
+        notificationPermissionState = state
+        // A refusal keeps the choice, for when the user allows notifications later. A prompt
+        // that got no answer doesn't, or the switch would look on with nothing allowed.
+        wantsNotifications = state != .notDetermined
 
         if notificationsEnabled {
             await armResetNotifications()
@@ -1021,10 +1020,13 @@ final class UsageViewModel {
     }
 
     func refreshNotificationPermissionState() async {
-        let currentState = await notificationService.permissionState()
-        notificationPermissionState = currentState
-        if currentState == .denied {
-            notificationsEnabled = false
+        let wasDenied = notificationPermissionState == .denied
+        notificationPermissionState = await notificationService.permissionState()
+        // The system has no answer on record, so turning the switch on has to ask again.
+        if notificationPermissionState == .notDetermined, wantsNotifications { wantsNotifications = false }
+        // Reset alerts are not scheduled while notifications are blocked.
+        if wasDenied, notificationsEnabled {
+            await armResetNotifications()
         }
     }
 
@@ -1053,7 +1055,8 @@ final class UsageViewModel {
         oldSnapshot: ProviderUsageSnapshot?,
         newSnapshot: ProviderUsageSnapshot
     ) async {
-        guard notificationsEnabled else { return }
+        // Not `notificationsEnabled`: the permission may have changed since it was last read.
+        guard wantsNotifications else { return }
         await notificationService.checkThresholdCrossings(
             oldSnapshot: oldSnapshot,
             newSnapshot: newSnapshot
@@ -1061,7 +1064,7 @@ final class UsageViewModel {
     }
 
     private func armResetNotifications() async {
-        guard notificationsEnabled else {
+        guard wantsNotifications else {
             await notificationService.cancelResetNotifications()
             return
         }
@@ -1890,8 +1893,15 @@ extension UsageViewModel {
         // quota snapshot, including when the record contains effort data only.
         snapshot = synced.snapshot
         planType = synced.planType
-        let syncedProviderSnapshots = enabledProviderSnapshots(from: synced.providerSnapshots)
-            .map { keepingKnownResets(in: $0) }
+        let syncedProviderSnapshots = enabledProviderSnapshots(from: synced.providerSnapshots).map { shared in
+            // Not Claude, which has to match `snapshot`: a record with older Claude limits is
+            // skipped before this.
+            if shared.provider != .claude, let current = providerUsage[shared.provider],
+               current.hasNewerLimits(than: shared) {
+                return keepingKnownResets(in: shared, limits: current)
+            }
+            return keepingKnownResets(in: shared)
+        }
         providerUsage = providerUsageDictionary(from: syncedProviderSnapshots)
         isUsingCachedData = isCached
         isNoUsageData = false
@@ -1920,7 +1930,10 @@ extension UsageViewModel {
     /// All Macs write one shared record, but only those that may ask Claude Code, or where the
     /// user added them by hand, know about banked resets. Of what this device knows and what was
     /// shared now, keep the newest report for a day. Without one, keep the list last changed by hand.
-    private func keepingKnownResets(in synced: ProviderUsageSnapshot) -> ProviderUsageSnapshot {
+    /// `limits` is this device's newer reading, when what was shared is older.
+    private func keepingKnownResets(
+        in synced: ProviderUsageSnapshot, limits: ProviderUsageSnapshot? = nil
+    ) -> ProviderUsageSnapshot {
         let now = Date()
         let resets = [synced.rateLimitResetCredits, providerUsage[synced.provider]?.rateLimitResetCredits].compactMap { $0 }
         let report = resets
@@ -1929,8 +1942,8 @@ extension UsageViewModel {
         let addedByHand = resets
             .filter { $0.enteredAt != nil }
             .max { ($0.enteredAt ?? .distantPast) < ($1.enteredAt ?? .distantPast) }
-        var kept = synced
-        kept.rateLimitResetCredits = report ?? addedByHand ?? synced.rateLimitResetCredits
+        var kept = limits ?? synced
+        kept.rateLimitResetCredits = report ?? addedByHand ?? kept.rateLimitResetCredits
         return kept
     }
 
@@ -1993,7 +2006,8 @@ extension UsageViewModel {
     /// Every publish costs the iPhone one silent push, and iOS stops delivering
     /// them when they arrive too often. Automatic publishes therefore go out only
     /// when a displayed value changed, spaced apart, plus a slow heartbeat that
-    /// keeps the shared snapshot's fetch time fresh. Manual shares always publish.
+    /// keeps the shared snapshot's fetch time fresh. A run-out time that has passed counts as
+    /// changed: only a newer reading moves it on. Manual shares always publish.
     private static let minimumPublishSpacing: TimeInterval = 5 * 60
     private static let publishHeartbeat: TimeInterval = 30 * 60
 
@@ -2002,7 +2016,8 @@ extension UsageViewModel {
         let signature = Self.publishSignature(planType: planType, providerSnapshots: providerSnapshots)
         if !force, let lastPublishedAt, publishedSyncGeneration != nil {
             let elapsed = Date().timeIntervalSince(lastPublishedAt)
-            let required = signature == lastPublishedSignature
+            let isUnchanged = signature == lastPublishedSignature && (lastPublishedRunOut ?? .distantFuture) > Date()
+            let required = isUnchanged
                 ? Self.publishHeartbeat
                 : Self.minimumPublishSpacing
             if elapsed < required {
@@ -2023,6 +2038,7 @@ extension UsageViewModel {
             publishedSyncGeneration = publication.syncGeneration
             lastPublishedSignature = signature
             lastPublishedAt = Date()
+            lastPublishedRunOut = Self.nextRunOut(in: providerSnapshots, now: Date())
             await refreshContinuityReceipts()
         } catch {
             continuitySyncErrorMessage = "This Mac could not share usage through iCloud: \(error.localizedDescription)"
@@ -2085,9 +2101,18 @@ extension UsageViewModel {
         return ([ledger.anchorDay, ledger.deviceName] + providers).joined(separator: "|")
     }
 
-    /// The values a widget actually shows: whole-percent utilization and reset
-    /// times per window. Fetch timestamps are excluded because they change on
-    /// every refresh.
+    /// The soonest time ahead at which a limit is projected to run out before it resets.
+    nonisolated static func nextRunOut(in snapshots: [ProviderUsageSnapshot], now: Date) -> Date? {
+        snapshots.flatMap(\.windows)
+            .filter { $0.pace(at: now) == .runsOutEarly }
+            .compactMap { $0.projectedRunOut(at: now) }
+            .filter { $0 > now }
+            .min()
+    }
+
+    /// The values a widget actually shows: whole-percent utilization, pace and
+    /// reset times per window. Fetch timestamps are excluded because they change
+    /// on every refresh.
     private static func publishSignature(
         planType: String,
         providerSnapshots: [ProviderUsageSnapshot]
@@ -2096,7 +2121,11 @@ extension UsageViewModel {
             .sorted { $0.provider.rawValue < $1.provider.rawValue }
             .map { snapshot in
                 let windows = snapshot.windows.map { window in
-                    "\(window.windowID.rawValue)=\(Int(window.utilization.rounded()))@\(Int(window.resetsAt.timeIntervalSince1970 / 60))"
+                    [
+                        "\(window.windowID.rawValue)=\(Int(window.utilization.rounded()))",
+                        window.pace(at: Date())?.rawValue ?? "",
+                        "\(Int(window.resetsAt.timeIntervalSince1970 / 60))",
+                    ].joined(separator: "@")
                 }
                 let resets = snapshot.rateLimitResetCredits.map { credits in
                     "\(credits.availableCount)@\(credits.expirations.map { String(Int($0.timeIntervalSince1970 / 60)) }.joined(separator: "/"))"

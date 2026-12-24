@@ -36,6 +36,7 @@ extension ProviderStatus {
 /// "Cached, updated 18m ago" under a provider's name: the status words and
 /// symbol, secondary and without a severity colour.
 struct ProviderFreshnessCaption: View {
+    @Environment(\.secondaryText) private var secondaryText
     let status: ProviderStatus
     var fetchedAt: Date?
     var now: Date = Date()
@@ -47,7 +48,7 @@ struct ProviderFreshnessCaption: View {
                 caption
                 Text(status.reason(now: now))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
                 PausedClaudeActions()
                     .controlSize(.small)
@@ -67,7 +68,7 @@ struct ProviderFreshnessCaption: View {
             Text(text)
         }
         .font(.caption)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(secondaryText)
         .help(status.detail(fetchedAt: fetchedAt, now: now))
         .accessibilityElement(children: .combine)
         .accessibilityHint(status.detail(fetchedAt: fetchedAt, now: now))
@@ -119,6 +120,7 @@ private struct CopyClaudeCommandButton: View {
 /// On-demand spend on top of the plan: dollars of the cap, a plum progress
 /// view (spend, not pace), and what the cap is.
 struct ExtraUsageRow: View {
+    @Environment(\.secondaryText) private var secondaryText
     let extraUsage: ExtraUsageCost
     /// When the cap starts again, if the provider reports it. nil leaves the
     /// "Cap resets" sentence out rather than guessing a date.
@@ -140,7 +142,7 @@ struct ExtraUsageRow: View {
                 .accessibilityHidden(true)
             Text(Self.caption(capResetsAt: capResetsAt))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)

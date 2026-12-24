@@ -71,7 +71,7 @@ nonisolated struct AgentUsageLiveActivityAttributes: ActivityAttributes {
                 displayName: windowDisplayName ?? "",
                 totalDuration: totalDuration ?? 0,
                 lockedReason: isLocked == true ? "locked" : nil
-            )
+            ).measured(at: fetchedAt)
         }
 
         /// Short window name for the glance header ("Claude · Session"), falling

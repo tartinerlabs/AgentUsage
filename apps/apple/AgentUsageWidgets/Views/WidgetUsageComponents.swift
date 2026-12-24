@@ -107,7 +107,7 @@ struct WidgetProviderIdentity: View {
 /// Activity use for symbol, tint, words and the reset line.
 ///
 /// Order of precedence: locked, past its reset (waiting), stale, extra usage,
-/// limit reached, runs out early, lasts to reset (with a projection), and no
+/// limit reached, runs out early, on track (with a projection), and no
 /// forecast (green pace without a projection, shown grey, never a green check).
 struct WidgetPace {
     enum Kind: Equatable {
@@ -139,7 +139,7 @@ struct WidgetPace {
     let symbol: String
     /// Colour of the status symbol (and the words where a surface colours them).
     let tint: Color
-    /// Status words: "Lasts to reset", "Runs out 3:40 pm", "Extra usage, +12%", "As of 2:10 pm".
+    /// Status words: "On track", "Runs out 3:40 pm", "Extra usage, +12%", "As of 2:10 pm".
     let words: String
     /// Reset line: "Resets 4:52 pm", "Resets Thu 9:00", or "Back at 4:52 pm" at the limit.
     let resetWords: String
@@ -263,7 +263,7 @@ struct WidgetPace {
 
 extension WidgetPace {
     /// Whether a list row shows the status symbol. Lists keep the glyph for the
-    /// states that need attention; "Lasts to reset" and "Too early to tell" read
+    /// states that need attention; "On track" and "Too early to tell" read
     /// from their colour and words alone.
     var flagsAttention: Bool {
         kind != .lasts && kind != .noForecast

@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import os
 import Testing
 import UserNotifications
 @testable import AgentUsage
@@ -76,6 +77,230 @@ struct NotificationServiceTests {
         await service.checkThresholdCrossings(oldSnapshot: oldSnapshot, newSnapshot: newSnapshot)
 
         #expect(await center.notifications().count == 1)
+    }
+
+    /// The old period's percentage says nothing about the new one.
+    @Test func levelsReachedAgainAfterAResetAlert() async {
+        let center = RecordingUserNotificationCenterClient()
+        let service = makeService(center: center)
+        let now = Date()
+        let old = snapshot(session: 80, sessionReset: now.addingTimeInterval(-600))
+        let new = snapshot(session: 60, sessionReset: now.addingTimeInterval(4 * 3_600))
+
+        await service.checkThresholdCrossings(oldSnapshot: old, newSnapshot: new)
+        await service.checkThresholdCrossings(oldSnapshot: old, newSnapshot: new)
+
+        #expect(await center.notifications().map(\.title) == ["Claude Current session: 50%"])
+    }
+
+    /// Providers report one reset a few seconds apart, and can move it before it is due.
+    @Test(arguments: [2.0, 10_800.0]) func aMovedResetTimeDoesNotRepeatAlerts(movedBy seconds: TimeInterval) async {
+        let center = RecordingUserNotificationCenterClient()
+        let service = makeService(center: center)
+        let reset = Date().addingTimeInterval(3_600)
+        let moved = reset.addingTimeInterval(seconds)
+
+        await service.checkThresholdCrossings(
+            oldSnapshot: snapshot(session: 40, sessionReset: reset), newSnapshot: snapshot(session: 52, sessionReset: reset)
+        )
+        await service.checkThresholdCrossings(
+            oldSnapshot: snapshot(session: 52, sessionReset: reset), newSnapshot: snapshot(session: 49, sessionReset: moved)
+        )
+        await service.checkThresholdCrossings(
+            oldSnapshot: snapshot(session: 49, sessionReset: moved), newSnapshot: snapshot(session: 51, sessionReset: moved)
+        )
+
+        #expect(await center.notifications().map(\.title) == ["Claude Current session: 50%"])
+    }
+
+    /// Claude's API can leave the reset time out, which reads as the time of the fetch.
+    @Test func aMissingResetTimeDoesNotRepeatAlerts() async {
+        let center = RecordingUserNotificationCenterClient()
+        let service = makeService(center: center)
+        let start = Date()
+        func reading(_ session: Double, minute: Double) -> ProviderUsageSnapshot {
+            let time = start.addingTimeInterval(minute * 60)
+            return providerSnapshot(provider: .claude, utilization: session, resetsAt: time, type: .session, now: time)
+        }
+
+        await service.checkThresholdCrossings(oldSnapshot: reading(40, minute: 0), newSnapshot: reading(52, minute: 5))
+        await service.checkThresholdCrossings(oldSnapshot: reading(52, minute: 5), newSnapshot: reading(53, minute: 10))
+        // The reset time comes back in the next reading.
+        let later = start.addingTimeInterval(900)
+        await service.checkThresholdCrossings(
+            oldSnapshot: reading(53, minute: 10),
+            newSnapshot: providerSnapshot(
+                provider: .claude, utilization: 54, resetsAt: later.addingTimeInterval(7_200), type: .session, now: later
+            )
+        )
+
+        #expect(await center.notifications().map(\.title) == ["Claude Current session: 50%"])
+    }
+
+    /// A banked reset can refill a limit without moving its reset time.
+    @Test func levelsAlertAgainAfterABankedResetIsUsed() async {
+        let center = RecordingUserNotificationCenterClient()
+        let service = makeService(center: center)
+        let reset = Date().addingTimeInterval(3_600)
+
+        for (old, new) in [(40.0, 55.0), (55, 2), (2, 51)] {
+            await service.checkThresholdCrossings(
+                oldSnapshot: snapshot(session: old, sessionReset: reset), newSnapshot: snapshot(session: new, sessionReset: reset)
+            )
+        }
+
+        #expect(await center.notifications().map(\.title) == ["Claude Current session: 50%", "Claude Current session: 50%"])
+    }
+
+    /// Providers leave out a limit until it is used, or for one reading.
+    @Test func aLimitThatAppearsLaterAlertsOnce() async {
+        let center = RecordingUserNotificationCenterClient()
+        let service = makeService(center: center)
+        let now = Date()
+        let weekly = UsageWindow(utilization: 10, resetsAt: now.addingTimeInterval(86_400), windowType: .codexWeekly)
+        func session(_ utilization: Double, resetIn: TimeInterval = 3_600) -> UsageWindow {
+            UsageWindow(utilization: utilization, resetsAt: now.addingTimeInterval(resetIn), windowType: .codexFiveHour)
+        }
+        func codex(_ windows: UsageWindow...) -> ProviderUsageSnapshot {
+            ProviderUsageSnapshot(provider: .codex, windows: windows, fetchedAt: now)
+        }
+
+        await service.checkThresholdCrossings(oldSnapshot: nil, newSnapshot: codex(weekly))
+        await service.checkThresholdCrossings(oldSnapshot: codex(weekly), newSnapshot: codex(weekly, session(30)))
+        await service.checkThresholdCrossings(oldSnapshot: codex(weekly, session(30)), newSnapshot: codex(weekly))
+        await service.checkThresholdCrossings(oldSnapshot: codex(weekly), newSnapshot: codex(weekly, session(31, resetIn: 3_601)))
+
+        #expect(await center.notifications().map(\.title) == ["Codex 5-hour limit: 25%"])
+    }
+
+    /// Claude reports no usage at all between a reset and the next prompt.
+    @Test func levelsAlertWhenUsageReturnsAfterAnEmptyReading() async {
+        let center = RecordingUserNotificationCenterClient()
+        let service = makeService(center: center)
+        let now = Date()
+
+        await service.checkThresholdCrossings(oldSnapshot: nil, newSnapshot: snapshot(session: 80, sessionReset: now.addingTimeInterval(-60)))
+        await service.checkThresholdCrossings(oldSnapshot: nil, newSnapshot: snapshot(session: 55, sessionReset: now.addingTimeInterval(3_600)))
+
+        #expect(await center.notifications().map(\.title) == ["Claude Current session: 50%"])
+    }
+
+    /// The session was full, the banked reset left an empty reading, and usage starts again.
+    @Test func everyLevelAlertsAgainAfterABankedResetAndAnEmptyReading() async {
+        let center = RecordingUserNotificationCenterClient()
+        let service = makeService(center: center)
+        let now = Date()
+        let old = now.addingTimeInterval(7_200)
+        let new = now.addingTimeInterval(18_000)
+
+        await service.checkThresholdCrossings(
+            oldSnapshot: snapshot(session: 90, sessionReset: old), newSnapshot: snapshot(session: 100, sessionReset: old)
+        )
+        await service.checkThresholdCrossings(oldSnapshot: nil, newSnapshot: snapshot(session: 30, sessionReset: new))
+        await service.checkThresholdCrossings(
+            oldSnapshot: snapshot(session: 30, sessionReset: new), newSnapshot: snapshot(session: 60, sessionReset: new)
+        )
+
+        #expect(await center.notifications().map(\.title) == [100, 25, 50].map { "Claude Current session: \($0)%" })
+    }
+
+    /// The cached reading after a relaunch says which levels had been passed.
+    @Test func aLimitThatGoesMissingAfterARelaunchDoesNotRepeatAlerts() async {
+        let center = RecordingUserNotificationCenterClient()
+        let service = makeService(center: center)
+        let reset = Date().addingTimeInterval(3_600)
+
+        await service.checkThresholdCrossings(
+            oldSnapshot: snapshot(session: 60, sessionReset: reset), newSnapshot: snapshot(session: 60, sessionReset: reset)
+        )
+        await service.checkThresholdCrossings(oldSnapshot: nil, newSnapshot: snapshot(session: 61, sessionReset: reset))
+
+        #expect(await center.notifications().isEmpty)
+    }
+
+    /// Levels passed while a limit's alerts were off stay silent until its next period.
+    @Test func turningALimitOnIsSilentAboutLevelsItHasPassed() async {
+        let center = RecordingUserNotificationCenterClient()
+        let settings = OSAllocatedUnfairLock(initialState: sessionSettings(.off))
+        let service = NotificationService(notificationCenter: center, settingsProvider: { settings.withLock { $0 } })
+        let reset = Date().addingTimeInterval(3_600)
+
+        await service.checkThresholdCrossings(oldSnapshot: nil, newSnapshot: snapshot(session: 20, sessionReset: reset))
+        await service.checkThresholdCrossings(oldSnapshot: nil, newSnapshot: snapshot(session: 60, sessionReset: reset))
+        settings.withLock { $0 = sessionSettings(.from25) }
+        await service.checkThresholdCrossings(oldSnapshot: nil, newSnapshot: snapshot(session: 61, sessionReset: reset))
+        #expect(await center.notifications().isEmpty)
+
+        await service.checkThresholdCrossings(oldSnapshot: nil, newSnapshot: snapshot(session: 76, sessionReset: reset))
+        #expect(await center.notifications().map(\.title) == ["Claude Current session: 75%"])
+    }
+
+    /// The provider moved the reset by hours while the Mac slept past the old time.
+    @Test func aResetMovedWhileAsleepDoesNotRepeatAlerts() async {
+        let center = RecordingUserNotificationCenterClient()
+        let service = makeService(center: center)
+        let now = Date()
+        let old = now.addingTimeInterval(-600)
+
+        await service.checkThresholdCrossings(
+            oldSnapshot: snapshot(session: 40, sessionReset: old), newSnapshot: snapshot(session: 52, sessionReset: old)
+        )
+        await service.checkThresholdCrossings(
+            oldSnapshot: snapshot(session: 52, sessionReset: old),
+            newSnapshot: snapshot(session: 53, sessionReset: old.addingTimeInterval(3 * 3_600))
+        )
+
+        #expect(await center.notifications().map(\.title) == ["Claude Current session: 50%"])
+    }
+
+    /// Two refreshes can overlap, and the one that read usage first can finish last.
+    @Test func anOlderReadingThatArrivesLateIsIgnored() async {
+        let center = RecordingUserNotificationCenterClient()
+        let service = makeService(center: center)
+        let start = Date()
+        func reading(_ session: Double, second: Double) -> ProviderUsageSnapshot {
+            providerSnapshot(
+                provider: .codex, utilization: session, resetsAt: start.addingTimeInterval(3_600),
+                type: .codexFiveHour, now: start.addingTimeInterval(second)
+            )
+        }
+
+        await service.checkThresholdCrossings(oldSnapshot: reading(20, second: 0), newSnapshot: reading(60, second: 10))
+        await service.checkThresholdCrossings(oldSnapshot: reading(60, second: 10), newSnapshot: reading(20, second: 5))
+        await service.checkThresholdCrossings(oldSnapshot: reading(20, second: 5), newSnapshot: reading(61, second: 20))
+
+        #expect(await center.notifications().map(\.title) == ["Codex 5-hour limit: 50%"])
+    }
+
+    /// The Mac woke up with seconds left in the next period.
+    @Test func aReadingInTheLastMinuteOfTheNextPeriodAlerts() async {
+        let center = RecordingUserNotificationCenterClient()
+        let service = makeService(center: center)
+        let reset = Date().addingTimeInterval(30)
+
+        await service.checkThresholdCrossings(
+            oldSnapshot: snapshot(session: 80, sessionReset: reset.addingTimeInterval(-5 * 3_600)),
+            newSnapshot: snapshot(session: 80, sessionReset: reset)
+        )
+
+        #expect(await center.notifications().map(\.title) == ["Claude Current session: 75%"])
+    }
+
+    /// After a relaunch the app can't tell whether it already alerted for a limit that its cached
+    /// reading lacks, so it stays silent.
+    @Test func aRelaunchStaysSilentAboutLimitsItHasNotCached() async {
+        let now = Date()
+        let weekly = UsageWindow(utilization: 10, resetsAt: now.addingTimeInterval(86_400), windowType: .codexWeekly)
+        let session = UsageWindow(utilization: 80, resetsAt: now.addingTimeInterval(3_600), windowType: .codexFiveHour)
+        for cached in [[], [weekly]] {
+            let center = RecordingUserNotificationCenterClient()
+            let service = makeService(center: center)
+            await service.checkThresholdCrossings(
+                oldSnapshot: ProviderUsageSnapshot(provider: .codex, windows: cached, fetchedAt: now),
+                newSnapshot: ProviderUsageSnapshot(provider: .codex, windows: [weekly, session], fetchedAt: now)
+            )
+            #expect(await center.notifications().isEmpty)
+        }
     }
 
     @Test func otherProvidersAlertWithTheirOwnLimitNames() async {

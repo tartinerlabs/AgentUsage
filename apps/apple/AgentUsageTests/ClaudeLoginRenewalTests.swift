@@ -563,11 +563,14 @@ struct ClaudeLoginRenewalTests {
         daysToWeeklyReset: Double = 3,
         weeklyExpiriesInDays: [Double] = [1],
         cooldownInDays: Double? = nil,
-        lockedReason: String? = nil
+        lockedReason: String? = nil,
+        readDaysAgo: Double = 0
     ) -> String? {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         func days(_ days: Double) -> Date { now.addingTimeInterval(days * 86_400) }
-        let weekly = UsageWindow(utilization: used, resetsAt: days(daysToWeeklyReset), windowType: .opus).with(lockedReason: lockedReason)
+        let weekly = UsageWindow(utilization: used, resetsAt: days(daysToWeeklyReset), windowType: .opus)
+            .with(lockedReason: lockedReason)
+            .measured(at: days(-readDaysAgo))
         let credits = RateLimitResetCredits(
             availableCount: 2,
             expirations: ([0.5] + weeklyExpiriesInDays).map(days),
@@ -583,6 +586,9 @@ struct ClaudeLoginRenewalTests {
         #expect(paceNote(used: 84) == "At this pace, you’ll run out before this expires. You can use it then.")
         #expect(paceNote(used: 84, cooldownInDays: 0.9) == "At this pace, you’ll run out before this expires.")
         #expect(paceNote(used: 84, cooldownInDays: 0.1) == paceNote(used: 84), "usable again by then")
+        // Read 3.3 days in, 84% runs out before day 4, which is now.
+        #expect(paceNote(used: 84, readDaysAgo: 0.7) == "You may have run out already. You can use this now.")
+        #expect(paceNote(used: 84, cooldownInDays: 0.1, readDaysAgo: 0.7) == "You may have run out already.")
     }
 
     @Test func expiringResetMakesNoClaimItCannotSupport() {
