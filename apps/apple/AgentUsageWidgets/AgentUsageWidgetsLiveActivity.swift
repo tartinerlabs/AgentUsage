@@ -385,7 +385,7 @@ private struct LiveActivityBody: View {
         switch presentation.phase {
         case .stale where !presentation.hasMeasuredValue:
             Gauge(value: 0) { Text("Usage") }
-                .gaugeStyle(PaceBarGaugeStyle(elapsed: nil, tint: .secondary, showsElapsedRegion: false))
+                .gaugeStyle(PaceBarGaugeStyle(elapsed: nil, tint: .secondary))
         case .running, .atLimit, .stale:
             WidgetRedactablePaceBar(
                 usage: presentation.window,
@@ -394,7 +394,7 @@ private struct LiveActivityBody: View {
             )
         case .unavailable, .reset:
             Gauge(value: 0) { Text("Usage") }
-                .gaugeStyle(PaceBarGaugeStyle(elapsed: nil, tint: .secondary, showsElapsedRegion: false))
+                .gaugeStyle(PaceBarGaugeStyle(elapsed: nil, tint: .secondary))
         }
     }
 

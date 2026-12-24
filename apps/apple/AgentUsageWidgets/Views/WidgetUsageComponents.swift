@@ -300,14 +300,13 @@ struct WidgetRedactablePaceBar: View {
                 usage: usage,
                 now: now,
                 tint: pace.barTint,
-                showsElapsedRegion: false,
                 showsTickAtLimit: false,
                 accentsFill: true
             )
             .opacity(WidgetPace.valueOpacity(dims: pace.dims, in: renderingMode))
         } else {
             Gauge(value: 0) { Text("Usage") }
-                .gaugeStyle(PaceBarGaugeStyle(elapsed: nil, tint: .secondary, showsElapsedRegion: false))
+                .gaugeStyle(PaceBarGaugeStyle(elapsed: nil, tint: .secondary))
         }
     }
 }

@@ -38,7 +38,4 @@ protocol NotificationServiceProtocol: Actor {
 
     /// Cancel every pending waiting-room reset notification.
     func cancelResetNotifications() async
-
-    /// Send a synthetic test notification that does not depend on usage data.
-    func sendTestNotification() async -> NotificationTestResult
 }

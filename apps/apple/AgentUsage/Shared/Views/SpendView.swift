@@ -16,6 +16,8 @@ import SwiftUI
 struct SpendView: View {
     @Environment(UsageViewModel.self) private var viewModel
     @State private var period: UsagePeriod = .last30Days
+    /// The date under the finger or pointer on the chart.
+    @State private var selection: Date?
     #if os(macOS)
     @State private var wrapped: WrappedSummary?
     @State private var isLoadingHistory = false
@@ -38,6 +40,7 @@ struct SpendView: View {
                 wrappedDestination
             }
             .navigationTitle("Spend")
+            .onChange(of: period) { selection = nil }
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #else
@@ -77,6 +80,7 @@ struct SpendView: View {
         let rows = providerRows(points: points, buckets: buckets)
         let total = rows.reduce(0) { $0 + $1.cost }
         let isLoading = isLoading(hasRows: !rows.isEmpty)
+        let selected = selection.flatMap { date in buckets.last { $0.start <= date } }
         return Form {
             if viewModel.showsUsageSourcePicker {
                 usageFromSection
@@ -92,16 +96,21 @@ struct SpendView: View {
                         .frame(maxWidth: .infinity, minHeight: 180)
                 } else {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(total, format: Self.usd)
+                        Text(selected?.costUSD ?? total, format: Self.usd)
                             .font(.largeTitle)
                             .bold()
                             .monospacedDigit()
+                        // Keeps its height under the date, or the chart would move under the finger.
                         Text("What this would cost on the API. \(sourceText).")
+                            .opacity(selected == nil ? 1 : 0)
+                            .overlay(alignment: .topLeading) {
+                                if let selected { Text(bucketTitle(selected)) }
+                            }
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
                     .accessibilityElement(children: .combine)
-                    chart(buckets)
+                    chart(buckets, selected: selected)
                 }
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
@@ -250,13 +259,22 @@ struct SpendView: View {
 
     // MARK: Chart
 
-    private func chart(_ buckets: [SpendBucket]) -> some View {
+    /// "24 Dec 2026", "Week of 21 Dec 2026" or "December 2026".
+    private func bucketTitle(_ bucket: SpendBucket) -> String {
+        switch period.spendBarUnit {
+        case .weekOfYear: "Week of \(bucket.start.formatted(date: .abbreviated, time: .omitted))"
+        case .month: bucket.start.formatted(.dateTime.month(.wide).year())
+        default: bucket.start.formatted(date: .abbreviated, time: .omitted)
+        }
+    }
+
+    private func chart(_ buckets: [SpendBucket], selected: SpendBucket?) -> some View {
         Chart(buckets) { bucket in
             BarMark(
                 x: .value("Date", bucket.start, unit: period.spendBarUnit),
                 y: .value("Cost", bucket.costUSD)
             )
-            .foregroundStyle(AgentUsageColors.usageProgress.opacity(bucket.isPartial ? 0.4 : 1))
+            .foregroundStyle(AgentUsageColors.usageProgress.opacity(barOpacity(bucket, selected: selected)))
             .annotation(position: .top) {
                 if bucket.isPartial {
                     Text("so far")
@@ -265,6 +283,7 @@ struct SpendView: View {
                 }
             }
         }
+        .chartXSelection(value: $selection)
         .chartYAxis {
             AxisMarks { value in
                 AxisGridLine()
@@ -276,6 +295,11 @@ struct SpendView: View {
             }
         }
         .frame(height: 180)
+    }
+
+    private func barOpacity(_ bucket: SpendBucket, selected: SpendBucket?) -> Double {
+        if let selected { return bucket.id == selected.id ? 1 : 0.35 }
+        return bucket.isPartial ? 0.4 : 1
     }
 
     // MARK: By provider

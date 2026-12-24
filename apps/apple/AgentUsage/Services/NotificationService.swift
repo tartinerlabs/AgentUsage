@@ -106,11 +106,6 @@ actor NotificationService: NotificationServiceProtocol {
         settingsProvider()
     }
 
-    /// Update notification settings
-    func updateSettings(_ newSettings: NotificationSettings) {
-        newSettings.save()
-    }
-
     // MARK: - Helpers
 
     /// Truncate date to second precision to avoid false positives from API timestamp variations
@@ -154,13 +149,15 @@ actor NotificationService: NotificationServiceProtocol {
         let provider = newSnapshot.provider
 
         // Windows are matched by ID; providers may reorder them between fetches.
-        for newUsage in newSnapshot.windows where currentSettings.notifies(newUsage.windowType) {
+        for newUsage in newSnapshot.windows {
+            let thresholds = currentSettings[provider, newUsage.windowID].thresholds
+            if thresholds.isEmpty { continue }
             let oldUsage = oldSnapshot?.windows.first { $0.windowID == newUsage.windowID }
             await checkWindow(
                 provider: provider,
                 oldUsage: oldUsage,
                 newUsage: newUsage,
-                settings: currentSettings
+                thresholds: thresholds
             )
         }
 
@@ -190,7 +187,7 @@ actor NotificationService: NotificationServiceProtocol {
         provider: Provider,
         oldUsage: UsageWindow?,
         newUsage: UsageWindow,
-        settings: NotificationSettings
+        thresholds: [Int]
     ) async {
         let newPercent = newUsage.percentUsed
         let oldPercent = oldUsage?.percentUsed ?? 0
@@ -221,7 +218,7 @@ actor NotificationService: NotificationServiceProtocol {
             // observed. If a cached old snapshot exists, preserve the crossing so an
             // iOS process relaunch does not lose the notification.
             if oldUsage == nil {
-                for threshold in settings.thresholds where newPercent >= threshold {
+                for threshold in thresholds where newPercent >= threshold {
                     notifiedThresholds[windowKey]?.insert(threshold)
                 }
             }
@@ -229,7 +226,7 @@ actor NotificationService: NotificationServiceProtocol {
 
         // Thresholds crossed since the last observation (old < threshold <= new) that
         // haven't been notified in this window yet.
-        let crossedThresholds = settings.thresholds.filter { threshold in
+        let crossedThresholds = thresholds.filter { threshold in
             oldPercent < threshold && newPercent >= threshold
                 && !(notifiedThresholds[windowKey]?.contains(threshold) ?? false)
         }
@@ -305,21 +302,26 @@ actor NotificationService: NotificationServiceProtocol {
         now: Date = Date()
     ) async {
         let hasPermission = await checkPermission()
-        guard hasPermission, settings.notifyOnReset else {
+        let currentSettings = settings
+        guard hasPermission, currentSettings.notifyOnReset else {
             await cancelResetNotifications()
             return
         }
 
         let pending = await notificationCenter.pendingNotificationIdentifiers()
         let pendingReset = Set(pending.filter { $0.hasPrefix(Self.resetNotificationPrefix) })
-        let desired = UsageWaitingRoom.resetAlertCandidates(from: snapshots, now: now)
+        // A limit whose alerts are off stays silent when it resets too.
+        let candidates = UsageWaitingRoom.resetAlertCandidates(from: snapshots, now: now)
+        let desired = candidates.filter { currentSettings[$0.provider, $0.window.windowID] != .off }
         let desiredIDs = Set(desired.map(\.resetNotificationIdentifier))
 
         let stale = pendingReset.subtracting(desiredIDs)
         // Keep due or overdue requests so a post-reset refresh cannot delete the
         // ping that is about to fire. Only cancel future alerts that are no
         // longer near-limit (usage recovered in the same period).
+        let candidateIDs = Set(candidates.map(\.resetNotificationIdentifier))
         let removable = stale.filter { identifier in
+            if candidateIDs.contains(identifier) { return true }
             guard let resetAt = Self.resetInstant(fromNotificationIdentifier: identifier) else {
                 return true
             }

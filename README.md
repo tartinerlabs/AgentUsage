@@ -16,7 +16,7 @@ Multi-platform app that monitors Claude Code API usage in real-time. Tracks sess
 - Real-time usage monitoring with auto-refresh (1, 2, 5, or 15 min intervals)
 - Session (5hr) and weekly (7-day) rate limits for Opus and Sonnet
 - Token usage tracking with cost calculation (today and last 30 days)
-- Local threshold alerts at 25%, 50%, 75%, and 100%, plus reset and extra-usage alerts
+- Local alerts for each limit, starting from 25%, 50% or 75%, or only at the limit, plus reset and extra-usage alerts
 - Color-coded indicators (green/orange/red) and countdown timers
 - Native Swift/SwiftUI with Claude brand colors
 
@@ -75,7 +75,7 @@ xcodebuild -project apps/apple/AgentUsage.xcodeproj -scheme AgentUsage -configur
 ## Usage
 
 **macOS:**
-- Click menu bar icon to view Session (5hr), Opus, and Sonnet usage with reset timers
+- Click menu bar icon to view each provider's tightest limit and when it resets, and click a provider for all its limits
 - Icon color indicates status: Green (on track), Orange (75-89%), Red (≥90%)
 - Access Refresh, Settings (⌘,), About, and Quit from menu
 
@@ -94,7 +94,7 @@ xcodebuild -project apps/apple/AgentUsage.xcodeproj -scheme AgentUsage -configur
 
 **Settings (macOS - ⌘,):**
 - **Refresh**: Manual, 1, 2, 5 (default), or 15 minutes
-- **Notifications**: Threshold alerts (25%, 50%, 75%, 100%) and reset notifications
+- **Notifications**: Where alerts start for each limit, and reset and extra-usage alerts
 - **Launch at Login**: Auto-start on macOS startup
 <!-- Dormant until a direct-distribution build returns:
 - **Updates**: Manual check or automatic background checks (orange badge when available)

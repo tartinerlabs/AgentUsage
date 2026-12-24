@@ -80,7 +80,7 @@ struct NotificationServiceTests {
 
     @Test func otherProvidersAlertWithTheirOwnLimitNames() async {
         let center = RecordingUserNotificationCenterClient()
-        let service = makeService(center: center, settings: settings(thresholds: [75]))
+        let service = makeService(center: center)
         let now = Date()
         let reset = now.addingTimeInterval(3 * 86_400 + 60)
 
@@ -96,7 +96,7 @@ struct NotificationServiceTests {
 
     @Test func sameWindowNamesOnDifferentProvidersAlertSeparately() async {
         let center = RecordingUserNotificationCenterClient()
-        let service = makeService(center: center, settings: settings(thresholds: [50]))
+        let service = makeService(center: center)
         let now = Date()
         let reset = now.addingTimeInterval(86_400)
 
@@ -117,7 +117,7 @@ struct NotificationServiceTests {
         let center = RecordingUserNotificationCenterClient()
         let service = makeService(
             center: center,
-            settings: settings(thresholds: [], notifyOnReset: true)
+            settings: NotificationSettings()
         )
 
         await service.checkThresholdCrossings(
@@ -138,7 +138,7 @@ struct NotificationServiceTests {
         let center = RecordingUserNotificationCenterClient()
         let service = makeService(
             center: center,
-            settings: settings(thresholds: [], notifyOnReset: true)
+            settings: NotificationSettings()
         )
         let now = Date(timeIntervalSince1970: 2_000_000_000)
         let resetsAt = now.addingTimeInterval(3_600)
@@ -162,7 +162,7 @@ struct NotificationServiceTests {
         let below = RecordingUserNotificationCenterClient()
         await makeService(
             center: below,
-            settings: settings(thresholds: [], notifyOnReset: true)
+            settings: NotificationSettings()
         ).armResetNotifications(
             from: [providerSnapshot(provider: .claude, utilization: 80, resetsAt: future, type: .session, now: now)],
             now: now
@@ -172,7 +172,7 @@ struct NotificationServiceTests {
         let expired = RecordingUserNotificationCenterClient()
         await makeService(
             center: expired,
-            settings: settings(thresholds: [], notifyOnReset: true)
+            settings: NotificationSettings()
         ).armResetNotifications(
             from: [providerSnapshot(
                 provider: .codex,
@@ -188,7 +188,7 @@ struct NotificationServiceTests {
         let disabled = RecordingUserNotificationCenterClient()
         await makeService(
             center: disabled,
-            settings: settings(thresholds: [], notifyOnReset: false)
+            settings: NotificationSettings(notifyOnReset: false)
         ).armResetNotifications(
             from: [providerSnapshot(provider: .claude, utilization: 95, resetsAt: future, type: .session, now: now)],
             now: now
@@ -200,7 +200,7 @@ struct NotificationServiceTests {
         let center = RecordingUserNotificationCenterClient()
         let service = makeService(
             center: center,
-            settings: settings(thresholds: [], notifyOnReset: true)
+            settings: NotificationSettings()
         )
         let now = Date(timeIntervalSince1970: 2_000_000_000)
         let dueReset = now.addingTimeInterval(30)
@@ -236,7 +236,7 @@ struct NotificationServiceTests {
         let center = RecordingUserNotificationCenterClient()
         let service = makeService(
             center: center,
-            settings: settings(thresholds: [], notifyOnReset: true)
+            settings: NotificationSettings()
         )
         let now = Date(timeIntervalSince1970: 2_000_000_000)
         let laterReset = now.addingTimeInterval(3_600)
@@ -270,7 +270,7 @@ struct NotificationServiceTests {
         let center = RecordingUserNotificationCenterClient()
         let service = makeService(
             center: center,
-            settings: settings(thresholds: [], notifyOnReset: true)
+            settings: NotificationSettings()
         )
         let now = Date(timeIntervalSince1970: 2_000_000_000)
 
@@ -292,7 +292,7 @@ struct NotificationServiceTests {
         let center = RecordingUserNotificationCenterClient()
         let service = makeService(
             center: center,
-            settings: settings(thresholds: [], notifyOnReset: true)
+            settings: NotificationSettings()
         )
         let now = Date(timeIntervalSince1970: 2_000_000_000)
         let resetsAt = now.addingTimeInterval(3_600)
@@ -354,7 +354,7 @@ struct NotificationServiceTests {
         let center = RecordingUserNotificationCenterClient()
         let service = makeService(
             center: center,
-            settings: settings(thresholds: [], notifyExtraUsage: true)
+            settings: sessionSettings(.off)
         )
         let reset = Date().addingTimeInterval(3_600)
 
@@ -385,7 +385,7 @@ struct NotificationServiceTests {
         let center = RecordingUserNotificationCenterClient()
         let service = makeService(
             center: center,
-            settings: settings(thresholds: [], notifyExtraUsage: true)
+            settings: sessionSettings(.off)
         )
 
         await service.checkThresholdCrossings(
@@ -400,12 +400,7 @@ struct NotificationServiceTests {
         let center = RecordingUserNotificationCenterClient()
         let service = makeService(
             center: center,
-            settings: settings(
-                thresholds: [25],
-                notifySession: false,
-                notifyOnReset: false,
-                notifyExtraUsage: false
-            )
+            settings: sessionSettings(.off, notifyExtraUsage: false)
         )
 
         await service.checkThresholdCrossings(
@@ -431,47 +426,112 @@ struct NotificationServiceTests {
         #expect(await center.notifications().first?.triggerInterval == nil)
     }
 
+    @Test func alertLevelIncludesEveryHigherLevel() {
+        #expect(AlertLevel.off.thresholds.isEmpty)
+        #expect(AlertLevel.atLimit.thresholds == [100])
+        #expect(AlertLevel.from75.thresholds == [75, 100])
+        #expect(AlertLevel.from50.thresholds == [50, 75, 100])
+        #expect(AlertLevel.from25.thresholds == [25, 50, 75, 100])
+    }
+
+    @Test func eachLimitAlertsFromItsOwnLevel() async {
+        let center = RecordingUserNotificationCenterClient()
+        var settings = NotificationSettings()
+        settings[.codex, "codexFiveHour"] = .atLimit
+        settings[.codex, "codexWeekly"] = .from50
+        let service = makeService(center: center, settings: settings)
+        let now = Date()
+        let reset = now.addingTimeInterval(3_600)
+        func codex(_ fiveHour: Double, _ week: Double) -> ProviderUsageSnapshot {
+            ProviderUsageSnapshot(
+                provider: .codex,
+                windows: [
+                    UsageWindow(utilization: fiveHour, resetsAt: reset, windowType: .codexFiveHour),
+                    UsageWindow(utilization: week, resetsAt: reset, windowType: .codexWeekly),
+                ],
+                fetchedAt: now
+            )
+        }
+
+        await service.checkThresholdCrossings(oldSnapshot: codex(20, 20), newSnapshot: codex(80, 40))
+        #expect(await center.notifications().isEmpty)
+
+        await service.checkThresholdCrossings(oldSnapshot: codex(80, 40), newSnapshot: codex(100, 60))
+        #expect(await center.notifications().map(\.title) == [
+            "Codex 5-hour limit: 100%",
+            "Codex Weekly limit: 50%",
+        ])
+    }
+
+    @Test func limitThatIsOffStaysSilentWhenItResets() async {
+        let center = RecordingUserNotificationCenterClient()
+        let service = makeService(center: center, settings: sessionSettings(.off))
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let resetsAt = now.addingTimeInterval(3_600)
+
+        await service.armResetNotifications(
+            from: [
+                providerSnapshot(provider: .claude, utilization: 95, resetsAt: resetsAt, type: .session, now: now),
+                providerSnapshot(provider: .codex, utilization: 95, resetsAt: resetsAt, type: .codexFiveHour, now: now),
+            ],
+            now: now
+        )
+
+        #expect(await center.pendingIdentifiers() == ["reset.codex.codexFiveHour.2000003600"])
+    }
+
+    @Test func turningALimitOffCancelsAnAlertThatIsAboutToFire() async {
+        let center = RecordingUserNotificationCenterClient()
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let snapshot = providerSnapshot(
+            provider: .claude, utilization: 95, resetsAt: now.addingTimeInterval(40), type: .session, now: now
+        )
+
+        await makeService(center: center).armResetNotifications(from: [snapshot], now: now)
+        #expect(await center.pendingIdentifiers().count == 1)
+
+        await makeService(center: center, settings: sessionSettings(.off)).armResetNotifications(from: [snapshot], now: now)
+        #expect(await center.pendingIdentifiers().isEmpty)
+    }
+
     @Test func settingsRoundTripThroughInjectedDefaults() {
         let testDefaults = TestUserDefaults()
-        let expected = settings(
-            thresholds: [50, 100],
-            notifySession: false,
-            notifyOnReset: false,
-            notifyExtraUsage: false
-        )
+        var expected = NotificationSettings(notifyOnReset: false, notifyExtraUsage: false)
+        expected[.claude, "opus"] = .from50
+        expected[.codex, "codexFiveHour"] = .off
 
         expected.save(defaults: testDefaults.defaults)
 
         #expect(NotificationSettings.load(defaults: testDefaults.defaults) == expected)
     }
 
+    @Test func settingsFromEarlierVersionsKeepTheirSwitches() throws {
+        let json = """
+        {"thresholds":[25,50,75,100],"notifySession":true,"notifyOpus":true,"notifySonnet":true,
+        "notifyDesign":true,"notifyFable":true,"notifyOnReset":false,"notifyExtraUsage":true}
+        """
+        let settings = try JSONDecoder().decode(NotificationSettings.self, from: Data(json.utf8))
+
+        #expect(!settings.notifyOnReset)
+        #expect(settings.notifyExtraUsage)
+        #expect(settings[.claude, "session"] == .from25)
+    }
+
     private func makeService(
         center: RecordingUserNotificationCenterClient,
-        settings configuredSettings: NotificationSettings? = nil
+        settings: NotificationSettings = NotificationSettings()
     ) -> NotificationService {
-        let resolvedSettings = configuredSettings ?? settings()
-        return NotificationService(
+        NotificationService(
             notificationCenter: center,
-            settingsProvider: { resolvedSettings }
+            settingsProvider: { settings }
         )
     }
 
-    private func settings(
-        thresholds: [Int] = [25, 50, 75, 100],
-        notifySession: Bool = true,
-        notifyOnReset: Bool = true,
-        notifyExtraUsage: Bool = true
-    ) -> NotificationSettings {
-        NotificationSettings(
-            thresholds: thresholds,
-            notifySession: notifySession,
-            notifyOpus: false,
-            notifySonnet: false,
-            notifyDesign: false,
-            notifyFable: false,
-            notifyOnReset: notifyOnReset,
-            notifyExtraUsage: notifyExtraUsage
-        )
+    /// Settings with one level for Claude's session limit, the window `snapshot(session:)` moves.
+    private func sessionSettings(_ level: AlertLevel, notifyExtraUsage: Bool = true) -> NotificationSettings {
+        var settings = NotificationSettings(notifyExtraUsage: notifyExtraUsage)
+        settings[.claude, "session"] = level
+        return settings
     }
 
     private func providerSnapshot(

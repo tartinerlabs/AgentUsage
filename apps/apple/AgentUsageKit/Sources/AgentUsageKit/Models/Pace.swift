@@ -242,6 +242,22 @@ extension UsageWindow {
 // MARK: - Banked resets
 
 extension RateLimitResetCredits {
+    /// Whether a banked reset that refills `window` can be used at `date`: it has not expired
+    /// and no cooldown is running. Every Codex reset refills its weekly limit; Claude reports
+    /// which of its resets do. A reset does not unlock a locked limit.
+    public func canRefill(_ window: UsageWindow, at date: Date, now: Date) -> Bool {
+        guard window.lockedReason == nil, (cooldownUntil ?? .distantPast) <= date else { return false }
+        switch window.windowType {
+        case .opus:
+            return weeklyExpirations.contains { $0 > date }
+        case .codexWeekly:
+            // Codex can report how many are left without when they expire.
+            return expirations.isEmpty ? availableCount > 0 && date <= now : expirations.contains { $0 > date }
+        default:
+            return false
+        }
+    }
+
     /// How far the weekly limit gets before the first reset that refills it expires. nil when the
     /// limit renews by itself before that, has been reached, or cannot be projected yet.
     public func paceNote(weekly: UsageWindow, at now: Date) -> String? {

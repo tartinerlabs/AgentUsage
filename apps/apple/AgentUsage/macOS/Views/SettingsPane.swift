@@ -64,7 +64,7 @@ extension SettingsPane {
         case .general: GeneralSettingsPane()
         case .menuBar: MenuBarSettingsPane()
         case .providers: ProviderSettingsPane()
-        case .notifications: NotificationSettingsPane()
+        case .notifications: NotificationSettingsView()
         case .sync: SyncSettingsPane()
         case .dataAccess: DataAccessSettingsPane()
         #if DEBUG

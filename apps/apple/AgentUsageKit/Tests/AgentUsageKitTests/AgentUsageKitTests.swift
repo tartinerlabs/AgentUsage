@@ -177,15 +177,8 @@ struct PaceBarTests {
 
     @Test @MainActor func tickAtLimitFollowsTheGlanceOption() {
         let inApp = PaceBarGaugeStyle(elapsed: 0.5, tint: .red)
-        #expect(inApp.showsElapsedRegion)
         #expect(inApp.showsTick(value: 1))
-        let glance = PaceBarGaugeStyle(
-            elapsed: 0.5,
-            tint: .red,
-            showsElapsedRegion: false,
-            showsTickAtLimit: false
-        )
-        #expect(!glance.showsElapsedRegion)
+        let glance = PaceBarGaugeStyle(elapsed: 0.5, tint: .red, showsTickAtLimit: false)
         #expect(glance.showsTick(value: 0.8))
         #expect(!glance.showsTick(value: 1))
         #expect(!PaceBarGaugeStyle(elapsed: nil, tint: .red).showsTick(value: 0.5))
@@ -200,10 +193,9 @@ struct PaceBarTests {
             displayName: "Current session",
             totalDuration: duration
         )
-        let bar = PaceBar(usage: usage, now: now, tint: .secondary, showsElapsedRegion: false)
+        let bar = PaceBar(usage: usage, now: now, tint: .secondary)
         #expect(bar.progress == 0.3)
         #expect(bar.tint == Color.secondary)
-        #expect(!bar.showsElapsedRegion)
     }
 
     @Test @MainActor func tickIsHiddenAtTheEndsAndForNonFiniteInput() {
@@ -1864,6 +1856,81 @@ struct UsageWindowLimitNameTests {
             displayName: "Total usage", totalDuration: 0
         )
         #expect(unknown.limitName == "Total usage")
+    }
+
+    @Test func shortNamesDropWhatTheProviderHeadingSays() {
+        #expect(window(.opus).shortLimitName == "Week")
+        #expect(window(.fable).shortLimitName == "Fable")
+        #expect(window(.session).shortLimitName == "Session")
+        #expect(window(.codexFiveHour).shortLimitName == "5 hours")
+    }
+
+    @Test func overviewLeavesOutUnusedModelLimits() {
+        func snapshot(_ windows: [UsageWindow]) -> ProviderUsageSnapshot {
+            ProviderUsageSnapshot(provider: .claude, windows: windows, fetchedAt: Date())
+        }
+        func limit(_ type: UsageWindowType, _ utilization: Double) -> UsageWindow {
+            UsageWindow(utilization: utilization, resetsAt: Date(), windowType: type)
+        }
+        let ids = { (snapshot: ProviderUsageSnapshot) in snapshot.overviewWindows.map(\.windowType) }
+
+        #expect(ids(snapshot([limit(.session, 0), limit(.opus, 77), limit(.fable, 0)])) == [.session, .opus])
+        #expect(ids(snapshot([limit(.opus, 77), limit(.fable, 1)])) == [.opus, .fable])
+        #expect(ids(snapshot([limit(.opus, 77), limit(.sonnet, 0).with(lockedReason: "not_in_plan")])) == [.opus, .sonnet])
+        #expect(ids(snapshot([limit(.fable, 0)])) == [.fable], "never an empty section")
+    }
+
+    @Test func onlyLimitsBesideThePlansOwnAreNamed() {
+        #expect(window(.session).sideLimitName == nil)
+        #expect(window(.opus).sideLimitName == nil)
+        #expect(window(.codexWeekly).sideLimitName == nil)
+        #expect(window(.fable).sideLimitName == "Fable")
+        let review = UsageWindow(
+            utilization: 5, resetsAt: Date(), windowID: "codex.review.weekly",
+            displayName: "Code review weekly limit", totalDuration: 7 * 24 * 60 * 60
+        )
+        #expect(review.sideLimitName == "Code review weekly")
+    }
+
+    @Test func thePlansOwnLimitOutranksOneModels() {
+        let now = Date()
+        func reached(_ type: UsageWindowType, inHours hours: Double) -> UsageWindow {
+            UsageWindow(utilization: 100, resetsAt: now.addingTimeInterval(hours * 3_600), windowType: type)
+        }
+        func headline(_ windows: [UsageWindow]) -> UsageWindowType? {
+            let snapshot = ProviderUsageSnapshot(provider: .claude, windows: windows, fetchedAt: now)
+            guard case let .limitReached(_, window) = UsageCalculations.verdict(for: [snapshot], asOf: now) else { return nil }
+            return window.windowType
+        }
+        #expect(headline([reached(.session, inHours: 1), reached(.fable, inHours: 90)]) == .session)
+        #expect(headline([reached(.fable, inHours: 90), reached(.session, inHours: 1)]) == .session)
+        #expect(headline([reached(.session, inHours: 1), reached(.opus, inHours: 90)]) == .opus)
+        #expect(headline([reached(.fable, inHours: 90)]) == .fable)
+    }
+
+    @Test func bankedResetHelpsOnlyTheLimitItRefillsWhileItLasts() {
+        let now = Date()
+        let hour: TimeInterval = 3_600
+        let claude = RateLimitResetCredits(
+            availableCount: 1,
+            expirations: [now.addingTimeInterval(15 * hour)],
+            weeklyExpirations: [now.addingTimeInterval(15 * hour)],
+            cooldownUntil: now.addingTimeInterval(2 * hour)
+        )
+        func later(_ hours: Double) -> Date { now.addingTimeInterval(hours * hour) }
+        #expect(claude.canRefill(window(.opus), at: later(9), now: now))
+        #expect(!claude.canRefill(window(.opus), at: later(16), now: now), "expired by then")
+        #expect(!claude.canRefill(window(.opus), at: now, now: now), "still cooling down")
+        #expect(!claude.canRefill(window(.session), at: later(9), now: now))
+        #expect(!claude.canRefill(window(.opus).with(lockedReason: "seat_removed"), at: later(9), now: now), "a reset unlocks nothing")
+
+        let byHand = RateLimitResetCredits(availableCount: 1, expirations: [later(1)])
+        #expect(!byHand.canRefill(window(.opus), at: now, now: now), "not known to refill Claude's week")
+        #expect(byHand.canRefill(window(.codexWeekly), at: now, now: now), "every Codex reset does")
+
+        let countOnly = RateLimitResetCredits(availableCount: 2)
+        #expect(countOnly.canRefill(window(.codexWeekly), at: now, now: now))
+        #expect(!countOnly.canRefill(window(.codexWeekly), at: later(9), now: now), "may expire before then")
     }
 }
 

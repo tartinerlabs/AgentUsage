@@ -15,12 +15,17 @@ struct SettingsView: View {
     @Environment(ProStore.self) private var proStore
     @Environment(\.presentProPaywall) private var presentProPaywall
     @Environment(\.scenePhase) private var scenePhase
-    @State private var notificationSettings = NotificationSettings.load()
     @State private var showingRevokeSyncConfirmation = false
     @State private var showingRevokeSyncPopover = false
     @AppStorage(Analytics.enabledKey) private var analyticsEnabled = true
     @State private var restoreMessage: String?
     @State var purchaseDetailsExpanded = false
+
+    /// Pushed by value so the split view's detail path holds it, and picking another sidebar
+    /// row can pop it.
+    private enum Destination: Hashable {
+        case notifications
+    }
 
     var body: some View {
         @Bindable var viewModel = viewModel
@@ -43,52 +48,9 @@ struct SettingsView: View {
             }
 
             Section {
-                Toggle(isOn: notificationsEnabledBinding) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Usage Alerts")
-                        Text("Notify when usage crosses 25%, 50%, 75%, or 100%")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                NavigationLink(value: Destination.notifications) {
+                    LabeledContent("Notifications", value: viewModel.notificationsEnabled ? "On" : "Off")
                 }
-
-                if viewModel.notificationPermissionState == .denied {
-                    Label("Notifications are disabled in iOS Settings", systemImage: "bell.slash")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-
-                    Button("Open Settings") {
-                        openSystemSettings()
-                    }
-                } else {
-                    if viewModel.notificationsEnabled {
-                        Toggle("Reset Alerts", isOn: Binding(
-                            get: { notificationSettings.notifyOnReset },
-                            set: { enabled in
-                                notificationSettings.notifyOnReset = enabled
-                                Task { await viewModel.setNotifyOnReset(enabled) }
-                            }
-                        ))
-
-                        Toggle("Extra Usage Alert", isOn: Binding(
-                            get: { notificationSettings.notifyExtraUsage },
-                            set: {
-                                notificationSettings.notifyExtraUsage = $0
-                                notificationSettings.save()
-                            }
-                        ))
-                    }
-
-                    Button("Send Test Notification") {
-                        Task { await viewModel.sendTestNotification() }
-                    }
-
-                    notificationTestStatus
-                }
-            } header: {
-                Text("Notifications")
-            } footer: {
-                Text("Alerts arrive when your Mac shares new usage.")
             }
 
             // Manual pinning is the pin on the Usage tab; only the standing
@@ -197,6 +159,11 @@ struct SettingsView: View {
             }
 
         }
+        .navigationDestination(for: Destination.self) { _ in
+            NotificationSettingsView()
+                .navigationTitle("Notifications")
+                .navigationBarTitleDisplayMode(.inline)
+        }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -213,15 +180,6 @@ struct SettingsView: View {
         } message: {
             Text("This turns off Continuity Sync for this device and clears shared app data from this device.")
         }
-    }
-
-    private var notificationsEnabledBinding: Binding<Bool> {
-        Binding(
-            get: { viewModel.notificationsEnabled },
-            set: { enabled in
-                Task { await viewModel.setNotificationsEnabled(enabled) }
-            }
-        )
     }
 
     private var proSection: some View {
@@ -358,27 +316,6 @@ struct SettingsView: View {
         guard let copyright = Bundle.main.object(forInfoDictionaryKey: "NSHumanReadableCopyright") as? String,
               !copyright.isEmpty else { return disclaimer }
         return "\(disclaimer)\n\n\(copyright)"
-    }
-
-    private func openSystemSettings() {
-        guard let settingsURL = URL(string: UIApplication.openSettingsURLString) else { return }
-        UIApplication.shared.open(settingsURL)
-    }
-
-    @ViewBuilder
-    private var notificationTestStatus: some View {
-        switch viewModel.notificationTestResult {
-        case .some(.sent):
-            EmptyView()
-        case .some(.permissionDenied):
-            Label("Notifications are disabled in iOS Settings.", systemImage: "bell.slash")
-                .foregroundStyle(.secondary)
-        case .some(.failed(let message)):
-            Label("Could not send the test: \(message)", systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
-        case .none:
-            EmptyView()
-        }
     }
 
     @ViewBuilder

@@ -89,8 +89,9 @@ extension UsageCalculations {
     /// Picks the verdict from every provider's live windows.
     ///
     /// One-time credits count as live but are never ranked.
-    /// A reached limit outranks everything; among several, the one that resets
-    /// last wins, since it blocks longest. Otherwise the earliest projected
+    /// A reached limit outranks everything; among several, the plan's own come before
+    /// a single model's, then the one that resets last wins, since it blocks longest.
+    /// Otherwise the earliest projected
     /// run-out wins. Canonical `Provider` order, then the snapshot's window order,
     /// breaks ties. Deliberately not `UsageActivitySelection.mostUrgent`, which
     /// ranks by the threshold-based `UsageStatus`.
@@ -111,7 +112,11 @@ extension UsageCalculations {
                 guard !window.isOneTime else { continue }
                 switch window.pace(at: now) {
                 case .limitReached:
-                    if window.resetsAt > (limit?.window.resetsAt ?? .distantPast) {
+                    let isPlans = window.sideLimitName == nil
+                    let limitIsPlans = limit.map { $0.window.sideLimitName == nil } ?? false
+                    if isPlans == limitIsPlans
+                        ? window.resetsAt > (limit?.window.resetsAt ?? .distantPast)
+                        : isPlans || limit == nil {
                         limit = (snapshot.provider, window)
                     }
                 case .runsOutEarly:

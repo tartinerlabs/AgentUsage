@@ -8,133 +8,144 @@
 import SwiftUI
 import AgentUsageKit
 
-// MARK: - Verdict
+// MARK: - Headline
 
-/// Never project from stale data or declare all providers healthy when one is unavailable.
-struct UsageOutlook: View {
-    @Environment(UsageViewModel.self) private var viewModel
-    let snapshots: [ProviderUsageSnapshot]
-    let now: Date
-    var font: Font = .title
-
-    var body: some View {
-        let current = snapshots.filter { viewModel.status(for: $0.provider, now: now) == .fresh }
+extension UsageViewModel {
+    /// What the headline says, or nil while a provider's data is out of date and no other limit
+    /// needs attention. Never projects from stale data or declares every provider healthy when
+    /// one is unavailable.
+    func verdict(for snapshots: [ProviderUsageSnapshot], now: Date) -> UsageVerdict? {
+        let current = snapshots.filter { status(for: $0.provider, now: now) == .fresh }
         let verdict = UsageCalculations.verdict(for: current, asOf: now)
-        if current.count != snapshots.count && (verdict.pace == nil || verdict.pace == .onTrack) {
-            Label("Waiting for updated limits", systemImage: "clock.arrow.circlepath")
-                .font(.headline)
-                .foregroundStyle(.secondary)
-        } else {
-            VerdictView(verdict: verdict, now: now, font: font,
-                        showExtraUsage: viewModel.showExtraUsageIndicators)
+        let needsAttention = verdict.pace != nil && verdict.pace != .onTrack
+        return needsAttention || current.count == snapshots.count ? verdict : nil
+    }
+}
+
+nonisolated extension UsageVerdict {
+    /// The limit the headline is about, when it belongs to this provider.
+    func limit(of provider: Provider) -> UsageWindow? {
+        switch self {
+        case .noData, .allClear: nil
+        case let .runsOutEarly(named, window, _), let .limitReached(named, window):
+            named == provider ? window : nil
         }
     }
 }
 
-/// The headline: whether every limit lasts to its reset, led by the pace symbol.
-/// One component for the popover, the Mac window, iPad and iPhone.
-struct VerdictView: View {
-    let verdict: UsageVerdict
-    var now: Date = Date()
-    var font: Font = .title
-    /// Follows the "Extra Usage Indicators" setting, as `UsageRowView` does.
-    var showExtraUsage: Bool = true
-    var showsCountdown = true
+/// The headline for the popover, the Mac window, iPad and iPhone: the limit that needs
+/// attention first, and what to do about it.
+struct UsageOutlook: View {
+    @Environment(UsageViewModel.self) private var viewModel
+    let snapshots: [ProviderUsageSnapshot]
+    let now: Date
+    var font: Font = .title3
 
     var body: some View {
-        if showsCountdown, case .allClear = verdict {
-            Label("All limits on track", systemImage: "checkmark.circle")
-                .font(.headline)
-                .foregroundStyle(.secondary)
+        if let verdict = viewModel.verdict(for: snapshots, now: now) {
+            VerdictView(verdict: verdict, note: note(for: verdict), now: now, font: font)
         } else {
-            headline
+            VerdictView.quiet("Waiting for updated limits", systemImage: "clock.arrow.circlepath")
         }
     }
 
-    private var headline: some View {
+    /// One thing the rows below do not say, or nothing.
+    private func note(for verdict: UsageVerdict) -> String? {
+        switch verdict {
+        case .noData, .allClear:
+            return nil
+        case let .runsOutEarly(provider, window, runOut):
+            return canUseReset(for: window, of: provider, at: runOut) ? "You can use a limit reset then." : nil
+        case let .limitReached(provider, window):
+            if canUseReset(for: window, of: provider, at: now) { return "You can use a limit reset now." }
+            if viewModel.showExtraUsageIndicators, window.isUsingExtraUsage { return "Extra usage is being billed." }
+            guard window.showsResetCountdown(at: now) else { return nil }
+            if window.resetsAt.timeIntervalSince(now) < 60 { return "Resets in under a minute." }
+            let countdown = (now..<window.resetsAt).formatted(.components(style: .abbreviated, fields: [.hour, .minute]))
+            return "Resets in \(countdown)."
+        }
+    }
+
+    private func canUseReset(for window: UsageWindow, of provider: Provider, at date: Date) -> Bool {
+        #if os(macOS)
+        if provider == .claude {
+            return viewModel.claudeBankedResets(now: now)?.canRefill(window, at: date, now: now) == true
+        }
+        #endif
+        guard let snapshot = snapshots.first(where: { $0.provider == provider }) else { return false }
+        return ProviderDetailView.resetCredits(in: snapshot, now: now)?.canRefill(window, at: date, now: now) == true
+    }
+}
+
+/// The headline's look: the pace symbol, one line, and at most one note.
+struct VerdictView: View {
+    let verdict: UsageVerdict
+    var note: String?
+    var now: Date = Date()
+    var font: Font = .title3
+
+    var body: some View {
+        switch verdict {
+        case .noData:
+            Self.quiet("Waiting for live limits", systemImage: "clock")
+        case .allClear:
+            Self.quiet("All limits on track", systemImage: "checkmark.circle")
+        case let .runsOutEarly(provider, window, runOut):
+            warning("\(Self.name(of: window, provider)) runs out about \(UsageWindow.resetClockLabel(for: runOut, now: now))", pace: .runsOutEarly)
+        case let .limitReached(provider, window):
+            warning("\(Self.name(of: window, provider)) limit reached", pace: .limitReached)
+        }
+    }
+
+    /// "Claude", or "Claude Fable" when Claude still works without that limit.
+    static func name(of window: UsageWindow, _ provider: Provider) -> String {
+        [provider.displayName, window.sideLimitName].compactMap(\.self).joined(separator: " ")
+    }
+
+    static func quiet(_ title: String, systemImage: String) -> some View {
+        Label(title, systemImage: systemImage)
+            .font(.headline)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func warning(_ title: String, pace: AgentUsageKit.Pace) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            if let pace = verdict.pace {
-                Image(systemName: pace.symbol)
-                    .font(font)
-                    .foregroundStyle(pace.tint)
-                    .accessibilityHidden(true) // The title carries the meaning.
-            }
-            VStack(alignment: .leading, spacing: 4) {
+            Image(systemName: pace.symbol)
+                .font(font)
+                .foregroundStyle(pace.tint)
+                .accessibilityHidden(true) // The title carries the meaning.
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title)
                     .font(font)
                     .bold()
                     // Plain colours, so a section header's own styling can't dim them.
                     .foregroundStyle(Color.primary)
-                Text(detail)
-                    .font(.subheadline)
-                    .foregroundStyle(Color.secondary)
+                if let note {
+                    Text(note)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.secondary)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
-
-    /// Show a relative estimate alongside the provider name.
-    private var title: String {
-        switch verdict {
-        case .noData:
-            showsCountdown ? "Waiting for live limits" : "No usage yet"
-        case .allClear:
-            "No limit runs out early"
-        case let .runsOutEarly(provider, _, runOut) where !showsCountdown:
-            "\(provider.displayName) runs out about \(UsageWindow.resetClockLabel(for: runOut, now: now))"
-        case let .runsOutEarly(provider, _, runOut):
-            "\(provider.displayName) may run out \(remaining(until: runOut))"
-        case let .limitReached(provider, _):
-            "\(provider.displayName) limit reached"
-        }
-    }
-
-    private func remaining(until date: Date) -> String {
-        if date.timeIntervalSince(now) < 60 { return "in under a minute" }
-        let interval = (now..<date).formatted(.components(style: .abbreviated, fields: [.day, .hour, .minute]))
-        return "in \(interval)"
-    }
-
-    /// The window and its reset: "Current session, at this pace. Resets 4:52 pm."
-    private var detail: String {
-        switch verdict {
-        case .noData:
-            "Limits appear after the first update."
-        case .allClear:
-            "At the current pace."
-        case let .runsOutEarly(_, window, _) where !showsCountdown:
-            "\(window.limitName), at this pace. \(window.resetClockText(at: now))."
-        case let .runsOutEarly(_, window, runOut):
-            "\(window.limitName) · Estimated limit at \(UsageWindow.resetClockLabel(for: runOut, now: now)). \(window.resetClockText(at: now))."
-        case let .limitReached(_, window) where showExtraUsage && window.isUsingExtraUsage && window.hasResetDate:
-            "Extra usage is billing until it resets at \(UsageWindow.resetClockLabel(for: window.resetsAt, now: now))."
-        case let .limitReached(_, window) where showsCountdown && window.showsResetCountdown(at: now):
-            "\(window.limitName) resets \(remaining(until: window.resetsAt)) · \(UsageWindow.resetClockLabel(for: window.resetsAt, now: now))"
-        case let .limitReached(_, window):
-            "\(window.limitName). \(window.resetClockText(at: now))."
-        }
-    }
 }
 
 // MARK: - Provider header
 
-/// The provider icon, name and plan above an expanded provider's rows.
+/// The provider icon and name above its rows.
 struct ProviderPaceHeader: View {
     let provider: Provider
-    var planName: String?
 
     var body: some View {
         HStack(spacing: 8) {
             ProviderIcon(provider, size: 20)
             Text(provider.displayName)
                 .font(.headline)
-            if let planName {
-                Text(planName)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
         }
         .accessibilityElement(children: .combine)
     }
@@ -198,10 +209,15 @@ private enum PaceViewsPreviewData {
 #Preview("Verdicts") {
     let data = PaceViewsPreviewData.self
     VStack(alignment: .leading, spacing: 20) {
-        VerdictView(verdict: UsageCalculations.verdict(for: [data.claude, data.codex], asOf: data.now), now: data.now)
+        VerdictView(
+            verdict: UsageCalculations.verdict(for: [data.claude, data.codex], asOf: data.now),
+            note: "You can use a limit reset then.",
+            now: data.now
+        )
         VerdictView(verdict: UsageCalculations.verdict(for: data.all, asOf: data.now), now: data.now)
-        VerdictView(verdict: .limitReached(provider: .claude, window: data.extraUsage), now: data.now)
-        VerdictView(verdict: .noData, now: data.now, font: .title3)
+        VerdictView(verdict: .limitReached(provider: .claude, window: data.extraUsage), note: "Extra usage is being billed.")
+        VerdictView(verdict: .allClear)
+        VerdictView(verdict: .noData)
     }
     .padding()
     .frame(width: 420)

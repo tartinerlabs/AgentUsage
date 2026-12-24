@@ -6,8 +6,8 @@
 import SwiftUI
 import AgentUsageKit
 
-/// One rate window: the name and value, the pace bar, then the pace symbol and
-/// words with the reset time. Locked windows, windows waiting for an update
+/// One rate window on a provider's own page: the name and value, the pace bar, then the
+/// pace symbol and words with the reset time. Overviews use `UsageGlanceRow`. Locked windows, windows waiting for an update
 /// after a reset, and expired one-time allowances are neutral grey, never a pace
 /// colour.
 struct UsageRowView: View {
@@ -16,11 +16,6 @@ struct UsageRowView: View {
     var now: Date = Date()
     var showExtraUsage: Bool = true
     var isCurrent: Bool = true
-    #if os(macOS)
-    var showsElapsedRegion = true
-    #else
-    private let showsElapsedRegion = false
-    #endif
     /// No longer drawn: the pace symbol in the status line replaces the dot.
     /// Kept only because the redesign spec previews still pass it.
     var showStatusDot: Bool = false
@@ -49,8 +44,7 @@ struct UsageRowView: View {
                     PaceBar(
                         usage: usage,
                         now: now,
-                        tint: isCurrent ? nil : .secondary,
-                        showsElapsedRegion: showsElapsedRegion
+                        tint: isCurrent ? nil : .secondary
                     )
                     .help("The marker shows how much of the limit period has elapsed.")
                 }
@@ -188,6 +182,140 @@ struct UsageRowView: View {
         }
         return parts.joined(separator: ", ")
     }
+}
+
+// MARK: - Glance row
+
+/// One rate window on an overview (popover, Mac window, iPhone and iPad): its name, reset
+/// time, value and a plain bar. The headline carries the words, so a row adds a pace symbol
+/// only when its limit needs attention and the headline is about another one. The name, the
+/// value and the reset time each take a line when the text is too large to share one.
+struct UsageGlanceRow<Title: View>: View {
+    let provider: Provider
+    let usage: UsageWindow
+    var now: Date = Date()
+    var isCurrent = true
+    /// Whether the headline above is already about this limit.
+    var isInHeadline = false
+    /// One line with the bar in the middle, for the Mac window's wide rows.
+    var isInline = false
+    @ViewBuilder let title: Title
+
+    var body: some View {
+        Group {
+            if isInline {
+                HStack(spacing: 16) {
+                    title.frame(width: 96, alignment: .leading)
+                    bar
+                    value.fixedSize().frame(minWidth: 44, alignment: .trailing)
+                    reset.fixedSize().frame(minWidth: 128, alignment: .trailing)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            title
+                            Spacer(minLength: 8)
+                            reset
+                            value.frame(minWidth: 40, alignment: .trailing)
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                title
+                                Spacer(minLength: 8)
+                                value
+                            }
+                            reset
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            title
+                            value
+                            reset
+                        }
+                    }
+                    bar
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(provider.displayName), \(usage.limitName)")
+        .accessibilityValue(accessibilityValue)
+    }
+
+    private var bar: some View {
+        Gauge(value: pace == nil ? 0 : usage.normalized) { Text(usage.limitName) }
+            .gaugeStyle(PaceBarGaugeStyle(elapsed: nil, tint: isCurrent ? pace?.tint ?? .secondary : .secondary))
+    }
+
+    private var value: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            if let pace, pace != .onTrack, isCurrent, !isInHeadline {
+                Image(systemName: pace.symbol)
+                    .foregroundStyle(pace.tint)
+            }
+            Text(valueText)
+                .fontWeight(.semibold)
+                .monospacedDigit()
+                .foregroundStyle(pace == nil || !isCurrent ? .secondary : .primary)
+        }
+    }
+
+    private var reset: some View {
+        Text(resetText)
+            #if os(macOS)
+            .font(isInline ? .body : .caption)
+            #else
+            .font(.subheadline)
+            #endif
+            .foregroundStyle(.secondary)
+    }
+
+    /// nil for a window with no pace to show: locked, or past its reset.
+    private var pace: AgentUsageKit.Pace? {
+        usage.lockedReason == nil ? usage.pace(at: now) : nil
+    }
+
+    private var valueText: String {
+        guard pace != nil else { return "–" }
+        if let budget = usage.budget { return "\(budget.formattedUsed) of \(budget.formattedLimit)" }
+        return "\(usage.percentUsed)%"
+    }
+
+    private var resetText: String {
+        if usage.lockedReason != nil { return "Locked" }
+        if usage.hasRolledOver(from: now) { return "Waiting for update" }
+        return usage.resetClockText(at: now)
+    }
+
+    private var accessibilityValue: String {
+        guard pace != nil else { return resetText }
+        var parts = [usage.budget == nil ? "\(usage.percentUsed) percent used" : "\(valueText) used"]
+        if isCurrent, let words = usage.paceLabel(at: now) { parts.append(words) }
+        if !isCurrent { parts.append("last reported") }
+        parts.append(resetText)
+        return parts.joined(separator: ", ")
+    }
+}
+
+#Preview("Glance rows") {
+    let now = Date()
+    func window(_ utilization: Double, resetIn: TimeInterval, _ type: UsageWindowType, lockedReason: String? = nil) -> UsageWindow {
+        UsageWindow(utilization: utilization, resetsAt: now.addingTimeInterval(resetIn), windowType: type)
+            .with(lockedReason: lockedReason)
+    }
+    return VStack(spacing: 18) {
+        ForEach([
+            window(82, resetIn: 86_400 * 5, .opus),
+            window(34, resetIn: 86_400 * 3, .codexWeekly),
+            window(112, resetIn: 52 * 60, .session),
+            window(0, resetIn: 86_400 * 3, .fable, lockedReason: "not_in_plan"),
+            window(60, resetIn: -600, .codexFiveHour),
+        ], id: \.windowID) { usage in
+            UsageGlanceRow(provider: .claude, usage: usage, now: now) { Text(usage.shortLimitName) }
+        }
+    }
+    .padding()
+    .frame(width: 320)
 }
 
 #Preview {

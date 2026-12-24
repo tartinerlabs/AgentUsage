@@ -13,13 +13,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Show Claude's banked limit resets and when they expire again, on the Mac, iPhone and iPad: with Keep Claude Limits Updated on, the Mac app has Claude Code look them up every few hours. Without it, you can add the expiry date and time yourself on Claude's page on the Mac, and iPhone and iPad show it too
 - Show under the expiry of a banked Codex reset, or of a Claude one that Claude Code reported, how much of the weekly limit you will have used by then, or that you will run out first, on the Mac, iPhone and iPad
 - Say on Claude's page on iPhone and iPad when Agent Usage on the Mac needs an update to share banked limit resets
+- Choose where alerts start for each limit, from 25%, 50% or 75%, only at the limit, or off, on the Mac and separately on iPhone and iPad
 
 ### Changed
 
 - Show lifetime Pro access in Settings on iPhone and iPad and group restore and refund options under Purchase Details
 - Use Walnut for the Pro invitation and paywall on iPhone and iPad, with widget previews and the one-time price on the upgrade button
 - Use green for limits on track, orange for limits projected to run out early, red for reached limits and grey for stale usage across Mac, iPhone and iPad
-- Compare provider limits and explore daily API cost estimates on iPhone and iPad, and see reset times directly in the Mac menu bar popover
+- Show less at a glance: one line per provider in the Mac menu bar popover, and a bar, a percentage and a reset time for each limit in the Mac window and on iPhone and iPad. Plan, API cost, banked resets and pace are on each provider's page, and a limit for a single model joins once you use it. On the Mac, point at the refresh button to see when limits were last updated
+- Say in the headline when you can use a banked reset for the limit that is running out, and use the same headline on the Mac, iPhone and iPad
+- Show the sync bar on iPhone only when your Mac has not shared usage recently, you are offline or syncing needs setting up
+- Select a day, week or month in the Spend chart to see its cost
+- Remove the test notification button from Settings
 
 ### Fixed
 

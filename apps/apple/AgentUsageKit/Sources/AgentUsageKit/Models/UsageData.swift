@@ -285,6 +285,39 @@ public struct UsageWindow: Sendable, Codable, Identifiable {
         return displayName
     }
 
+    /// `limitName` where a provider heading gives the context: "Week" and "Fable"
+    /// rather than "Week, all models" and "Week, Fable".
+    public var shortLimitName: String {
+        switch windowType {
+        case .opus: "Week"
+        case .sonnet, .design, .fable: displayName
+        default: limitName
+        }
+    }
+
+    /// A limit on one model or feature beside the plan's own, such as Claude's Fable week.
+    public var isModelLimit: Bool {
+        switch windowType {
+        case .sonnet, .design, .fable: true
+        default: scope?.model != nil
+        }
+    }
+
+    /// The name of a limit beside the plan's own session, week or month: "Fable",
+    /// "GPT-5.3-Codex-Spark" or "Usage credit". Reaching one does not stop the provider, so
+    /// wherever a provider's name alone would say that, this goes with it. nil for the plan's own.
+    public var sideLimitName: String? {
+        if let model = scope?.model { return model }
+        switch windowType {
+        case .sonnet, .design, .fable:
+            return displayName
+        case .custom where windowID.rawValue != "grok.monthly":
+            return displayName.hasSuffix(" limit") ? String(displayName.dropLast(" limit".count)) : displayName
+        default:
+            return nil
+        }
+    }
+
     /// The spec name for a standard window length, within 5%.
     private static func periodName(for duration: TimeInterval) -> String? {
         let hour: TimeInterval = 60 * 60
