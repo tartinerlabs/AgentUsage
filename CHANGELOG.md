@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Warn that a limit runs out early as soon as half of it is used, instead of showing "Too early to estimate" for the first quarter of the window
 - Send usage alerts again after a limit resets, including levels it had already passed before the reset or before a banked reset was used, and for limits that a provider only reports once you use them
 - Stop repeating a usage alert when a provider moves a limit's reset time
+- Keep the newest Codex limits on iPhone and iPad, and in their widgets, when another Mac shares older ones
 - Turn usage alerts back on by themselves when you allow notifications again after blocking them
 - Keep the time a limit runs out where it was until usage is read again, instead of moving it later every minute, in the app, widgets and Live Activities. Once that time has passed, the app and widgets say that the limit may have run out
 - Give the Mac menu bar popover a solid background and stronger grey text, so it stays readable whatever is behind it

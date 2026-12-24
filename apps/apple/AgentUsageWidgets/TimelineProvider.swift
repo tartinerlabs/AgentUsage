@@ -16,15 +16,16 @@ enum WidgetTimelineLoader {
 
     /// Prefer the complete Mac-published CloudKit payload, then fall back to the
     /// provider-neutral App Group cache. A modern provider-only record must not
-    /// be combined with an older cached snapshot.
+    /// be combined with an older cached snapshot; limits the cache read later stay.
     static func currentSnapshots() async -> [ProviderUsageSnapshot] {
         // After Disconnect the app clears the cache; never fetch or re-save usage.
         guard !WidgetDataStorage.shared.isConnectionRevoked else { return [] }
         if let synced = await syncedPayload() {
             // The user can disconnect while the fetch is in flight.
             guard !WidgetDataStorage.shared.isConnectionRevoked else { return [] }
-            WidgetDataStorage.shared.save(synced)
-            return synced.providerSnapshots
+            let payload = synced.keepingNewerLimits(from: WidgetDataManager.load())
+            WidgetDataStorage.shared.save(payload)
+            return payload.providerSnapshots
         }
         return WidgetDataManager.load()
     }

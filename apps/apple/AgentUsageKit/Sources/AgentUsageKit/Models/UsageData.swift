@@ -1011,6 +1011,12 @@ public struct ProviderUsageSnapshot: Sendable, Codable, Identifiable {
         effortSummaries.first { $0.period == period }
     }
 
+    /// Whether this has limits that were read after `other`'s. Another Mac can share a provider
+    /// that it has not been able to read for days.
+    public func hasNewerLimits(than other: ProviderUsageSnapshot) -> Bool {
+        !windows.isEmpty && fetchedAt > other.fetchedAt
+    }
+
     /// Worst (highest-utilization) window, useful for compact status indicators.
     public var worstWindow: UsageWindow? {
         windows.max { $0.utilization < $1.utilization }

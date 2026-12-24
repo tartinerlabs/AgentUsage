@@ -1894,10 +1894,10 @@ extension UsageViewModel {
         snapshot = synced.snapshot
         planType = synced.planType
         let syncedProviderSnapshots = enabledProviderSnapshots(from: synced.providerSnapshots).map { shared in
-            // Another Mac can share a provider it has not been able to read for days. The whole
-            // record is skipped when that is Claude, which has to match `snapshot`.
+            // Not Claude, which has to match `snapshot`: a record with older Claude limits is
+            // skipped before this.
             if shared.provider != .claude, let current = providerUsage[shared.provider],
-               !current.windows.isEmpty, current.fetchedAt > shared.fetchedAt {
+               current.hasNewerLimits(than: shared) {
                 return keepingKnownResets(in: shared, limits: current)
             }
             return keepingKnownResets(in: shared)

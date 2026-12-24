@@ -20,6 +20,23 @@ struct WidgetDataStorageTests {
         #expect(fixture.defaults.data(forKey: WidgetDataStorage.snapshotKey) == nil)
     }
 
+    /// Another Mac shared current Claude limits beside Codex limits it read days ago.
+    @Test func sharedPayloadDoesNotReplaceLimitsReadLater() {
+        let now = Date()
+        func reading(_ provider: Provider, _ utilization: Double, daysAgo: Double) -> ProviderUsageSnapshot {
+            let fetchedAt = now.addingTimeInterval(-daysAgo * 86_400)
+            let window = UsageWindow(utilization: utilization, resetsAt: fetchedAt.addingTimeInterval(3_600), windowType: .codexWeekly)
+            return ProviderUsageSnapshot(provider: provider, windows: [window], fetchedAt: fetchedAt)
+        }
+        let shared = WidgetUsagePayload(providerSnapshots: [reading(.claude, 30, daysAgo: 0), reading(.codex, 80, daysAgo: 3)])
+        let cached = [reading(.claude, 20, daysAgo: 1), reading(.codex, 60, daysAgo: 1), reading(.grok, 50, daysAgo: 1)]
+
+        let kept = shared.keepingNewerLimits(from: cached)
+
+        #expect(kept.providerSnapshots.map(\.provider) == [.claude, .codex], "Grok is no longer shared")
+        #expect(kept.providerSnapshots.compactMap { $0.windows.first?.percentUsed } == [30, 60])
+    }
+
     @Test func multipleProvidersAndCustomWindowMetadataRoundTrip() throws {
         let fixture = try StorageFixture()
         defer { fixture.clear() }
