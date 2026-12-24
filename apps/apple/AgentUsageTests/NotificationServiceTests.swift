@@ -649,6 +649,8 @@ struct NotificationServiceTests {
         #expect(await alertsForSpend([(100, 10), (100, 12), (5, 12), (100, 12), (100, 13)]).count == 2)
         // The Mac slept from one full session to the next, so it never saw the limit empty.
         #expect(await alertsForSpend([(100, 10), (100, 12), (100, 13), (100, 14)], nextPeriodFrom: 2).count == 2)
+        #expect(await alertsForSpend([(100, 10), (100, 12), (100, 13), (100, 13)], nextPeriodFrom: 2).count == 2, "spent once")
+        #expect(await alertsForSpend([(40, 10), (100, 13), (100, 13)], nextPeriodFrom: 1).count == 1, "first seen full")
     }
 
     /// Bills arrive late, and a limit that has room again is not being billed.

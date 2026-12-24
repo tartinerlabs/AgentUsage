@@ -214,16 +214,12 @@ actor NotificationService: NotificationServiceProtocol {
         var hasStarted = false
         for window in full where told[window.windowID.rawValue] == nil {
             let before = previous?.windows.first { $0.windowID == window.windowID }
-            if let before, !Self.hasReset(from: before, to: window, readAt: new.fetchedAt) {
-                if before.isUsingExtraUsage {
-                    // Under way before this could be saved.
-                    told[window.windowID.rawValue] = window.resetsAt
-                } else if window.isUsingExtraUsage || hasSpent {
-                    hasStarted = true
-                }
-            } else if window.isUsingExtraUsage {
-                // First-observation suppression applies to extra usage too.
-                if previous == nil { told[window.windowID.rawValue] = window.resetsAt } else { hasStarted = true }
+            let isSamePeriod = before.map { !Self.hasReset(from: $0, to: window, readAt: new.fetchedAt) } ?? false
+            if window.isUsingExtraUsage, previous == nil || isSamePeriod && before?.isUsingExtraUsage == true {
+                // Under way when the app first looked, or before this could be saved.
+                told[window.windowID.rawValue] = window.resetsAt
+            } else if window.isUsingExtraUsage || hasSpent {
+                hasStarted = true
             }
         }
 
