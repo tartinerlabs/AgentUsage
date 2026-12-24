@@ -133,6 +133,9 @@ it starts in a folder the user already trusts instead of answering the trust que
 Remote Control off in it, or every check connects the Mac to the user's Claude account.
 Several Macs overwrite one shared record, so a report carries `checkedAt`: iPhone keeps the
 newest one for a day, a count of 0 means none are left, and nothing means that Mac does not know.
+Resets typed in by hand on a Mac are the fallback and carry `enteredAt` instead: iPhone keeps the
+list changed last, from whichever Mac. A report replaces it, because it knows which resets were used;
+once that is a day old, the list returns when its Mac shares again.
 
 **Reading CLI logs does need a folder grant.**
 `macOS/Services/SandboxFolderAccessService.swift` resolves security-scoped

@@ -49,7 +49,7 @@ Add this block to the macOS notes for the first version that ships the setting. 
 ```
 OPTIONAL SETTING: KEEP CLAUDE LIMITS UPDATED (Settings > Tracking, off by default)
 
-Agent Usage reads the user's Claude limits with the login that Claude Code, Anthropic's command-line tool, keeps on their Mac. That login lapses after several hours, and only Claude Code can renew it. Without this setting the app then shows "Limits paused" and how to resume. Claude Code is also the only tool that Anthropic tells about a user's banked limit resets; without this setting the user can add their expiry dates by hand.
+Agent Usage reads the user's Claude limits with the login that Claude Code, Anthropic's command-line tool, keeps on their Mac. That login lapses after several hours, and only Claude Code can renew it. Without this setting the app then shows "Limits paused" and how to resume. Claude Code is also the only tool that Anthropic tells about a user's banked limit resets; without this setting the user can add their expiry dates by hand, which the app shares with the user's iPhone and iPad in the same way as the other figures.
 
 If the user turns the setting on, the app shows them a short AppleScript in full and asks them to drag it into the app's Application Scripts folder in Finder. The app cannot write to that folder. The app runs the script with NSUserAppleScriptTask. It runs outside the App Sandbox and starts the user's own copy of Claude Code, through macOS's lockf so that two runs can never overlap. It does two things, and neither sends a prompt to an AI model:
 

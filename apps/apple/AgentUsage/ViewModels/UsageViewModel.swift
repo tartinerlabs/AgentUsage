@@ -91,12 +91,16 @@ final class UsageViewModel {
     private(set) var usageHistory: ProviderUsageHistory = .empty
     #endif
     #if os(macOS)
-    /// Expiry dates of Claude's banked limit resets added by hand, soonest first. Shown on this
-    /// Mac only: another Mac, which does not know them, writes the same shared record.
+    /// Expiry dates of Claude's banked limit resets added by hand, soonest first.
     private(set) var customClaudeResets: [Date] {
-        didSet { defaults.set(customClaudeResets, forKey: Self.customClaudeResetsKey) }
+        didSet {
+            defaults.set(customClaudeResets, forKey: Self.customClaudeResetsKey)
+            defaults.set(Date(), forKey: Self.customClaudeResetsChangedAtKey)
+        }
     }
     private static let customClaudeResetsKey = "customClaudeResets"
+    private static let customClaudeResetsChangedAtKey = "customClaudeResetsChangedAt"
+    @ObservationIgnored private var customClaudeResetsShare: Task<Void, Never>?
     /// What Claude Code reported in the last day, if the user lets the app ask it.
     var claudeCodeResets: RateLimitResetCredits? {
         guard let reported = claudeLoginRenewal?.bankedResets, reported.isRecentReport() else { return nil }
@@ -871,20 +875,34 @@ final class UsageViewModel {
     /// Have Claude Code look up banked resets when that is due, or now if the user asked.
     func findClaudeResets(userAsked: Bool = false) async {
         guard let claudeLoginRenewal, isProviderEnabled(.claude) else { return }
-        guard await claudeLoginRenewal.findResets(userAsked: userAsked), hasContinuityPayload, !appConnectionRevoked
-        else { return }
+        guard await claudeLoginRenewal.findResets(userAsked: userAsked) else { return }
         // Even if nothing changed: iPhone and iPad drop a report after a day, and the refresh
         // before this has just shared the older one. Lookups are hours apart, so pushes stay rare.
+        await shareClaudeResets()
+    }
+
+    private func shareClaudeResets() async {
+        guard hasContinuityPayload, !appConnectionRevoked else { return }
         await publishContinuitySnapshot(force: true)
     }
 
     func addCustomClaudeReset(expiringAt expiry: Date, now: Date = Date()) {
         customClaudeResets = (customClaudeResets + [expiry]).filter { $0 > now }.sorted()
+        shareCustomClaudeResets()
     }
 
     func removeCustomClaudeReset(expiringAt expiry: Date) {
         guard let index = customClaudeResets.firstIndex(of: expiry) else { return }
         customClaudeResets.remove(at: index)
+        shareCustomClaudeResets()
+    }
+
+    /// One after another: of two overlapping publishes, the older one can be the one that is kept.
+    private func shareCustomClaudeResets() {
+        customClaudeResetsShare = Task { [previous = customClaudeResetsShare] in
+            await previous?.value
+            await shareClaudeResets()
+        }
     }
     #endif
 
@@ -1794,6 +1812,19 @@ extension UsageViewModel {
                let newFetchedAt = synced.snapshot?.fetchedAt,
                newFetchedAt < oldFetchedAt {
                 Logger.viewModel.info("Ignored a macOS-synced snapshot older than the current one")
+                // Except for banked resets, which carry their own dates: one added by hand is shared
+                // with that Mac's last fetch, which can be days old while Claude's limits are paused.
+                if let older = synced.providerSnapshots.first(where: { $0.provider == .claude }) {
+                    // Separately: it reads `providerUsage`, which crashes during an assignment to it.
+                    let resets = keepingKnownResets(in: older).rateLimitResetCredits
+                    providerUsage[.claude]?.rateLimitResetCredits = resets
+                    snapshotStore.save(
+                        snapshot: oldSnapshot,
+                        planType: planType,
+                        providerSnapshots: enabledProviderSnapshots(from: providerUsage.values),
+                        fetchedAt: oldFetchedAt
+                    )
+                }
                 isUsingCachedData = Date().timeIntervalSince(oldFetchedAt) > Constants.syncFallbackThreshold
                 errorMessage = nil
                 // Ledgers are per Mac, so a stale shared snapshot says nothing about them.
@@ -1881,15 +1912,20 @@ extension UsageViewModel {
         await armResetNotifications()
     }
 
-    /// All Macs write one shared record, but only those that may ask Claude Code know about
-    /// banked resets. When another Mac shares nothing newer, keep the last report for a day.
+    /// All Macs write one shared record, but only those that may ask Claude Code, or where the
+    /// user added them by hand, know about banked resets. Of what this device knows and what was
+    /// shared now, keep the newest report for a day. Without one, keep the list last changed by hand.
     private func keepingKnownResets(in synced: ProviderUsageSnapshot) -> ProviderUsageSnapshot {
-        guard let known = providerUsage[synced.provider]?.rateLimitResetCredits,
-              known.isRecentReport(), let checkedAt = known.checkedAt,
-              (synced.rateLimitResetCredits?.checkedAt ?? .distantPast) < checkedAt
-        else { return synced }
+        let now = Date()
+        let resets = [synced.rateLimitResetCredits, providerUsage[synced.provider]?.rateLimitResetCredits].compactMap { $0 }
+        let report = resets
+            .filter { $0.isRecentReport(at: now) }
+            .max { ($0.checkedAt ?? .distantPast) < ($1.checkedAt ?? .distantPast) }
+        let addedByHand = resets
+            .filter { $0.enteredAt != nil }
+            .max { ($0.enteredAt ?? .distantPast) < ($1.enteredAt ?? .distantPast) }
         var kept = synced
-        kept.rateLimitResetCredits = known
+        kept.rateLimitResetCredits = report ?? addedByHand ?? synced.rateLimitResetCredits
         return kept
     }
 
@@ -2100,6 +2136,11 @@ extension UsageViewModel {
         if let claudeCodeResets {
             snapshots[.claude]?.rateLimitResetCredits = claudeCodeResets.removingExpired(at: Date())
                 ?? RateLimitResetCredits(availableCount: 0, checkedAt: claudeCodeResets.checkedAt)
+        } else if let changedAt = defaults.object(forKey: Self.customClaudeResetsChangedAtKey) as? Date {
+            let live = customClaudeResets.filter { $0 > Date() }
+            snapshots[.claude]?.rateLimitResetCredits = RateLimitResetCredits(
+                availableCount: live.count, expirations: live, enteredAt: changedAt
+            )
         }
 
         for (provider, providerSnapshot) in snapshots where provider != .claude {

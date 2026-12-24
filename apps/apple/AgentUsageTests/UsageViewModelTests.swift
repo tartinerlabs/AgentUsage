@@ -1823,6 +1823,21 @@ struct UsageViewModelMobileContinuityTests {
         #expect(ProviderDetailView.resetCredits(in: claude, now: now) == (isListed ? resets : nil))
     }
 
+    @Test @MainActor func claudePageListsResetsAddedByHandUntilTheyExpire() {
+        let now = Date()
+        let expiry = now.addingTimeInterval(7 * 86_400)
+        func listed(count: Int, _ expirations: [Date], at date: Date) -> [Date]? {
+            let resets = RateLimitResetCredits(
+                availableCount: count, expirations: expirations, enteredAt: now.addingTimeInterval(-30 * 86_400)
+            )
+            let claude = ProviderUsageSnapshot(provider: .claude, windows: [], rateLimitResetCredits: resets, fetchedAt: now)
+            return ProviderDetailView.resetCredits(in: claude, now: date)?.expirations
+        }
+        #expect(listed(count: 1, [expiry], at: now) == [expiry], "however long ago it was added")
+        #expect(listed(count: 1, [expiry], at: expiry) == nil)
+        #expect(listed(count: 0, [], at: now) == nil, "removed on the Mac")
+    }
+
     /// Every Mac writes the same record, but only one that may ask Claude Code knows the resets.
     @Test(arguments: [(hoursAgo: 1.0, isKept: true), (hoursAgo: 25.0, isKept: false)])
     @MainActor func anotherMacDoesNotHideBankedResets(hoursAgo: Double, isKept: Bool) async {
@@ -1855,6 +1870,51 @@ struct UsageViewModelMobileContinuityTests {
         // The Mac that knows says the reset was used.
         await share(RateLimitResetCredits(availableCount: 0, checkedAt: Date()))
         #expect(shown()?.availableCount == 0)
+    }
+
+    /// Resets added by hand on one Mac outlast what other Macs share, but not a recent report.
+    @Test @MainActor func resetsAddedByHandStayUntilSomethingBetterIsShared() async {
+        let syncService = MockUsageSyncService()
+        let testDefaults = TestUserDefaults()
+        var fetchedAt = Date().addingTimeInterval(-60)
+        func received(_ resets: RateLimitResetCredits?, secondsAfterLast: Double = 1) async -> RateLimitResetCredits? {
+            fetchedAt.addTimeInterval(secondsAfterLast)
+            let snapshot = Self.snapshot(session: 40, reset: Date().addingTimeInterval(3_600), fetchedAt: fetchedAt)
+            var claude = ClaudeAPIService.providerSnapshot(from: snapshot)
+            claude.rateLimitResetCredits = resets
+            await syncService.configureFetchedSnapshot(SyncedUsageSnapshot(
+                snapshot: snapshot, planType: "Max", providerSnapshots: [claude], fetchedAt: fetchedAt, syncGeneration: UUID().uuidString
+            ))
+            // A new model each time, as after a relaunch.
+            await UsageViewModel(usageSyncService: syncService, defaults: testDefaults.defaults).refreshContinuitySync()
+            return UsageViewModel(usageSyncService: syncService, defaults: testDefaults.defaults)
+                .usageSnapshot(for: .claude)?.rateLimitResetCredits
+        }
+        // Whole seconds, so that a date read back from the cache is equal.
+        func daysFromNow(_ days: Double) -> Date {
+            Date(timeIntervalSince1970: (Date().timeIntervalSince1970 + days * 86_400).rounded())
+        }
+        let older = RateLimitResetCredits(availableCount: 1, expirations: [daysFromNow(3)], enteredAt: daysFromNow(-5))
+        let newer = RateLimitResetCredits(availableCount: 1, expirations: [daysFromNow(4)], enteredAt: daysFromNow(-4))
+        let removed = RateLimitResetCredits(availableCount: 0, enteredAt: daysFromNow(-3))
+        let newest = RateLimitResetCredits(availableCount: 1, expirations: [daysFromNow(2)], enteredAt: daysFromNow(-1))
+        let staleReport = RateLimitResetCredits(availableCount: 1, expirations: [daysFromNow(5)], checkedAt: daysFromNow(-2))
+        let report = RateLimitResetCredits(availableCount: 1, expirations: [daysFromNow(6)], checkedAt: daysFromNow(-0.1))
+
+        #expect(await received(staleReport) == staleReport)
+        #expect(await received(older) == older, "instead of a report over a day old")
+        #expect(await received(nil) == older, "another Mac does not know")
+        #expect(await received(newer) == newer)
+        #expect(await received(older) == newer, "another Mac's older ones")
+        #expect(await received(removed) == removed)
+        #expect(await received(older) == removed)
+
+        // A Mac whose limits are paused shares its last fetch, older than the one shown here.
+        #expect(await received(newest, secondsAfterLast: -30) == newest)
+        #expect(await received(nil, secondsAfterLast: -1) == newest)
+
+        #expect(await received(report, secondsAfterLast: 60) == report)
+        #expect(await received(newest) == report, "a recent report comes first")
     }
 
     @Test @MainActor func newerEffortOnlySyncClearsStaleClaudeQuota() async {
@@ -2374,6 +2434,68 @@ struct CustomClaudeResetTests {
         #expect(viewModel.claudeBankedResets(now: soon)?.expirations == [later])
         #expect(viewModel.claudeBankedResets(now: later) == nil)
     }
+
+    @Test func changesAreSharedRightAway() async {
+        let expiry = Date().addingTimeInterval(86_400)
+        let credentials = MockCredentialProvider()
+        await credentials.configure(credentials: MockCredentialProvider.validCredentials())
+        let syncService = MockUsageSyncService()
+        let api = MockAPIService()
+        await api.setMockSnapshot(UsageSnapshot(
+            session: UsageWindow(utilization: 40, resetsAt: Date().addingTimeInterval(3_600), windowType: .session),
+            opus: UsageWindow(utilization: 20, resetsAt: Date().addingTimeInterval(86_400), windowType: .opus),
+            sonnet: nil,
+            fetchedAt: Date()
+        ))
+        func makeViewModel() -> UsageViewModel {
+            UsageViewModel(
+                credentialProvider: credentials, apiService: api, usageSyncService: syncService, defaults: testDefaults.defaults
+            )
+        }
+        func shared() async -> RateLimitResetCredits? {
+            await syncService.lastPublishedProviderSnapshots()?.first { $0.provider == .claude }?.rateLimitResetCredits
+        }
+        func waitUntilShared(_ expirations: [Date]) async {
+            for _ in 0..<500 where await shared()?.expirations != expirations {
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+        }
+
+        let viewModel = makeViewModel()
+        await viewModel.refresh(force: true)
+        await viewModel.refreshContinuitySync()
+        #expect(await syncService.lastPublishedProviderSnapshots()?.contains { $0.provider == .claude } == true)
+        #expect(await shared() == nil, "nothing was ever added here, so this Mac does not know")
+
+        viewModel.addCustomClaudeReset(expiringAt: expiry)
+        await waitUntilShared([expiry])
+        let added = await shared()
+        #expect(added?.expirations == [expiry])
+        #expect(added?.enteredAt != nil)
+
+        let relaunched = makeViewModel()
+        await relaunched.refresh(force: true)
+        await relaunched.refreshContinuitySync()
+        #expect(await shared() == added, "opening the app again is not a change")
+
+        relaunched.removeCustomClaudeReset(expiringAt: expiry)
+        await waitUntilShared([])
+        let removed = await shared()
+        #expect(removed?.availableCount == 0, "tells iPhone and iPad that it was removed")
+        #expect((removed?.enteredAt ?? .distantPast) > (added?.enteredAt ?? .distantFuture))
+
+        // Changed again while the change before it is still being shared.
+        await syncService.holdNextPublish()
+        relaunched.addCustomClaudeReset(expiringAt: expiry)
+        for _ in 0..<500 where await !syncService.isHoldingPublish { try? await Task.sleep(for: .milliseconds(10)) }
+        let publishes = await syncService.publishCount
+        relaunched.removeCustomClaudeReset(expiringAt: expiry)
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(await syncService.publishCount == publishes, "waits, or the older list could be the one that is kept")
+        await syncService.releasePublish()
+        for _ in 0..<500 where await syncService.publishCount == publishes { try? await Task.sleep(for: .milliseconds(10)) }
+        #expect(await shared()?.expirations == [])
+    }
 }
 #endif
 
@@ -2465,9 +2587,29 @@ actor MockUsageSyncService: UsageSyncServicing {
         planType: String,
         providerSnapshots: [ProviderUsageSnapshot]
     ) async throws -> PublishedUsageSnapshot {
+        publishCount += 1
+        if holdsNextPublish {
+            holdsNextPublish = false
+            await withCheckedContinuation { heldPublish = $0 }
+        }
         if let publishError { throw publishError }
         publishedProviderSnapshots = providerSnapshots
         return publication
+    }
+
+    private(set) var publishCount = 0
+    private var holdsNextPublish = false
+    private var heldPublish: CheckedContinuation<Void, Never>?
+    var isHoldingPublish: Bool { heldPublish != nil }
+
+    /// The next publish does not finish until `releasePublish()`.
+    func holdNextPublish() {
+        holdsNextPublish = true
+    }
+
+    func releasePublish() {
+        heldPublish?.resume()
+        heldPublish = nil
     }
 
     func fetchLatest() async -> SyncedUsageSnapshot? {

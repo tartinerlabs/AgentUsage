@@ -690,19 +690,24 @@ public struct RateLimitResetCredits: Sendable, Codable, Equatable {
     /// When Claude Code last reported these, with a count of 0 if none are banked. nil for
     /// Codex, whose count comes with its usage, and for resets added by hand.
     public let checkedAt: Date?
+    /// When the resets added by hand on a Mac last changed, with a count of 0 if none are left.
+    /// nil for every other kind.
+    public let enteredAt: Date?
 
     public init(
         availableCount: Int,
         expirations: [Date] = [],
         grantLabels: [String] = [],
         cooldownUntil: Date? = nil,
-        checkedAt: Date? = nil
+        checkedAt: Date? = nil,
+        enteredAt: Date? = nil
     ) {
         self.availableCount = availableCount
         self.expirations = expirations
         self.grantLabels = grantLabels
         self.cooldownUntil = cooldownUntil
         self.checkedAt = checkedAt
+        self.enteredAt = enteredAt
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -711,6 +716,7 @@ public struct RateLimitResetCredits: Sendable, Codable, Equatable {
         case grantLabels
         case cooldownUntil
         case checkedAt
+        case enteredAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -720,6 +726,7 @@ public struct RateLimitResetCredits: Sendable, Codable, Equatable {
         grantLabels = try container.decodeIfPresent([String].self, forKey: .grantLabels) ?? []
         cooldownUntil = try container.decodeIfPresent(Date.self, forKey: .cooldownUntil)
         checkedAt = try container.decodeIfPresent(Date.self, forKey: .checkedAt)
+        enteredAt = try container.decodeIfPresent(Date.self, forKey: .enteredAt)
     }
 
     /// Whether Claude Code reported these within the last day. After that they are treated as
@@ -738,7 +745,8 @@ public struct RateLimitResetCredits: Sendable, Codable, Equatable {
             expirations: live,
             grantLabels: grantLabels,
             cooldownUntil: cooldownUntil,
-            checkedAt: checkedAt
+            checkedAt: checkedAt,
+            enteredAt: enteredAt
         )
     }
 

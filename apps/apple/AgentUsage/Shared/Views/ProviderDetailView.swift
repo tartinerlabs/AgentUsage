@@ -156,9 +156,12 @@ struct ProviderDetailView: View {
         #if os(macOS)
         return nil
         #else
-        // The Mac that shared them may have been off since one expired or was used.
-        guard let reported = usage.rateLimitResetCredits, reported.isRecentReport(at: now) else { return nil }
-        return reported.removingExpired(at: now)
+        // The Mac that shared them may have been off since one expired or was used. Ones added by
+        // hand there count until they expire or are removed.
+        guard let shared = usage.rateLimitResetCredits,
+              shared.enteredAt != nil || shared.isRecentReport(at: now)
+        else { return nil }
+        return shared.removingExpired(at: now)
         #endif
     }
 

@@ -508,7 +508,7 @@ struct ClaudeLoginRenewalTests {
         let shown = viewModel.usageSnapshot(for: .claude)
         #expect(shown?.rateLimitResetCredits?.expirations == [expiry], "instead of the one added by hand")
         #expect(shown?.usageBreakdown.map(\.key) == ["claude_code"], "the rest of the snapshot is kept")
-        for _ in 0..<200 where await sharedResets() == nil { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<200 where await sharedResets()?.expirations != [expiry] { try await Task.sleep(for: .milliseconds(10)) }
         #expect(await sharedResets()?.expirations == [expiry], "shared by itself, though the refresh has just shared")
 
         runner.foundResets = answer(resetsLeft: 0)
@@ -519,7 +519,8 @@ struct ClaudeLoginRenewalTests {
         service.turnOff()
         await viewModel.refreshContinuitySync()
         #expect(viewModel.claudeBankedResets()?.expirations.count == 1)
-        #expect(await sharedResets() == nil, "ones added by hand stay on this Mac")
+        #expect(await sharedResets()?.expirations.count == 1, "the one added by hand, now that nothing is reported")
+        #expect(await sharedResets()?.checkedAt == nil)
     }
 
     /// iPhone and iPad drop a report after a day, so they need to hear that it still holds. The
