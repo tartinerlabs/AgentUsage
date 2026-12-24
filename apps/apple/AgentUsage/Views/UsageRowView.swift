@@ -11,6 +11,8 @@ import AgentUsageKit
 /// provider's page. Locked windows, windows waiting for an update after a reset, and expired
 /// one-time allowances are neutral grey, never a pace colour.
 struct UsageRowView: View {
+    @Environment(\.secondaryText) private var secondaryText
+
     /// How much of the row shares a line. Each falls back to the next narrower one.
     enum Layout {
         /// Name, bar, value, pace and reset on one line, for the Mac window.
@@ -112,7 +114,7 @@ struct UsageRowView: View {
         Text(valueText)
             .font(.headline)
             .monospacedDigit()
-            .foregroundStyle(isNeutral ? .secondary : .primary)
+            .foregroundStyle(isNeutral ? secondaryText : .primary)
     }
 
     private var bar: some View {
@@ -165,7 +167,7 @@ struct UsageRowView: View {
                 Text(statusWords)
             }
         }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(secondaryText)
     }
 
     /// "Resets 4:52 pm", with the system countdown ("in 2 hr, 5 min") appended
@@ -182,7 +184,7 @@ struct UsageRowView: View {
                     Text(resetClockText)
                 }
             }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(secondaryText)
         }
     }
 

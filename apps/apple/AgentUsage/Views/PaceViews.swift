@@ -8,6 +8,11 @@
 import SwiftUI
 import AgentUsageKit
 
+extension EnvironmentValues {
+    /// Grey for small text in views the popover shares. The popover sets a stronger one.
+    @Entry var secondaryText = Color.secondary
+}
+
 // MARK: - Headline
 
 extension UsageViewModel {
@@ -118,7 +123,7 @@ struct UsageOutlook: View {
         if let verdict = viewModel.verdict(for: snapshots, now: now) {
             VerdictView(verdict: verdict, note: note(for: verdict), now: now, font: font)
         } else {
-            VerdictView.quiet("Waiting for updated limits", systemImage: "clock.arrow.circlepath")
+            QuietHeadline(title: "Waiting for updated limits", systemImage: "clock.arrow.circlepath")
         }
     }
 
@@ -147,6 +152,7 @@ struct UsageOutlook: View {
 
 /// The headline's look: the pace symbol, one line, and at most one note.
 struct VerdictView: View {
+    @Environment(\.secondaryText) private var secondaryText
     let verdict: UsageVerdict
     var note: String?
     var now: Date = Date()
@@ -155,9 +161,9 @@ struct VerdictView: View {
     var body: some View {
         switch verdict {
         case .noData:
-            Self.quiet("Waiting for live limits", systemImage: "clock")
+            QuietHeadline(title: "Waiting for live limits", systemImage: "clock")
         case .allClear:
-            Self.quiet("All limits on track", systemImage: "checkmark.circle")
+            QuietHeadline(title: "All limits on track", systemImage: "checkmark.circle")
         case let .runsOutEarly(provider, window, runOut):
             let forecast = runOut > now
                 ? "runs out about \(UsageWindow.resetClockLabel(for: runOut, now: now))"
@@ -173,14 +179,6 @@ struct VerdictView: View {
         [provider.displayName, window.sideLimitName].compactMap(\.self).joined(separator: " ")
     }
 
-    static func quiet(_ title: String, systemImage: String) -> some View {
-        Label(title, systemImage: systemImage)
-            .font(.headline)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityAddTraits(.isHeader)
-    }
-
     private func warning(_ title: String, pace: AgentUsageKit.Pace) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: pace.symbol)
@@ -191,12 +189,10 @@ struct VerdictView: View {
                 Text(title)
                     .font(font)
                     .bold()
-                    // Plain colours, so a section header's own styling can't dim them.
-                    .foregroundStyle(Color.primary)
                 if let note {
                     Text(note)
                         .font(.subheadline)
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(secondaryText)
                 }
             }
         }
@@ -206,10 +202,26 @@ struct VerdictView: View {
     }
 }
 
+/// The headline while nothing needs attention.
+private struct QuietHeadline: View {
+    @Environment(\.secondaryText) private var secondaryText
+    let title: String
+    let systemImage: String
+
+    var body: some View {
+        Label(title, systemImage: systemImage)
+            .font(.headline)
+            .foregroundStyle(secondaryText)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
 // MARK: - Provider header
 
 /// The provider icon, name and plan above its rows.
 struct ProviderPaceHeader: View {
+    @Environment(\.secondaryText) private var secondaryText
     let provider: Provider
     var planName: String?
 
@@ -232,7 +244,7 @@ struct ProviderPaceHeader: View {
         if let planName {
             Text(planName)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(secondaryText)
         }
     }
 }

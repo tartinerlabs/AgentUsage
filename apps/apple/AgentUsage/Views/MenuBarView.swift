@@ -51,6 +51,10 @@ struct MenuBarView: View {
         }
         .frame(width: 360)
         .fixedSize(horizontal: false, vertical: true)
+        // The menu bar's own material takes on whatever is behind it, which can leave text
+        // unreadable.
+        .background(.windowBackground)
+        .environment(\.secondaryText, Self.secondaryText)
         .background { closeWindowShortcut }
         .task {
             await viewModel.refreshIfStale()
@@ -59,6 +63,10 @@ struct MenuBarView: View {
             now = date
         }
     }
+
+    /// At least 4.5:1 on the window background, where the system's secondary grey is 3.1:1 in
+    /// Light Mode.
+    private static let secondaryText = Color.primary.opacity(0.75)
 
     /// The shortest screen's height without the menu bar, less room for the headline and footer.
     private static var maximumListHeight: CGFloat {
@@ -79,7 +87,7 @@ struct MenuBarView: View {
         let providers = availableProviders
         if providers.isEmpty {
             if viewModel.status(for: .claude) == .renewingLogin {
-                ProgressView("Renewing Claude Code’s login…")
+                ProgressView { Text("Renewing Claude Code’s login…").foregroundStyle(Self.secondaryText) }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 40)
             } else if let error = viewModel.errorMessage {
@@ -115,7 +123,7 @@ struct MenuBarView: View {
                     Spacer()
                     Image(systemName: "chevron.forward")
                         .font(.caption.bold())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Self.secondaryText)
                         .accessibilityHidden(true)
                 }
                 .contentShape(Rectangle())
@@ -135,13 +143,13 @@ struct MenuBarView: View {
                     )
                 }
             } else {
-                Text("No live limits reported.").font(.caption).foregroundStyle(.secondary)
+                Text("No live limits reported.").font(.caption).foregroundStyle(Self.secondaryText)
             }
             if viewModel.showExtraUsageIndicators, let snapshot, let extraUsage = snapshot.extraUsage, snapshot.isBillingExtraUsage {
                 ExtraUsageRow(extraUsage: extraUsage, capResetsAt: snapshot.extraUsageCapResetsAt)
             }
             if let summary = viewModel.providerSummary(for: provider, now: now) {
-                Text(summary).font(.caption).foregroundStyle(.secondary)
+                Text(summary).font(.caption).foregroundStyle(Self.secondaryText)
             }
         }
     }
@@ -194,7 +202,7 @@ struct MenuBarView: View {
                 .foregroundStyle(.red)
             Text(error)
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Self.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
             if viewModel.isClaudeTokenExpired {
                 PausedClaudeActions()
@@ -208,7 +216,7 @@ struct MenuBarView: View {
             Label("No usage data", systemImage: "chart.bar.xaxis")
             Text("Usage limits will appear when a connected provider reports a new window.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Self.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -217,8 +225,10 @@ struct MenuBarView: View {
     private var noProvidersSection: some View {
         ContentUnavailableView {
             Label("No Usage Yet", systemImage: "switch.2")
+                .foregroundStyle(Self.secondaryText)
         } description: {
             Text("Turn on a provider or allow access to its data in Settings.")
+                .foregroundStyle(Self.secondaryText)
         } actions: {
             Button("Open Settings") {
                 selectedTab = .settings(.providers)
@@ -233,7 +243,7 @@ struct MenuBarView: View {
             ProgressView()
             Text("Loading…")
                 .font(.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Self.secondaryText)
             Spacer()
         }
         .padding(.vertical, 40)
@@ -271,7 +281,7 @@ struct MenuBarView: View {
             if let age = viewModel.limitsAge(now: now) {
                 Text("Updated \(age)")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Self.secondaryText)
                     .lineLimit(1)
             }
             Button(action: refresh) {
