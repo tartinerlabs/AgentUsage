@@ -140,13 +140,20 @@ struct ProviderDetailView: View {
             } header: {
                 Text("Limits")
             } footer: {
+                #if os(macOS)
                 if !usage.windows.isEmpty {
-                    #if os(macOS)
                     Text("The bar is what you have used. The lighter region is how far through the window you are.")
-                    #else
-                    Text("The bar shows usage. The marker shows how much time has elapsed.")
-                    #endif
                 }
+                #else
+                VStack(alignment: .leading, spacing: 6) {
+                    if !usage.windows.isEmpty {
+                        Text("The bar shows usage. The marker shows how much time has elapsed.")
+                    }
+                    if provider == .claude, let note = Self.bankedResetsUpdateNote(in: viewModel) {
+                        Text(note)
+                    }
+                }
+                #endif
             }
         }
     }
@@ -165,6 +172,18 @@ struct ProviderDetailView: View {
         return shared.removingExpired(at: now)
         #endif
     }
+
+    #if os(iOS)
+    /// Said while every Mac sharing usage may be too old to share banked resets in full. iPhone
+    /// can't tell whether there are any; one up-to-date Mac silences it.
+    static func bankedResetsUpdateNote(in viewModel: UsageViewModel) -> String? {
+        let ledgers = viewModel.deviceLedgers
+        guard ledgers.contains(where: { viewModel.featuresNeedingUpdate(on: $0).contains(.bankedResets) }),
+              !ledgers.contains(where: { $0.supports(.bankedResets) })
+        else { return nil }
+        return "Banked limit resets may be missing or incomplete. Update \(Constants.appDisplayName) on your Mac to see them in full."
+    }
+    #endif
 
     /// Said about the expiry that `resetCreditsNote` names, so nil when a reset that does not
     /// refill the weekly limit expires sooner.

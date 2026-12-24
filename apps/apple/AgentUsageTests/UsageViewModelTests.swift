@@ -1838,6 +1838,27 @@ struct UsageViewModelMobileContinuityTests {
         #expect(listed(count: 0, [], at: now) == nil, "removed on the Mac")
     }
 
+    /// Version 1.0.0 shares level 1, without banked resets.
+    @Test @MainActor func claudePageAsksForANewerMacUntilOneSharesBankedResets() async {
+        func note(levels: [Int]) async -> String? {
+            let syncService = MockUsageSyncService()
+            await syncService.configureLedgers(levels.map { level in
+                DeviceUsageLedger(
+                    deviceID: "mac-\(level)", deviceName: "Mac", anchorDay: DeviceUsageLedger.dayKey(for: Date()),
+                    publishedAt: Date(), providers: [], featureLevel: level
+                )
+            })
+            let viewModel = UsageViewModel(usageSyncService: syncService, defaults: TestUserDefaults().defaults)
+            await syncService.configureFetchedSnapshot(Self.synced(Self.snapshot()))
+            await viewModel.refreshContinuitySync()
+            #expect(viewModel.deviceLedgers.count == levels.count)
+            return ProviderDetailView.bankedResetsUpdateNote(in: viewModel)
+        }
+        #expect(await note(levels: [1])?.contains("on your Mac") == true)
+        #expect(await note(levels: [1, ContinuityFeature.currentLevel]) == nil, "one Mac is enough")
+        #expect(await note(levels: []) == nil)
+    }
+
     /// The sentence has to survive the trip from the Mac, and be about the expiry shown above it.
     @Test @MainActor func claudePageSaysHowMuchWillBeUsedWhenAResetExpires() async throws {
         let now = Date()
