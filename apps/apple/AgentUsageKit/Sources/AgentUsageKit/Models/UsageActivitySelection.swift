@@ -213,13 +213,6 @@ extension ProviderUsageSnapshot {
         windows.filter { !$0.isExpired(from: now) }
     }
 
-    /// The windows an overview lists. A model's own limit stays out until it is used
-    /// or locked; the provider's page always lists every window.
-    public var overviewWindows: [UsageWindow] {
-        let shown = windows.filter { !$0.isModelLimit || $0.utilization > 0 || $0.lockedReason != nil }
-        return shown.isEmpty ? windows : shown
-    }
-
     /// The window a glance row should show: the configured window when it is
     /// still live for this provider, otherwise the most urgent live window.
     public func primaryWindow(

@@ -1789,36 +1789,6 @@ struct UsageVerdictTests {
         ], asOf: now)
         guard case .allClear = verdict else { Issue.record("Expected allClear, got \(verdict)"); return }
     }
-
-    @Test func tightestWindowRanksOneTimeCreditLast() throws {
-        let tightest = try #require(UsageCalculations.tightestWindow(
-            in: snapshot(.claude, [usedUpCredit, window("session", utilization: 20, elapsed: 0.5)]),
-            asOf: now
-        ))
-        #expect(tightest.windowID == "session")
-    }
-
-    @Test func tightestWindowPrefersPaceSeverityOverUtilization() throws {
-        let busyButFine = window("weekly", utilization: 70, elapsed: 0.9, duration: 7 * 24 * hours)
-        let runningOut = window("session", utilization: 60, elapsed: 0.4)
-        let tightest = try #require(UsageCalculations.tightestWindow(
-            in: snapshot(.claude, [busyButFine, runningOut]),
-            asOf: now
-        ))
-        #expect(tightest.windowID == "session")
-    }
-
-    @Test func tightestWindowFallsBackToUtilization() throws {
-        let tightest = try #require(UsageCalculations.tightestWindow(
-            in: snapshot(.codex, [
-                window("five-hour", utilization: 10, elapsed: 0.5),
-                window("weekly", utilization: 30, elapsed: 0.5, duration: 7 * 24 * hours),
-            ]),
-            asOf: now
-        ))
-        #expect(tightest.windowID == "weekly")
-        #expect(UsageCalculations.tightestWindow(in: snapshot(.codex, []), asOf: now) == nil)
-    }
 }
 
 @Suite("UsageWindow.limitName")
@@ -1863,21 +1833,6 @@ struct UsageWindowLimitNameTests {
         #expect(window(.fable).shortLimitName == "Fable")
         #expect(window(.session).shortLimitName == "Session")
         #expect(window(.codexFiveHour).shortLimitName == "5 hours")
-    }
-
-    @Test func overviewLeavesOutUnusedModelLimits() {
-        func snapshot(_ windows: [UsageWindow]) -> ProviderUsageSnapshot {
-            ProviderUsageSnapshot(provider: .claude, windows: windows, fetchedAt: Date())
-        }
-        func limit(_ type: UsageWindowType, _ utilization: Double) -> UsageWindow {
-            UsageWindow(utilization: utilization, resetsAt: Date(), windowType: type)
-        }
-        let ids = { (snapshot: ProviderUsageSnapshot) in snapshot.overviewWindows.map(\.windowType) }
-
-        #expect(ids(snapshot([limit(.session, 0), limit(.opus, 77), limit(.fable, 0)])) == [.session, .opus])
-        #expect(ids(snapshot([limit(.opus, 77), limit(.fable, 1)])) == [.opus, .fable])
-        #expect(ids(snapshot([limit(.opus, 77), limit(.sonnet, 0).with(lockedReason: "not_in_plan")])) == [.opus, .sonnet])
-        #expect(ids(snapshot([limit(.fable, 0)])) == [.fable], "never an empty section")
     }
 
     @Test func onlyLimitsBesideThePlansOwnAreNamed() {

@@ -37,13 +37,19 @@ struct MenuBarView: View {
                 }
             }
 
-            providerList
-                .padding(16)
+            // Every limit shows without scrolling unless the screen is too short for them.
+            ViewThatFits(in: .vertical) {
+                providerList.padding(16).fixedSize(horizontal: false, vertical: true)
+                ScrollView { providerList.padding(16) }
+                    .frame(height: Self.maximumListHeight)
+                    .scrollIndicatorsFlash(onAppear: true)
+            }
+            .frame(maxHeight: Self.maximumListHeight)
 
             Divider()
             footer
         }
-        .frame(width: 320)
+        .frame(width: 360)
         .fixedSize(horizontal: false, vertical: true)
         .background { closeWindowShortcut }
         .task {
@@ -52,6 +58,11 @@ struct MenuBarView: View {
         .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { date in
             now = date
         }
+    }
+
+    /// The shortest screen's height without the menu bar, less room for the headline and footer.
+    private static var maximumListHeight: CGFloat {
+        (NSScreen.screens.map(\.visibleFrame.height).min() ?? 800) - 180
     }
 
     // MARK: - Data
@@ -83,61 +94,56 @@ struct MenuBarView: View {
                 loadingSection
             }
         } else {
-            let verdict = viewModel.verdict(for: viewModel.availableProviderSnapshots, now: now)
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 14) {
                 ForEach(providers, id: \.self) { provider in
-                    providerRow(provider, verdict: verdict)
+                    if provider != providers.first { Divider() }
+                    providerGroup(provider)
                 }
             }
         }
     }
 
-    /// The provider's tightest limit, or the one the headline is about. It opens the provider's
-    /// page for the rest. Why the limit is not live, and what to do about it, follows only when
-    /// it isn't.
-    private func providerRow(_ provider: Provider, verdict: UsageVerdict?) -> some View {
+    /// The provider's name and plan, which open its page, then every limit, any on-demand spend,
+    /// and its cost and banked resets.
+    private func providerGroup(_ provider: Provider) -> some View {
         let snapshot = viewModel.usageSnapshot(for: provider)
         let status = viewModel.status(for: provider, now: now)
-        let headline = verdict?.limit(of: provider)
-        let window = headline ?? snapshot.flatMap {
-            UsageCalculations.tightestWindow(in: $0, asOf: now) ?? $0.windows.first
-        }
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 10) {
             Button { showDetails(for: provider) } label: {
-                if let window {
-                    UsageGlanceRow(
-                        provider: provider, usage: window, now: now, isCurrent: status == .fresh,
-                        isInHeadline: headline != nil
-                    ) {
-                        providerTitle(provider)
-                        if let name = window.sideLimitName {
-                            Text(name).font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                } else {
-                    HStack {
-                        providerTitle(provider)
-                        Spacer()
-                        Text("No live limits").font(.caption).foregroundStyle(.secondary)
-                    }
-                    .contentShape(Rectangle())
+                HStack {
+                    ProviderPaceHeader(provider: provider, planName: snapshot?.planName)
+                    Spacer()
+                    Image(systemName: "chevron.forward")
+                        .font(.caption.bold())
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                 }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("Show \(provider.displayName) details")
+
             if status != .fresh {
                 ProviderFreshnessCaption(status: status, fetchedAt: snapshot?.fetchedAt, now: now)
             }
+            if let snapshot, !snapshot.windows.isEmpty {
+                ForEach(snapshot.windows) { window in
+                    UsageRowView(
+                        title: window.shortLimitName, usage: window, provider: provider, now: now,
+                        showExtraUsage: viewModel.showExtraUsageIndicators, isCurrent: status == .fresh,
+                        layout: .twoLines, showsCountdown: false
+                    )
+                }
+            } else {
+                Text("No live limits reported.").font(.caption).foregroundStyle(.secondary)
+            }
+            if viewModel.showExtraUsageIndicators, let snapshot, let extraUsage = snapshot.extraUsage, snapshot.isBillingExtraUsage {
+                ExtraUsageRow(extraUsage: extraUsage, capResetsAt: snapshot.extraUsageCapResetsAt)
+            }
+            if let summary = viewModel.providerSummary(for: provider, now: now) {
+                Text(summary).font(.caption).foregroundStyle(.secondary)
+            }
         }
-    }
-
-    private func providerTitle(_ provider: Provider) -> some View {
-        HStack(spacing: 8) {
-            ProviderIcon(provider, size: 18)
-            Text(provider.displayName)
-        }
-        .font(.headline)
     }
 
     // MARK: - Actions
@@ -262,6 +268,12 @@ struct MenuBarView: View {
             Button("Open \(Constants.appDisplayName)", action: openMainWindow)
                 .foregroundStyle(Color.primary)
             Spacer()
+            if let age = viewModel.limitsAge(now: now) {
+                Text("Updated \(age)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
             Button(action: refresh) {
                 Label("Refresh", systemImage: "arrow.clockwise")
                     .opacity(isRefreshing ? 0 : 1)

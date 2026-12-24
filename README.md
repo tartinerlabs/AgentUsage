@@ -75,7 +75,7 @@ xcodebuild -project apps/apple/AgentUsage.xcodeproj -scheme AgentUsage -configur
 ## Usage
 
 **macOS:**
-- Click menu bar icon to view each provider's tightest limit and when it resets, and click a provider for all its limits
+- Click menu bar icon to view every limit with its pace and reset time, today's API cost and any banked resets, and click a provider for more
 - Icon color indicates status: Green (on track), Orange (75-89%), Red (≥90%)
 - Access Refresh, Settings (⌘,), About, and Quit from menu
 

@@ -295,14 +295,6 @@ public struct UsageWindow: Sendable, Codable, Identifiable {
         }
     }
 
-    /// A limit on one model or feature beside the plan's own, such as Claude's Fable week.
-    public var isModelLimit: Bool {
-        switch windowType {
-        case .sonnet, .design, .fable: true
-        default: scope?.model != nil
-        }
-    }
-
     /// The name of a limit beside the plan's own session, week or month: "Fable",
     /// "GPT-5.3-Codex-Spark" or "Usage credit". Reaching one does not stop the provider, so
     /// wherever a provider's name alone would say that, this goes with it. nil for the plan's own.

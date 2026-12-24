@@ -22,13 +22,86 @@ extension UsageViewModel {
     }
 }
 
-nonisolated extension UsageVerdict {
-    /// The limit the headline is about, when it belongs to this provider.
-    func limit(of provider: Provider) -> UsageWindow? {
-        switch self {
-        case .noData, .allClear: nil
-        case let .runsOutEarly(named, window, _), let .limitReached(named, window):
-            named == provider ? window : nil
+// MARK: - Provider details
+
+extension UsageViewModel {
+    /// Banked limit resets that have not expired; nil when there are none.
+    func bankedResets(for provider: Provider, now: Date) -> RateLimitResetCredits? {
+        #if os(macOS)
+        // A banked reset's deadline holds even while Claude has no live limits.
+        if provider == .claude { return claudeBankedResets(now: now) }
+        #endif
+        return usageSnapshot(for: provider)
+            .flatMap { ProviderDetailView.resetCredits(in: $0, now: now) }?
+            .removingExpired(at: now)
+    }
+
+    /// "$97.31 API cost today · 1 limit reset, expires 15:59", under a provider's limits.
+    /// Extra usage joins it until it is being billed, when it has a row of its own.
+    func providerSummary(for provider: Provider, now: Date) -> String? {
+        let detail = providerDetail(for: provider)
+        let snapshot = usageSnapshot(for: provider)
+        return Self.providerSummary(
+            costToday: detail?.hasTokenUsage == true ? detail?.today.costUSD : nil,
+            resets: bankedResets(for: provider, now: now),
+            extraUsage: showExtraUsageIndicators && snapshot?.isBillingExtraUsage == false ? snapshot?.extraUsage : nil,
+            credits: snapshot?.creditBalance,
+            now: now
+        )
+    }
+
+    /// Says only what there is: nothing is shown as 0, or as an amount that rounds to it.
+    nonisolated static func providerSummary(
+        costToday: Double?,
+        resets: RateLimitResetCredits?,
+        extraUsage: ExtraUsageCost?,
+        credits: CreditBalance?,
+        now: Date,
+        locale: Locale = .current
+    ) -> String? {
+        var parts: [String] = []
+        if let costToday, costToday > 0.005 {
+            let cost = costToday.formatted(.currency(code: "USD").presentation(.narrow).locale(locale))
+            parts.append("\(cost) API cost today")
+        }
+        if let resets, resets.availableCount > 0 {
+            let count = resets.availableCount
+            var text = "\(count) limit \(count == 1 ? "reset" : "resets")"
+            if let soonest = resets.soonestExpiration {
+                let expiring = resets.expirations.filter { $0 == soonest }.count
+                text += expiring == count ? ", " : ", \(expiring) "
+                text += "\(expiring == 1 ? "expires" : "expire") \(UsageWindow.resetClockLabel(for: soonest, now: now, locale: locale))"
+            }
+            parts.append(text)
+        }
+        if let extraUsage, extraUsage.used > 0.005 {
+            parts.append("\(extraUsage.formattedUsed) of \(extraUsage.formattedLimit) extra usage")
+        }
+        if let credits {
+            if credits.isUnlimited {
+                parts.append("Unlimited credits")
+            } else if let remaining = credits.remaining, remaining.isFinite, remaining > 0.005 {
+                parts.append("\(remaining.formatted(.number.precision(.fractionLength(0...2)).locale(locale))) credits")
+            }
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// "just now" or "2 min. ago": how old the limits on screen are. Under a minute has no
+    /// seconds, because the screens tick once a minute.
+    func limitsAge(now: Date) -> String? {
+        #if os(macOS)
+        let fetchedAt = displayedFetchDate(now: now)
+        #else
+        // The Mac doesn't share which providers are failing, so this is the oldest of the limits
+        // that look live. The others say their own age beside their name.
+        let fetchedAt = availableProviderSnapshots
+            .filter { status(for: $0.provider, now: now) == .fresh }
+            .map(\.fetchedAt)
+            .min()
+        #endif
+        return fetchedAt.map {
+            now.timeIntervalSince($0) < 60 ? "just now" : DateFormatters.relativeDescription(from: $0, to: now)
         }
     }
 }
@@ -67,13 +140,7 @@ struct UsageOutlook: View {
     }
 
     private func canUseReset(for window: UsageWindow, of provider: Provider, at date: Date) -> Bool {
-        #if os(macOS)
-        if provider == .claude {
-            return viewModel.claudeBankedResets(now: now)?.canRefill(window, at: date, now: now) == true
-        }
-        #endif
-        guard let snapshot = snapshots.first(where: { $0.provider == provider }) else { return false }
-        return ProviderDetailView.resetCredits(in: snapshot, now: now)?.canRefill(window, at: date, now: now) == true
+        viewModel.bankedResets(for: provider, now: now)?.canRefill(window, at: date, now: now) == true
     }
 }
 
@@ -137,17 +204,32 @@ struct VerdictView: View {
 
 // MARK: - Provider header
 
-/// The provider icon and name above its rows.
+/// The provider icon, name and plan above its rows.
 struct ProviderPaceHeader: View {
     let provider: Provider
+    var planName: String?
 
     var body: some View {
         HStack(spacing: 8) {
             ProviderIcon(provider, size: 20)
-            Text(provider.displayName)
-                .font(.headline)
+            // The plan moves under the name when the text is too large to share a line.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) { nameAndPlan }
+                VStack(alignment: .leading, spacing: 2) { nameAndPlan }
+            }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var nameAndPlan: some View {
+        Text(provider.displayName)
+            .font(.headline)
+        if let planName {
+            Text(planName)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
     }
 }
 

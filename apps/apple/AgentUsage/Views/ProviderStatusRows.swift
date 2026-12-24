@@ -164,6 +164,11 @@ struct ExtraUsageRow: View {
 }
 
 extension ProviderUsageSnapshot {
+    /// A limit is past 100% and what is used now is billed.
+    nonisolated var isBillingExtraUsage: Bool {
+        extraUsage != nil && windows.contains(where: \.isUsingExtraUsage)
+    }
+
     /// When the extra-usage cap starts again: the end of the billing cycle for
     /// providers whose on-demand spend follows one. Claude reports no reset
     /// date for its monthly limit, so it gets nil.

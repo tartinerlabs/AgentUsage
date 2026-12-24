@@ -67,11 +67,10 @@ struct UsageDashboardView: View {
 
     // MARK: - Overview
 
-    /// A grouped form on every platform: the headline, then each provider's limits. Plan, cost,
-    /// banked resets and update times are on the provider's page.
+    /// A grouped form on every platform: the headline, then each provider's plan, limits, cost
+    /// and banked resets. How old they are is under the title.
     private func overview(_ snapshots: [ProviderUsageSnapshot], now: Date) -> some View {
-        let verdict = viewModel.verdict(for: snapshots, now: now)
-        return Form {
+        Form {
             #if os(iOS)
             if showsOfflineBanner {
                 Section { offlineBanner }
@@ -90,9 +89,11 @@ struct UsageDashboardView: View {
 
             ForEach(snapshots) { snapshot in
                 Section {
-                    limitRows(snapshot, headline: verdict?.limit(of: snapshot.provider), now: now)
+                    limitRows(snapshot, now: now)
                 } header: {
-                    providerHeader(snapshot.provider, fetchedAt: snapshot.fetchedAt, now: now)
+                    providerHeader(snapshot.provider, snapshot: snapshot, now: now)
+                } footer: {
+                    providerSummary(snapshot.provider, now: now)
                 }
             }
 
@@ -101,11 +102,16 @@ struct UsageDashboardView: View {
                     Text("No live limits. Token use and cost are on Spend.")
                         .foregroundStyle(.secondary)
                 } header: {
-                    providerHeader(provider, fetchedAt: nil, now: now)
+                    providerHeader(provider, snapshot: nil, now: now)
+                } footer: {
+                    providerSummary(provider, now: now)
                 }
             }
 
             #if os(iOS)
+            if !Self.hasSubtitle, let age = viewModel.limitsAge(now: now) {
+                Section {} footer: { Text("From your Mac, \(age)") }
+            }
             if let newerProvidersNote {
                 Section {} footer: { Text(newerProvidersNote) }
             }
@@ -113,57 +119,66 @@ struct UsageDashboardView: View {
         }
         .formStyle(.grouped)
         .readableFormWidth()
+        .modifier(LimitsAgeSubtitle(age: viewModel.limitsAge(now: now)))
         #if os(iOS)
         .refreshable { await viewModel.refresh(force: true) }
         #endif
     }
 
     @ViewBuilder
-    private func limitRows(_ snapshot: ProviderUsageSnapshot, headline: UsageWindow?, now: Date) -> some View {
+    private func limitRows(_ snapshot: ProviderUsageSnapshot, now: Date) -> some View {
         let isCurrent = viewModel.status(for: snapshot.provider, now: now) == .fresh
         if snapshot.windows.isEmpty {
             Text("No live limits reported.")
                 .foregroundStyle(.secondary)
         }
-        ForEach(snapshot.overviewWindows) { window in
-            UsageGlanceRow(
-                provider: snapshot.provider,
+        ForEach(snapshot.windows) { window in
+            UsageRowView(
+                title: window.shortLimitName,
                 usage: window,
+                provider: snapshot.provider,
                 now: now,
+                showExtraUsage: viewModel.showExtraUsageIndicators,
                 isCurrent: isCurrent,
-                isInHeadline: headline?.windowID == window.windowID,
-                isInline: Self.usesInlineRows
-            ) {
-                Text(window.shortLimitName)
-            }
+                layout: Self.rowLayout,
+                showsCountdown: false
+            )
         }
-        // On-demand spend only while it is being billed; the provider's page always has it.
-        if viewModel.showExtraUsageIndicators, let extraUsage = snapshot.extraUsage,
-           snapshot.windows.contains(where: \.isUsingExtraUsage) {
+        if viewModel.showExtraUsageIndicators, let extraUsage = snapshot.extraUsage, snapshot.isBillingExtraUsage {
             ExtraUsageRow(extraUsage: extraUsage, capResetsAt: snapshot.extraUsageCapResetsAt)
         }
     }
 
-    private static var usesInlineRows: Bool {
-        #if os(macOS)
-        true
-        #else
-        false
-        #endif
+    #if os(macOS)
+    private static let rowLayout = UsageRowView.Layout.oneLine
+    #else
+    private static let rowLayout = UsageRowView.Layout.stacked
+
+    /// iOS 26 puts how old the limits are under the title; earlier versions put it last.
+    private static var hasSubtitle: Bool {
+        if #available(iOS 26, *) { true } else { false }
+    }
+    #endif
+
+    @ViewBuilder
+    private func providerSummary(_ provider: Provider, now: Date) -> some View {
+        if let summary = viewModel.providerSummary(for: provider, now: now) {
+            Text(summary)
+        }
     }
 
     /// Opens the provider's page. Says why its limits are not live only when they aren't.
-    private func providerHeader(_ provider: Provider, fetchedAt: Date?, now: Date) -> some View {
+    private func providerHeader(_ provider: Provider, snapshot: ProviderUsageSnapshot?, now: Date) -> some View {
         let status = viewModel.status(for: provider, now: now)
         return VStack(alignment: .leading, spacing: 2) {
-            providerLink(provider)
+            providerLink(provider, planName: snapshot?.planName)
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.primary)
                 .help("Show \(provider.displayName) details")
                 .accessibilityAddTraits(.isHeader)
             if status != .fresh {
                 // Lines up with the provider name, past the 20 pt icon.
-                ProviderFreshnessCaption(status: status, fetchedAt: fetchedAt, now: now)
+                ProviderFreshnessCaption(status: status, fetchedAt: snapshot?.fetchedAt, now: now)
                     .padding(.leading, 28)
             }
         }
@@ -171,25 +186,25 @@ struct UsageDashboardView: View {
     }
 
     @ViewBuilder
-    private func providerLink(_ provider: Provider) -> some View {
+    private func providerLink(_ provider: Provider, planName: String?) -> some View {
         #if os(iOS)
         if sizeClass == .compact {
             NavigationLink {
                 ProviderDetailView(provider: provider)
             } label: {
-                providerLabel(provider)
+                providerLabel(provider, planName: planName)
             }
         } else {
-            Button { selectedTab = .provider(provider) } label: { providerLabel(provider) }
+            Button { selectedTab = .provider(provider) } label: { providerLabel(provider, planName: planName) }
         }
         #else
-        Button { selectedTab = .provider(provider) } label: { providerLabel(provider) }
+        Button { selectedTab = .provider(provider) } label: { providerLabel(provider, planName: planName) }
         #endif
     }
 
-    private func providerLabel(_ provider: Provider) -> some View {
+    private func providerLabel(_ provider: Provider, planName: String?) -> some View {
         HStack {
-            ProviderPaceHeader(provider: provider)
+            ProviderPaceHeader(provider: provider, planName: planName)
             Spacer()
             Image(systemName: "chevron.forward")
                 .font(.caption.bold())
@@ -408,6 +423,23 @@ struct UsageDashboardView: View {
     #endif
 }
 
+/// How old the limits are, under the screen's title. iOS has the subtitle from 26.
+private struct LimitsAgeSubtitle: ViewModifier {
+    let age: String?
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.navigationSubtitle(age.map { "Updated \($0)" } ?? "")
+        #else
+        if #available(iOS 26, *) {
+            content.navigationSubtitle(age.map { "From your Mac, \($0)" } ?? "")
+        } else {
+            content
+        }
+        #endif
+    }
+}
+
 // MARK: - Previews
 
 #if DEBUG
@@ -445,6 +477,7 @@ func usageDashboardPreviewModel() -> UsageViewModel {
                 window("codexWeekly", "Weekly limit", 31, elapsed: 0.74, hours: 168),
             ],
             planName: "Pro",
+            rateLimitResetCredits: RateLimitResetCredits(availableCount: 1, expirations: [now.addingTimeInterval(20 * 3_600)]),
             fetchedAt: now
         ),
     ]

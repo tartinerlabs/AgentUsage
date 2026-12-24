@@ -136,31 +136,4 @@ extension UsageCalculations {
         }
         return hasLiveWindow ? .allClear : .noData
     }
-
-    /// The live window a one-line provider summary shows: the most severe pace
-    /// (limit reached, then runs out early, then on track), then the highest
-    /// utilization, then the sooner reset. One-time credits rank below every
-    /// recurring window. nil when no window is live.
-    public static func tightestWindow(
-        in snapshot: ProviderUsageSnapshot,
-        asOf now: Date = Date()
-    ) -> UsageWindow? {
-        snapshot.liveWindows(now: now).max { lhs, rhs in
-            if lhs.isOneTime != rhs.isOneTime { return lhs.isOneTime }
-            let lhsSeverity = paceSeverity(lhs.pace(at: now))
-            let rhsSeverity = paceSeverity(rhs.pace(at: now))
-            if lhsSeverity != rhsSeverity { return lhsSeverity < rhsSeverity }
-            if lhs.utilization != rhs.utilization { return lhs.utilization < rhs.utilization }
-            return lhs.resetsAt > rhs.resetsAt
-        }
-    }
-
-    private static func paceSeverity(_ pace: Pace?) -> Int {
-        switch pace {
-        case .limitReached: 3
-        case .runsOutEarly: 2
-        case .onTrack: 1
-        case nil: 0
-        }
-    }
 }

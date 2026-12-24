@@ -1717,6 +1717,36 @@ struct UsageViewModelMobileContinuityTests {
         #expect(SyncAccessoryState(UsageViewModel(defaults: TestUserDefaults().defaults), now: now).needsAttention, "no Mac yet")
     }
 
+    /// The Mac keeps sharing a failing provider's old limits beside current ones, and doesn't
+    /// say that it is failing.
+    @Test @MainActor func limitsAgeCoversTheOldestLimitsThatLookLive() {
+        func age(claudeHoursAgo: Double) -> String? {
+            let testDefaults = TestUserDefaults()
+            let now = Date()
+            let claude = Self.snapshot(
+                session: 20, reset: now.addingTimeInterval(3_600), fetchedAt: now.addingTimeInterval(-claudeHoursAgo * 3_600)
+            )
+            let codex = ProviderUsageSnapshot(
+                provider: .codex,
+                windows: [UsageWindow(utilization: 30, resetsAt: now.addingTimeInterval(86_400), windowType: .codexWeekly)],
+                fetchedAt: now
+            )
+            UsageSnapshotStore(defaults: testDefaults.defaults).save(
+                snapshot: claude,
+                planType: "Pro",
+                providerSnapshots: [ClaudeAPIService.providerSnapshot(from: claude), codex],
+                fetchedAt: claude.fetchedAt
+            )
+            let viewModel = UsageViewModel(notificationService: MockNotificationService(), defaults: testDefaults.defaults)
+            #expect(viewModel.availableProviderSnapshots.count == 2)
+            return viewModel.limitsAge(now: now)
+        }
+        // Offline, every provider says its own age.
+        guard !UsageViewModel(defaults: TestUserDefaults().defaults).isOffline else { return }
+        #expect(age(claudeHoursAgo: 5)?.contains("5") == true, "both look live: the older one")
+        #expect(age(claudeHoursAgo: 7) == "just now", "Claude says its own age by now")
+    }
+
     @Test @MainActor func cachedPreThresholdSnapshotAlertsAfterRelaunch() async {
         let reset = Date().addingTimeInterval(3_600)
         let cached = Self.snapshot(session: 20, reset: reset, fetchedAt: Date())
