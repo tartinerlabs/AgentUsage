@@ -72,7 +72,8 @@ nonisolated enum Constants {
     /// include banked "reset your limits" grants; without it `cedar_ember` is null.
     /// The server serves them only to the Claude Code CLI, so with this app's own
     /// User-Agent it answers `eligible: false` and no banked resets are shown. Do not
-    /// restore a `claude-cli` User-Agent to get them back.
+    /// restore a `claude-cli` User-Agent to get them back: `ClaudeLoginRenewalService` has
+    /// Claude Code itself look them up.
     static var usageURL: URL {
         URL(string: apiBaseURL + apiUsagePath + "?cedar_ember=1")!
     }

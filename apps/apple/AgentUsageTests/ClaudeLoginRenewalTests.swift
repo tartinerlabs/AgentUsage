@@ -15,7 +15,11 @@ struct ClaudeLoginRenewalTests {
     /// Stands in for macOS running the installed script.
     @MainActor
     private final class ScriptRunner {
+        /// Runs that renew the login.
         var runs = 0
+        /// Runs that look up banked resets, and what they print.
+        var lookups = 0
+        var foundResets: String?
         var error: (any Error)?
         var onRun: () async -> Void = {}
         var isOnline = true
@@ -23,10 +27,16 @@ struct ClaudeLoginRenewalTests {
         /// Seconds the Mac has been awake since it started.
         var uptime: TimeInterval = 1_000
 
-        func run(_ url: URL) async throws {
+        func run(_ url: URL, _ action: ClaudeLoginRenewalService.ScriptAction) async throws -> String? {
+            if action == .findResets {
+                lookups += 1
+                if let error { throw error }
+                return foundResets
+            }
             runs += 1
             await onRun()
             if let error { throw error }
+            return "ignored"
         }
     }
 
@@ -73,11 +83,31 @@ struct ClaudeLoginRenewalTests {
     }
 
     /// The lock is what keeps two runs apart once the app has quit.
-    @Test func shippedScriptRunsOnlyClaudeUsageBehindALock() {
-        let commands = ClaudeLoginRenewalService.scriptSource.split(separator: "\n").filter { !$0.hasPrefix("--") }
-        let lock = "lockf -kt 0 ~/Library/Caches/com.tartinerlabs.AgentUsage.renewal.lock"
-        let claude = "~/.local/bin/claude -p /usage --safe-mode --no-session-persistence"
-        #expect(commands == ["do shell script \"\(lock) \(claude)\""])
+    @Test func shippedScriptRunsClaudeUsageBehindALock() throws {
+        let script = ClaudeLoginRenewalService.scriptSource
+        #expect(script.contains(#"runAlone("~/.local/bin/claude -p /usage --safe-mode --no-session-persistence")"#))
+        #expect(script.contains("lockf -kt 0 ~/Library/Caches/com.tartinerlabs.AgentUsage.renewal.lock"))
+        #expect(script.components(separatedBy: "do shell script").count == 2, "one place starts anything")
+        var error: NSDictionary?
+        #expect(try #require(NSAppleScript(source: script)).compileAndReturnError(&error), "\(error ?? [:])")
+    }
+
+    /// A key pressed on the usage screen could use a reset, and Remote Control would connect
+    /// this Mac to the user's account on every check.
+    @Test func lookupPressesNoKeysAndStaysOffRemoteControl() {
+        let script = ClaudeLoginRenewalService.scriptSource
+        #expect(script.contains(/\bsend\b/) == false)
+        #expect(script.contains(#"\"disableRemoteControl\":true"#))
+        #expect(script.contains("CLAUDE_CODE_SKIP_PROMPT_HISTORY 1"), "leaves no session behind")
+    }
+
+    /// Closing Claude Code while it renews the login can sign the user out.
+    @Test func lookupNeverClosesClaudeCodeDuringARenewal() throws {
+        let script = ClaudeLoginRenewalService.scriptSource
+        let wait = try #require(script.firstRange(of: "|| [renewing])} {second}"))
+        let close = try #require(script.firstRange(of: "exec kill $claude"))
+        #expect(wait.upperBound < close.lowerBound)
+        #expect(script.components(separatedBy: "kill").count == 2, "one place closes it")
     }
 
     @Test func scriptStateFollowsTheFolder() throws {
@@ -296,18 +326,153 @@ struct ClaudeLoginRenewalTests {
         #expect(runner.runs == 0)
     }
 
+    // MARK: - Banked resets
+
+    private let expiry = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 + 86_400).rounded())
+
+    /// One reset left and one already used, in the shape Claude Code 2.1.357 saves.
+    private func answer(resetsLeft: Int = 1) -> String {
+        let endsAt = ISO8601DateFormatter().string(from: expiry)
+        return """
+        {"grants":[{"label":"One full limit reset","resets_total":1,"resets_left":\(resetsLeft),"ends_at":"\(endsAt)","paused":false},\
+        {"label":"One Fable reset","resets_total":1,"resets_left":0,"ends_at":"\(endsAt)","paused":false}],"cooldown_until":null}
+        """
+    }
+
+    private func hoursFromNow(_ hours: Double) -> Date { Date().addingTimeInterval(hours * 3_600) }
+
+    @Test func resetsAreLookedUpEveryFewHours() async throws {
+        let service = try await makeEnabledService()
+        service.loginIsValid(until: hoursFromNow(24))
+        runner.foundResets = answer()
+
+        // Setup has just renewed, and Claude Code still has that answer, without resets.
+        #expect(await service.findResets() == false)
+        #expect(await service.findResets(now: hoursFromNow(0.1)))
+        #expect(service.bankedResets?.expirations == [expiry], "the used one is left out")
+
+        #expect(await service.findResets(now: hoursFromNow(2)) == false, "not due")
+        #expect(await service.findResets(userAsked: true, now: hoursFromNow(2)), "asked for")
+        runner.foundResets = answer(resetsLeft: 0)
+        #expect(await service.findResets(now: hoursFromNow(4)))
+        #expect(service.bankedResets?.availableCount == 0, "used since")
+        #expect(makeService().bankedResets == service.bankedResets, "kept across launches")
+        #expect(runner.runs == 0)
+    }
+
+    /// No answer does not mean that none are banked.
+    @Test(arguments: [nil, "", #"{"grants":null,"cooldown_until":null}"#])
+    func anUnansweredLookupKeepsWhatWasKnown(output: String?) async throws {
+        let service = try await makeEnabledService()
+        service.loginIsValid(until: hoursFromNow(24))
+        runner.foundResets = answer()
+        #expect(await service.findResets(now: hoursFromNow(0.1)))
+        #expect(service.didResetsLookupFail == false)
+
+        runner.foundResets = output
+        #expect(await service.findResets(now: hoursFromNow(4)) == false)
+        #expect(service.bankedResets?.expirations == [expiry])
+        #expect(service.didResetsLookupFail)
+        #expect(runner.lookups == 2)
+
+        _ = await service.findResets(now: hoursFromNow(1))
+        #expect(runner.lookups == 2, "not at every refresh")
+    }
+
+    /// Trusting a folder is the user's to do, so say when that is what is missing.
+    @Test func aMissingTrustedFolderIsNoticed() async throws {
+        let service = try await makeEnabledService()
+        service.loginIsValid(until: hoursFromNow(24))
+        runner.error = ScriptFailure(errorDescription: "execution error: no trusted folder\n    while executing (1)")
+        #expect(await service.findResets(now: hoursFromNow(0.1)) == false)
+        #expect(service.hasNoTrustedFolder)
+
+        runner.error = nil
+        runner.foundResets = answer()
+        #expect(await service.findResets(userAsked: true, now: hoursFromNow(0.1)))
+        #expect(service.hasNoTrustedFolder == false)
+    }
+
+    @Test func setupThatDoesNotFinishKeepsNoResets() async throws {
+        try installScript()
+        runner.foundResets = answer()
+        let service = makeService()
+        service.loginIsValid(until: hoursFromNow(8))
+        service.beginSetup()
+        runner.onRun = { service.isPresentingSetup = false }
+        _ = await service.finishSetup()
+
+        #expect(runner.lookups == 1)
+        #expect(service.isEnabled == false)
+        #expect(service.bankedResets == nil, "nothing would keep them up to date")
+        #expect(makeService().bankedResets == nil)
+    }
+
+    @Test func settingTheClockBackDoesNotStopLookups() async throws {
+        let service = try await makeEnabledService()
+        service.loginIsValid(until: hoursFromNow(8))
+        #expect(service.canLookUpResets() == false, "just renewed")
+        #expect(service.canLookUpResets(now: hoursFromNow(-24)))
+    }
+
+    /// Closing Claude Code while it renews the login can sign the user out.
+    @Test func neverLooksUpResetsWhileTheLoginMightBeRenewed() async throws {
+        let service = try await makeEnabledService()
+        let now = hoursFromNow(1)
+        #expect(await service.findResets(userAsked: true, now: now) == false, "login not read yet")
+        service.loginIsValid(until: nil)
+        #expect(await service.findResets(userAsked: true, now: now) == false, "expiry unknown")
+        service.loginIsValid(until: now.addingTimeInterval(10 * 60))
+        #expect(await service.findResets(userAsked: true, now: now) == false, "about to expire")
+        service.loginIsValid(until: hoursFromNow(8))
+        service.loginHasLapsed(at: lapse)
+        #expect(await service.findResets(userAsked: true, now: now) == false, "lapsed")
+        #expect(runner.lookups == 0)
+    }
+
+    @Test func aLockedScriptDoesNotCountAsALookup() async throws {
+        let service = try await makeEnabledService()
+        service.loginIsValid(until: hoursFromNow(24))
+        runner.error = locked
+        #expect(await service.findResets(now: hoursFromNow(0.1)) == false)
+        #expect(service.didResetsLookupFail == false)
+
+        runner.error = nil
+        runner.foundResets = answer()
+        #expect(await service.findResets(now: hoursFromNow(0.1)))
+    }
+
+    @Test func turningOnFindsResetsStraightAwayAndTurningOffForgetsThem() async throws {
+        try installScript()
+        runner.foundResets = answer()
+        let service = makeService()
+        service.loginIsValid(until: hoursFromNow(8))
+        service.beginSetup()
+        #expect(await service.finishSetup())
+        #expect(runner.lookups == 1)
+        #expect(runner.runs == 1)
+        #expect(service.bankedResets?.availableCount == 1)
+
+        service.turnOff()
+        #expect(service.bankedResets == nil)
+        #expect(makeService().bankedResets == nil)
+        #expect(await service.findResets(userAsked: true, now: hoursFromNow(1)) == false)
+    }
+
     // MARK: - With the view model
 
     private func makeViewModel(
         _ service: ClaudeLoginRenewalService,
         credentials: MockCredentialProvider,
-        codex: CountingProvider? = nil
+        codex: CountingProvider? = nil,
+        syncService: MockUsageSyncService = MockUsageSyncService()
     ) async -> UsageViewModel {
         let api = MockAPIService()
         await api.setMockSnapshot(UsageSnapshot(
             session: UsageWindow(utilization: 50, resetsAt: Date().addingTimeInterval(3_600), windowType: .session),
             opus: UsageWindow(utilization: 30, resetsAt: Date().addingTimeInterval(86_400), windowType: .opus),
             sonnet: nil,
+            weeklyBreakdown: [UsageShare(key: "claude_code", displayName: "Claude Code", percent: 100)],
             fetchedAt: Date()
         ))
         return UsageViewModel(
@@ -315,8 +480,87 @@ struct ClaudeLoginRenewalTests {
             claudeLoginRenewal: service,
             apiService: api,
             providerUsageServices: codex.map { [.codex: $0] } ?? [:],
+            usageSyncService: syncService,
             defaults: testDefaults.defaults
         )
+    }
+
+    /// A refresh finds the resets by itself and shares them, also when none are left.
+    @Test func aRefreshFindsResetsAndSharesThem() async throws {
+        try installScript()
+        testDefaults.defaults.set(true, forKey: "claudeLoginRenewalEnabled")
+        runner.foundResets = answer()
+        let service = makeService()
+        let credentials = MockCredentialProvider()
+        await credentials.configure(credentials: MockCredentialProvider.validCredentials())
+        let syncService = MockUsageSyncService()
+        let viewModel = await makeViewModel(service, credentials: credentials, syncService: syncService)
+        viewModel.addCustomClaudeReset(expiringAt: hoursFromNow(100))
+
+        func sharedResets() async -> RateLimitResetCredits? {
+            await syncService.lastPublishedProviderSnapshots()?.first { $0.provider == .claude }?.rateLimitResetCredits
+        }
+        #expect(viewModel.claudeBankedResets()?.expirations.count == 1, "the one added by hand")
+
+        await viewModel.refresh(force: true)
+        await waitUntil { viewModel.claudeCodeResets != nil && !service.isRunning }
+        #expect(runner.lookups == 1)
+        let shown = viewModel.usageSnapshot(for: .claude)
+        #expect(shown?.rateLimitResetCredits?.expirations == [expiry], "instead of the one added by hand")
+        #expect(shown?.usageBreakdown.map(\.key) == ["claude_code"], "the rest of the snapshot is kept")
+        for _ in 0..<200 where await sharedResets()?.expirations != [expiry] { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(await sharedResets()?.expirations == [expiry], "shared by itself, though the refresh has just shared")
+
+        runner.foundResets = answer(resetsLeft: 0)
+        await viewModel.findClaudeResets(userAsked: true)
+        #expect(viewModel.claudeBankedResets() == nil)
+        #expect(await sharedResets()?.availableCount == 0)
+
+        service.turnOff()
+        await viewModel.refreshContinuitySync()
+        #expect(viewModel.claudeBankedResets()?.expirations.count == 1)
+        #expect(await sharedResets()?.expirations.count == 1, "the one added by hand, now that nothing is reported")
+        #expect(await sharedResets()?.checkedAt == nil)
+    }
+
+    /// iPhone and iPad drop a report after a day, so they need to hear that it still holds. The
+    /// refresh before the lookup shares the older report, or none if that is over a day old.
+    @Test(arguments: [(hoursAgo: 25.0, isSharedBefore: false), (hoursAgo: 4.0, isSharedBefore: true)])
+    func findingTheSameResetsSharesTheNewReport(hoursAgo: Double, isSharedBefore: Bool) async throws {
+        try installScript()
+        let old = RateLimitResetCredits(availableCount: 1, expirations: [expiry], checkedAt: hoursFromNow(-hoursAgo))
+        testDefaults.defaults.set(true, forKey: "claudeLoginRenewalEnabled")
+        testDefaults.defaults.set(try JSONEncoder().encode(old), forKey: "claudeBankedResets")
+        // Not due, so only the lookup below runs.
+        testDefaults.defaults.set(Date(), forKey: "claudeBankedResetsLookedUpAt")
+        runner.foundResets = answer()
+        let service = makeService()
+        let credentials = MockCredentialProvider()
+        await credentials.configure(credentials: MockCredentialProvider.validCredentials())
+        let syncService = MockUsageSyncService()
+        let viewModel = await makeViewModel(service, credentials: credentials, syncService: syncService)
+        func shared() async -> RateLimitResetCredits? {
+            await syncService.lastPublishedProviderSnapshots()?.first { $0.provider == .claude }?.rateLimitResetCredits
+        }
+        await viewModel.refresh(force: true)
+        await viewModel.refreshContinuitySync()
+        #expect(runner.lookups == 0)
+        #expect(await shared() == (isSharedBefore ? old : nil))
+
+        await viewModel.findClaudeResets(userAsked: true)
+        #expect(viewModel.claudeCodeResets?.expirations == [expiry])
+        #expect(await shared() == viewModel.claudeCodeResets)
+    }
+
+    /// Without the script, nothing notices that a reset was used.
+    @Test func aReportOlderThanADayIsNotShown() async throws {
+        let old = RateLimitResetCredits(availableCount: 1, expirations: [expiry], checkedAt: hoursFromNow(-25))
+        testDefaults.defaults.set(true, forKey: "claudeLoginRenewalEnabled")
+        testDefaults.defaults.set(try JSONEncoder().encode(old), forKey: "claudeBankedResets")
+        let service = makeService()
+        #expect(service.bankedResets == old)
+        let viewModel = await makeViewModel(service, credentials: MockCredentialProvider())
+        #expect(viewModel.claudeBankedResets() == nil)
     }
 
     /// Claude Code can renew the login and then fail to read the usage.

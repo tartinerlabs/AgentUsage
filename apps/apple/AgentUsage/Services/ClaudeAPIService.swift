@@ -130,7 +130,7 @@ actor ClaudeAPIService {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         // Identify as this app. The server only serves `cedar_ember` (banked limit
         // resets) to the Claude Code CLI, so here it comes back `eligible: false`
-        // (`ineligible_reason: "surface"`) and no banked resets are shown.
+        // (`ineligible_reason: "surface"`). `ClaudeLoginRenewalService` finds them instead.
         request.setValue("AgentUsage/1.0", forHTTPHeaderField: "User-Agent")
         request.timeoutInterval = Constants.requestTimeout
 

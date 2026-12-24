@@ -108,7 +108,8 @@ decision; don't do it to make a provider "work".
 to read Claude Code's Keychain entry, which is why the App Sandbox doesn't block
 it and why no folder grant is needed for auth.
 
-**The app never renews Claude's login; an opt-in script has Claude Code do it.**
+**The app never renews Claude's login or poses as Claude Code to get its banked resets; an
+opt-in script has Claude Code do both.**
 `ClaudeLoginRenewalService` runs `renew-claude.applescript` from the app's
 Application Scripts folder through `NSUserAppleScriptTask`. The user drags the file
 in, because App Review has rejected apps that write scripts there. It must stay an
@@ -116,11 +117,25 @@ AppleScript: a file dragged out of a sandboxed app is quarantined, and macOS ref
 to run a shell script with that mark. Its text lives in Swift because Xcode compiles
 `.applescript` resources. Stopping Claude Code while it renews can sign the user out,
 so never add a timeout or cancel, keep the `lockf` in the script (it stops a second run
-even after the app quits), and keep one automatic try per lapse. The command must stay
+even after the app quits), and keep one automatic try per lapse. The renewal must stay
 `claude -p /usage`, which waits until the new login is saved: `claude update` and
 `claude auth status` can quit first when Anthropic is slow to answer (seen from 7 and 10
 seconds on 2.1.357), and the next `claude` command then signs the user out. Changing
 the script's text makes every user set it up again.
+Anthropic gives banked limit resets only to Claude Code, and only its interactive usage
+screen asks for them: `-p /usage` leaves them out and hides them for about a minute. So the
+script's `findResets` opens that screen, waits for the answer in `~/.claude.json`, passes the
+app only the resets, and closes it. Run it only while the login is far from expiring, because
+closing it stops Claude Code. The Mac can still sleep past that, so keep the wait for
+`~/.claude/.oauth_refresh.lock`, which Claude Code holds until a renewed login is saved, and
+never put a time limit on it. Never have it press a key, which could use a reset; that is why
+it starts in a folder the user already trusts instead of answering the trust question. Keep
+Remote Control off in it, or every check connects the Mac to the user's Claude account.
+Several Macs overwrite one shared record, so a report carries `checkedAt`: iPhone keeps the
+newest one for a day, a count of 0 means none are left, and nothing means that Mac does not know.
+Resets typed in by hand on a Mac are the fallback and carry `enteredAt` instead: iPhone keeps the
+list changed last, from whichever Mac. A report replaces it, because it knows which resets were used;
+once that is a day old, the list returns when its Mac shares again.
 
 **Reading CLI logs does need a folder grant.**
 `macOS/Services/SandboxFolderAccessService.swift` resolves security-scoped

@@ -687,12 +687,27 @@ public struct RateLimitResetCredits: Sendable, Codable, Equatable {
     public let grantLabels: [String]
     /// Claude `cooldown_until`: a banked reset can't be used again before this time.
     public let cooldownUntil: Date?
+    /// When Claude Code last reported these, with a count of 0 if none are banked. nil for
+    /// Codex, whose count comes with its usage, and for resets added by hand.
+    public let checkedAt: Date?
+    /// When the resets added by hand on a Mac last changed, with a count of 0 if none are left.
+    /// nil for every other kind.
+    public let enteredAt: Date?
 
-    public init(availableCount: Int, expirations: [Date] = [], grantLabels: [String] = [], cooldownUntil: Date? = nil) {
+    public init(
+        availableCount: Int,
+        expirations: [Date] = [],
+        grantLabels: [String] = [],
+        cooldownUntil: Date? = nil,
+        checkedAt: Date? = nil,
+        enteredAt: Date? = nil
+    ) {
         self.availableCount = availableCount
         self.expirations = expirations
         self.grantLabels = grantLabels
         self.cooldownUntil = cooldownUntil
+        self.checkedAt = checkedAt
+        self.enteredAt = enteredAt
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -700,6 +715,8 @@ public struct RateLimitResetCredits: Sendable, Codable, Equatable {
         case expirations
         case grantLabels
         case cooldownUntil
+        case checkedAt
+        case enteredAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -708,6 +725,29 @@ public struct RateLimitResetCredits: Sendable, Codable, Equatable {
         expirations = try container.decodeIfPresent([Date].self, forKey: .expirations) ?? []
         grantLabels = try container.decodeIfPresent([String].self, forKey: .grantLabels) ?? []
         cooldownUntil = try container.decodeIfPresent(Date.self, forKey: .cooldownUntil)
+        checkedAt = try container.decodeIfPresent(Date.self, forKey: .checkedAt)
+        enteredAt = try container.decodeIfPresent(Date.self, forKey: .enteredAt)
+    }
+
+    /// Whether Claude Code reported these within the last day. After that they are treated as
+    /// unknown: a reset may have been used since, or the account changed.
+    public func isRecentReport(at now: Date = Date()) -> Bool {
+        checkedAt.map { now.timeIntervalSince($0) < 24 * 60 * 60 } ?? false
+    }
+
+    /// These credits without the ones that have expired by `now`; nil when none are left.
+    public func removingExpired(at now: Date) -> RateLimitResetCredits? {
+        let live = expirations.filter { $0 > now }
+        let count = availableCount - (expirations.count - live.count)
+        guard count > 0 else { return nil }
+        return RateLimitResetCredits(
+            availableCount: count,
+            expirations: live,
+            grantLabels: grantLabels,
+            cooldownUntil: cooldownUntil,
+            checkedAt: checkedAt,
+            enteredAt: enteredAt
+        )
     }
 
     /// The soonest expiry, if any — drives the 24-hour warning triangle.
@@ -810,7 +850,7 @@ public struct ProviderUsageSnapshot: Sendable, Codable, Identifiable {
     public let planName: String?
     /// On-demand rate-limit reset credits (Codex and Claude). nil when the provider
     /// doesn't report them or the account has no reset-credit balance.
-    public let rateLimitResetCredits: RateLimitResetCredits?
+    public var rateLimitResetCredits: RateLimitResetCredits?
     /// Spendable credits (Codex `credits`). nil when the provider doesn't report
     /// them or the account has none to spend.
     public let creditBalance: CreditBalance?

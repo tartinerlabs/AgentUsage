@@ -127,6 +127,10 @@ struct MenuBarView: View {
                 MenuBarProviderGroupBody(
                     provider: provider,
                     snapshot: snapshot,
+                    // A banked reset's deadline holds even while Claude has no live limits.
+                    resetCredits: provider == .claude
+                        ? viewModel.claudeBankedResets(now: now)
+                        : snapshot?.rateLimitResetCredits,
                     status: status,
                     now: now,
                     showExtraUsage: viewModel.showExtraUsageIndicators,
@@ -389,6 +393,7 @@ struct MenuBarView: View {
 private struct MenuBarProviderGroupBody: View {
     let provider: Provider
     let snapshot: ProviderUsageSnapshot?
+    var resetCredits: RateLimitResetCredits?
     let status: ProviderStatus
     let now: Date
     let showExtraUsage: Bool
@@ -418,7 +423,7 @@ private struct MenuBarProviderGroupBody: View {
             if showExtraUsage, let extraUsage = snapshot?.extraUsage {
                 ExtraUsageRow(extraUsage: extraUsage, capResetsAt: snapshot?.extraUsageCapResetsAt)
             }
-            if let credits = snapshot?.rateLimitResetCredits {
+            if let credits = resetCredits {
                 UsageValueRow(
                     name: "Limit resets",
                     value: "\(credits.availableCount) available",

@@ -4,6 +4,7 @@
 //
 
 #if os(macOS)
+import AgentUsageKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -36,12 +37,17 @@ struct ClaudeLoginRenewalSection: View {
         } footer: {
             Text(
                 "Claude’s limits pause when Claude Code’s login lapses, which happens if you only use the Claude "
-                    + "desktop app. When this is on, \(Constants.appDisplayName) runs a script you add to renew it."
+                    + "desktop app. When this is on, \(Constants.appDisplayName) runs a script you add to renew it, and "
+                    + "to find your banked limit resets every few hours."
             )
         }
         .sheet(isPresented: $renewal.isPresentingSetup) {
             ClaudeLoginRenewalSetupView(renewal: renewal) {
-                Task { await viewModel.refresh(force: true) }
+                Task {
+                    await viewModel.refresh(force: true)
+                    // Setup may have found banked resets, which a refresh can wait minutes to share.
+                    await viewModel.refreshContinuitySync()
+                }
             }
         }
         .task {
@@ -55,7 +61,7 @@ struct ClaudeLoginRenewalSection: View {
 
     @ViewBuilder
     private var statusRow: some View {
-        if renewal.isRunning {
+        if renewal.runningAction == .renew {
             LabeledContent("Renewing…") {
                 ProgressView().controlSize(.small)
             }
@@ -107,7 +113,10 @@ struct ClaudeLoginRenewalSetupView: View {
                 Text("Keep Claude Limits Updated")
                     .font(.title2.bold())
                     .accessibilityAddTraits(.isHeader)
-                Text("Only Claude Code can renew its login, and macOS needs you to add the script that runs it. You only do this once.")
+                Text(
+                    "Only Claude Code can renew its login and see your banked limit resets, and macOS needs you to add "
+                        + "the script that runs it. You only do this once."
+                )
                     .foregroundStyle(.secondary)
             }
             steps
@@ -185,15 +194,18 @@ struct ClaudeLoginRenewalSetupView: View {
             Text("What the script does")
                 .font(.headline)
             GroupBox {
-                Text(verbatim: ClaudeLoginRenewalService.scriptSource.trimmingCharacters(in: .newlines))
-                    .font(.callout.monospaced())
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(4)
+                ScrollView {
+                    Text(verbatim: ClaudeLoginRenewalService.scriptSource.trimmingCharacters(in: .newlines))
+                        .font(.callout.monospaced())
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(4)
+                }
+                .frame(height: 170)
             }
             Text(
-                "It runs outside \(Constants.appDisplayName)’s sandbox, once now to check it and then only when the "
-                    + "login has lapsed. Turn this off or delete the script to stop it."
+                "It runs outside \(Constants.appDisplayName)’s sandbox: now to check it, then when the login has lapsed "
+                    + "and every few hours to find resets. It can’t use a reset. Turn this off or delete the script to stop it."
             )
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -204,7 +216,7 @@ struct ClaudeLoginRenewalSetupView: View {
         HStack(spacing: 12) {
             if renewal.isRunning {
                 ProgressView().controlSize(.small)
-                Text("Running the script once to check it…")
+                Text("Running the script to check it…")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -227,6 +239,122 @@ struct ClaudeLoginRenewalSetupView: View {
         case .changed: "The one in the folder is different. Replace it with this one."
         case .ready: "Script added."
         }
+    }
+}
+
+// MARK: - Claude resets
+
+/// Claude's banked limit resets and when each expires, as Claude Code reports them. Until the
+/// user lets the app ask it, they can add the dates by hand.
+struct ClaudeResetsSection: View {
+    let now: Date
+    var renewal = ClaudeLoginRenewalService.shared
+
+    @Environment(UsageViewModel.self) private var viewModel
+    @State private var isAdding = false
+    @State private var newExpiry = Date()
+
+    var body: some View {
+        let credits = viewModel.claudeBankedResets(now: now)
+        let isReported = viewModel.claudeCodeResets != nil
+        let expirations = credits?.expirations ?? []
+        Section {
+            ForEach(Array(expirations.enumerated()), id: \.offset) { _, expiry in
+                LabeledContent("Expires") {
+                    Text(expiry, format: Self.expiryFormat)
+                        .foregroundStyle(.primary)
+                    if !isReported {
+                        Button("Remove", systemImage: "minus.circle") {
+                            viewModel.removeCustomClaudeReset(expiringAt: expiry)
+                        }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .help("Remove this reset")
+                    }
+                }
+                .help(credits?.tooltipText(now: now) ?? "")
+            }
+            if let credits, credits.availableCount > expirations.count {
+                LabeledContent("No expiry given", value: "\(credits.availableCount - expirations.count) available")
+            }
+            if isReported, credits == nil {
+                Text("None banked")
+                    .foregroundStyle(.secondary)
+            }
+            if isAdding, !isReported {
+                // No `in:` range: it clamps each field as it is typed, which ends on a wrong date.
+                DatePicker("Custom expiry", selection: $newExpiry, displayedComponents: [.date, .hourAndMinute])
+                HStack {
+                    Spacer()
+                    Button("Cancel", role: .cancel) { isAdding = false }
+                        .keyboardShortcut(.cancelAction)
+                    Button("Add") {
+                        viewModel.addCustomClaudeReset(expiringAt: newExpiry)
+                        isAdding = false
+                    }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(newExpiry <= now)
+                }
+            } else {
+                HStack {
+                    if canLookUp {
+                        Button("Check Now") {
+                            Task { await viewModel.findClaudeResets(userAsked: true) }
+                        }
+                        .disabled(!renewal.canLookUpResets(now: now))
+                        .help("Waits until Claude Code’s login has a while left, and a few minutes after renewing it")
+                        if renewal.runningAction == .findResets {
+                            ProgressView().controlSize(.small)
+                        }
+                    } else {
+                        Button(renewal.isEnabled ? "Set Up Again…" : "Find Automatically…") {
+                            renewal.beginSetup()
+                            NotificationCenter.default.post(name: .showSettings, object: SettingsPane.providers)
+                        }
+                    }
+                    if !isReported {
+                        Button("Add Reset…") {
+                            newExpiry = Self.defaultExpiry(from: now)
+                            isAdding = true
+                        }
+                    }
+                }
+            }
+        } header: {
+            Text("Limit resets")
+        } footer: {
+            Text(footer)
+        }
+    }
+
+    private var canLookUp: Bool { renewal.isEnabled && renewal.scriptState == .ready }
+
+    private var footer: String {
+        let checkedAt = viewModel.claudeCodeResets?.checkedAt
+        let checked = checkedAt.map { "Claude Code checked \(DateFormatters.relativeDescription(from: $0, to: now)). " } ?? ""
+        if !canLookUp {
+            return checkedAt != nil
+                ? checked + "Set this up again to keep checking."
+                : "Claude tells only Claude Code about these. \(Constants.appDisplayName) can ask it for you, "
+                    + "or you can add the date and time a reset expires."
+        }
+        if renewal.hasNoTrustedFolder {
+            return checked + "Claude Code needs a project folder you have trusted, other than your home folder, Desktop, "
+                + "Documents or Downloads. Open claude in Terminal in one, then choose Check Now."
+        }
+        let failed = renewal.didResetsLookupFail ? "It reported nothing the last time. " : ""
+        return checked + failed + "\(Constants.appDisplayName) asks Claude Code every few hours, when it refreshes."
+    }
+
+    /// "Fri, 25 Dec 2026 at 3:59 PM GMT+8": the time zone too, because a deadline is
+    /// often quoted in another one.
+    private static let expiryFormat = Date.FormatStyle()
+        .weekday(.abbreviated).day().month(.abbreviated).year().hour().minute().timeZone()
+
+    /// 11:59 PM a week from now.
+    private static func defaultExpiry(from now: Date) -> Date {
+        let nextWeek = now.addingTimeInterval(7 * 86_400)
+        return Calendar.current.date(bySettingHour: 23, minute: 59, second: 0, of: nextWeek) ?? nextWeek
     }
 }
 
