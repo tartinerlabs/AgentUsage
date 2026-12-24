@@ -1890,6 +1890,26 @@ struct UsageWindowLimitNameTests {
             displayName: "Code review weekly limit", totalDuration: 7 * 24 * 60 * 60
         )
         #expect(review.sideLimitName == "Code review weekly")
+        #expect(codexPlanLimit(resetsAt: Date()).sideLimitName == nil)
+    }
+
+    /// The plan's own limit, of a length the app has no name for.
+    private func codexPlanLimit(resetsAt: Date) -> UsageWindow {
+        UsageWindow(
+            utilization: 100, resetsAt: resetsAt, windowID: "codex-custom-codexWeekly",
+            displayName: "Usage limit", totalDuration: 30 * 24 * 60 * 60
+        )
+    }
+
+    @Test func codexPlanLimitOfUnusualLengthKeepsItsRank() {
+        let now = Date()
+        let fiveHours = UsageWindow(utilization: 100, resetsAt: now.addingTimeInterval(3_600), windowType: .codexFiveHour)
+        let month = codexPlanLimit(resetsAt: now.addingTimeInterval(20 * 86_400))
+        let snapshot = ProviderUsageSnapshot(provider: .codex, windows: [fiveHours, month], fetchedAt: now)
+        guard case let .limitReached(_, window) = UsageCalculations.verdict(for: [snapshot], asOf: now) else {
+            Issue.record("Expected limitReached"); return
+        }
+        #expect(window.windowID == month.windowID, "it blocks longest")
     }
 
     @Test func thePlansOwnLimitOutranksOneModels() {
@@ -1921,7 +1941,11 @@ struct UsageWindowLimitNameTests {
         #expect(claude.canRefill(window(.opus), at: later(9), now: now))
         #expect(!claude.canRefill(window(.opus), at: later(16), now: now), "expired by then")
         #expect(!claude.canRefill(window(.opus), at: now, now: now), "still cooling down")
-        #expect(!claude.canRefill(window(.session), at: later(9), now: now))
+        #expect(!claude.canRefill(window(.session), at: later(9), now: now), "refills only the week")
+        let session = RateLimitResetCredits(availableCount: 1, expirations: [later(15)], sessionExpirations: [later(15)])
+        #expect(session.canRefill(window(.session), at: later(9), now: now))
+        #expect(!session.canRefill(window(.session), at: later(16), now: now))
+        #expect(!session.canRefill(window(.opus), at: later(9), now: now))
         #expect(!claude.canRefill(window(.opus).with(lockedReason: "seat_removed"), at: later(9), now: now), "a reset unlocks nothing")
 
         let byHand = RateLimitResetCredits(availableCount: 1, expirations: [later(1)])

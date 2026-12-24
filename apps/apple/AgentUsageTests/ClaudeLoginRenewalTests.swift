@@ -352,6 +352,7 @@ struct ClaudeLoginRenewalTests {
         #expect(await service.findResets(now: hoursFromNow(0.1)))
         #expect(service.bankedResets?.expirations == [expiry], "the used one is left out")
         #expect(service.bankedResets?.weeklyExpirations == [expiry])
+        #expect(service.bankedResets?.sessionExpirations == [expiry])
 
         #expect(await service.findResets(now: hoursFromNow(2)) == false, "not due")
         #expect(await service.findResets(userAsked: true, now: hoursFromNow(2)), "asked for")

@@ -421,6 +421,7 @@ extension ClaudeAPIService {
         var count = 0
         var expirations: [Date] = []
         var weeklyExpirations: [Date] = []
+        var sessionExpirations: [Date] = []
         var labels: [String] = []
         for grant in response.grants ?? [] {
             let left = max(0, grant.resetsLeft ?? 0)
@@ -433,6 +434,9 @@ extension ClaudeAPIService {
                 if grant.clears?.contains("seven_day") == true {
                     weeklyExpirations.append(contentsOf: repeatElement(endsAt, count: left))
                 }
+                if grant.clears?.contains("five_hour") == true {
+                    sessionExpirations.append(contentsOf: repeatElement(endsAt, count: left))
+                }
             }
             if let label = grant.label, !label.isEmpty {
                 labels.append(label)
@@ -444,6 +448,7 @@ extension ClaudeAPIService {
             availableCount: count,
             expirations: expirations.sorted(),
             weeklyExpirations: weeklyExpirations.sorted(),
+            sessionExpirations: sessionExpirations.sorted(),
             grantLabels: labels,
             cooldownUntil: cooldownUntil
         )

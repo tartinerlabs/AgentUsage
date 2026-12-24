@@ -248,6 +248,8 @@ extension RateLimitResetCredits {
     public func canRefill(_ window: UsageWindow, at date: Date, now: Date) -> Bool {
         guard window.lockedReason == nil, (cooldownUntil ?? .distantPast) <= date else { return false }
         switch window.windowType {
+        case .session:
+            return sessionExpirations.contains { $0 > date }
         case .opus:
             return weeklyExpirations.contains { $0 > date }
         case .codexWeekly:

@@ -497,6 +497,7 @@ final class ClaudeLoginRenewalService {
             availableCount: credits?.availableCount ?? 0,
             expirations: credits?.expirations ?? [],
             weeklyExpirations: credits?.weeklyExpirations ?? [],
+            sessionExpirations: credits?.sessionExpirations ?? [],
             grantLabels: credits?.grantLabels ?? [],
             cooldownUntil: credits?.cooldownUntil,
             checkedAt: checkedAt
