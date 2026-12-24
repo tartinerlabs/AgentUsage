@@ -372,10 +372,17 @@ final class UsageViewModel {
     private var isSceneActive = false
     #endif
 
-    private(set) var notificationsEnabled: Bool {
+    /// The alerts switch as the user left it. The system's permission is separate, so blocking
+    /// notifications there doesn't forget it.
+    private var wantsNotifications: Bool {
         didSet {
-            defaults.set(notificationsEnabled, forKey: "notificationsEnabled")
+            defaults.set(wantsNotifications, forKey: "notificationsEnabled")
         }
+    }
+
+    /// Whether alerts are on and the system lets them through.
+    var notificationsEnabled: Bool {
+        wantsNotifications && notificationPermissionState != .denied
     }
 
     private(set) var notificationPermissionState: NotificationPermissionState = .notDetermined
@@ -710,7 +717,7 @@ final class UsageViewModel {
         self.customClaudeResets = defaults.array(forKey: Self.customClaudeResetsKey) as? [Date] ?? []
         self.showExtraUsageIndicators = defaults.object(forKey: "showExtraUsageIndicators") as? Bool ?? true
         self.appConnectionRevoked = defaults.bool(forKey: Constants.continuitySyncRevokedKey)
-        self.notificationsEnabled = defaults.bool(forKey: "notificationsEnabled")
+        self.wantsNotifications = defaults.bool(forKey: "notificationsEnabled")
         self.notificationSettings = .load(defaults: defaults)
         self.rateLimitedUntil = Self.loadRateLimitedUntil(from: defaults)
         self.usageSource = defaults.string(forKey: Self.usageSourceKey)
@@ -746,7 +753,7 @@ final class UsageViewModel {
         self.autoPinLiveActivityAtLimit = defaults.bool(forKey: "autoPinLiveActivityAtLimit")
         self.isProUnlocked = widgetStorage.isProUnlocked
         self.appConnectionRevoked = defaults.bool(forKey: Constants.continuitySyncRevokedKey)
-        self.notificationsEnabled = defaults.bool(forKey: "notificationsEnabled")
+        self.wantsNotifications = defaults.bool(forKey: "notificationsEnabled")
         self.notificationSettings = .load(defaults: defaults)
         self.rateLimitedUntil = Self.loadRateLimitedUntil(from: defaults)
         self.usageSource = defaults.string(forKey: Self.usageSourceKey)
@@ -992,29 +999,20 @@ final class UsageViewModel {
         // Report the state that results: a denied permission leaves alerts off.
         defer { Analytics.capture(.settingChanged, ["setting": "usage_alerts", "value": notificationsEnabled]) }
         guard enabled else {
-            notificationsEnabled = false
+            wantsNotifications = false
             await notificationService.cancelResetNotifications()
             return
         }
 
-        let currentState = await notificationService.permissionState()
-        notificationPermissionState = currentState
-
-        switch currentState {
-        case .authorized:
-            notificationsEnabled = true
-        case .notDetermined:
+        var state = await notificationService.permissionState()
+        if state == .notDetermined {
             let granted = await notificationService.requestPermission()
-            if granted {
-                notificationPermissionState = .authorized
-                notificationsEnabled = true
-            } else {
-                notificationPermissionState = await notificationService.permissionState()
-                notificationsEnabled = false
-            }
-        case .denied:
-            notificationsEnabled = false
+            state = granted ? .authorized : await notificationService.permissionState()
         }
+        notificationPermissionState = state
+        // A refusal keeps the choice, for when the user allows notifications later. A prompt
+        // that got no answer doesn't, or the switch would look on with nothing allowed.
+        wantsNotifications = state != .notDetermined
 
         if notificationsEnabled {
             await armResetNotifications()
@@ -1022,10 +1020,13 @@ final class UsageViewModel {
     }
 
     func refreshNotificationPermissionState() async {
-        let currentState = await notificationService.permissionState()
-        notificationPermissionState = currentState
-        if currentState == .denied {
-            notificationsEnabled = false
+        let wasDenied = notificationPermissionState == .denied
+        notificationPermissionState = await notificationService.permissionState()
+        // The system has no answer on record, so turning the switch on has to ask again.
+        if notificationPermissionState == .notDetermined, wantsNotifications { wantsNotifications = false }
+        // Reset alerts are not scheduled while notifications are blocked.
+        if wasDenied, notificationsEnabled {
+            await armResetNotifications()
         }
     }
 
@@ -1054,7 +1055,8 @@ final class UsageViewModel {
         oldSnapshot: ProviderUsageSnapshot?,
         newSnapshot: ProviderUsageSnapshot
     ) async {
-        guard notificationsEnabled else { return }
+        // Not `notificationsEnabled`: the permission may have changed since it was last read.
+        guard wantsNotifications else { return }
         await notificationService.checkThresholdCrossings(
             oldSnapshot: oldSnapshot,
             newSnapshot: newSnapshot
@@ -1062,7 +1064,7 @@ final class UsageViewModel {
     }
 
     private func armResetNotifications() async {
-        guard notificationsEnabled else {
+        guard wantsNotifications else {
             await notificationService.cancelResetNotifications()
             return
         }

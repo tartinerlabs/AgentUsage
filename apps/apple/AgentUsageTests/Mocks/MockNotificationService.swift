@@ -14,6 +14,8 @@ actor MockNotificationService: NotificationServiceProtocol {
     /// Configurable permission state
     var hasPermission = true
     var currentPermissionState: NotificationPermissionState = .authorized
+    /// The state once the prompt has been answered, when it differs.
+    private var stateAfterRequest: NotificationPermissionState?
 
     /// Track notification requests
     private(set) var permissionRequestCount = 0
@@ -29,6 +31,7 @@ actor MockNotificationService: NotificationServiceProtocol {
 
     func requestPermission() async -> Bool {
         permissionRequestCount += 1
+        if let stateAfterRequest { currentPermissionState = stateAfterRequest }
         return hasPermission
     }
 
@@ -64,16 +67,19 @@ actor MockNotificationService: NotificationServiceProtocol {
 
     func configurePermission(
         state: NotificationPermissionState,
-        grantsPermission: Bool
+        grantsPermission: Bool,
+        stateAfterRequest: NotificationPermissionState? = nil
     ) {
         currentPermissionState = state
         hasPermission = grantsPermission
+        self.stateAfterRequest = stateAfterRequest
     }
 
     /// Reset mock state
     func reset() {
         hasPermission = true
         currentPermissionState = .authorized
+        stateAfterRequest = nil
         permissionRequestCount = 0
         permissionCheckCount = 0
         thresholdCheckCount = 0

@@ -454,29 +454,103 @@ struct UsageViewModelNotificationTests {
         #expect(await notifications.permissionRequestCount == 1)
     }
 
-    @Test @MainActor func deniedPermissionDisablesStoredPreference() async {
+    /// The switch follows the user, and the system's permission is separate from it.
+    @Test @MainActor func alertsComeBackWhenBlockedNotificationsAreAllowedAgain() async {
         let testDefaults = TestUserDefaults()
         testDefaults.defaults.set(true, forKey: "notificationsEnabled")
         let notifications = MockNotificationService()
         await notifications.configurePermission(state: .denied, grantsPermission: false)
-        #if os(macOS)
-        let viewModel = UsageViewModel(
-            credentialProvider: MockCredentialProvider(),
-            notificationService: notifications,
-            defaults: testDefaults.defaults
-        )
-        #else
-        let viewModel = UsageViewModel(
-            notificationService: notifications,
-            defaults: testDefaults.defaults
-        )
-        #endif
+        let viewModel = Self.viewModel(notifications, testDefaults)
 
         await viewModel.refreshNotificationPermissionState()
-
         #expect(!viewModel.notificationsEnabled)
         #expect(viewModel.notificationPermissionState == .denied)
+        #expect(testDefaults.defaults.bool(forKey: "notificationsEnabled"))
+
+        await notifications.configurePermission(state: .authorized, grantsPermission: true)
+        await viewModel.refreshNotificationPermissionState()
+        #expect(viewModel.notificationsEnabled)
+        #expect(await notifications.resetArmCount == 1)
+    }
+
+    @Test @MainActor func refusingThePromptKeepsTheChoiceForWhenItIsAllowed() async {
+        let testDefaults = TestUserDefaults()
+        let notifications = MockNotificationService()
+        await notifications.configurePermission(state: .notDetermined, grantsPermission: false, stateAfterRequest: .denied)
+        let viewModel = Self.viewModel(notifications, testDefaults)
+
+        await viewModel.setNotificationsEnabled(true)
+        #expect(await notifications.permissionRequestCount == 1)
+        #expect(!viewModel.notificationsEnabled)
+
+        await notifications.configurePermission(state: .authorized, grantsPermission: true)
+        await viewModel.refreshNotificationPermissionState()
+        #expect(viewModel.notificationsEnabled)
+
+        // Turned off in the app, it stays off whatever the system allows.
+        await viewModel.setNotificationsEnabled(false)
+        await viewModel.refreshNotificationPermissionState()
+        #expect(!viewModel.notificationsEnabled)
         #expect(!testDefaults.defaults.bool(forKey: "notificationsEnabled"))
+    }
+
+    @Test @MainActor func aPromptWithoutAnAnswerLeavesAlertsOff() async {
+        let testDefaults = TestUserDefaults()
+        let notifications = MockNotificationService()
+        await notifications.configurePermission(state: .notDetermined, grantsPermission: false)
+        let viewModel = Self.viewModel(notifications, testDefaults)
+
+        await viewModel.setNotificationsEnabled(true)
+        #expect(!viewModel.notificationsEnabled)
+        #expect(!testDefaults.defaults.bool(forKey: "notificationsEnabled"))
+    }
+
+    /// The system can forget its answer, and only turning the switch on asks again.
+    @Test @MainActor func theSwitchTurnsOffWhenTheSystemHasNoAnswer() async {
+        let testDefaults = TestUserDefaults()
+        testDefaults.defaults.set(true, forKey: "notificationsEnabled")
+        let notifications = MockNotificationService()
+        await notifications.configurePermission(state: .notDetermined, grantsPermission: false)
+        let viewModel = Self.viewModel(notifications, testDefaults)
+
+        await viewModel.refreshNotificationPermissionState()
+        #expect(!viewModel.notificationsEnabled)
+        #expect(!testDefaults.defaults.bool(forKey: "notificationsEnabled"))
+    }
+
+    #if os(macOS)
+    /// The Mac shares an unchanged reading again once an estimate it shared has passed.
+    @Test @MainActor func nextRunOutSkipsEstimatesThatHavePassed() throws {
+        let start = Date(timeIntervalSince1970: 2_000_000_000)
+        // Session limits read halfway through their 5 hours: 60% runs out in 100 minutes, 80% in 37.5.
+        func codex(_ utilization: Double) -> ProviderUsageSnapshot {
+            ProviderUsageSnapshot(
+                provider: .codex,
+                windows: [UsageWindow(utilization: utilization, resetsAt: start.addingTimeInterval(9_000), windowType: .codexFiveHour)],
+                fetchedAt: start
+            )
+        }
+        func minutes(_ snapshots: [ProviderUsageSnapshot], after: Double) -> Double? {
+            UsageViewModel.nextRunOut(in: snapshots, now: start.addingTimeInterval(after * 60))
+                .map { $0.timeIntervalSince(start) / 60 }
+        }
+        #expect(try abs(#require(minutes([codex(60), codex(80)], after: 0)) - 37.5) < 0.01)
+        #expect(try abs(#require(minutes([codex(60), codex(80)], after: 40)) - 100) < 0.01)
+        #expect(minutes([codex(80)], after: 40) == nil)
+        #expect(minutes([codex(40)], after: 0) == nil, "lasts to the reset")
+    }
+    #endif
+
+    @MainActor private static func viewModel(
+        _ notifications: MockNotificationService, _ testDefaults: TestUserDefaults
+    ) -> UsageViewModel {
+        #if os(macOS)
+        UsageViewModel(
+            credentialProvider: MockCredentialProvider(), notificationService: notifications, defaults: testDefaults.defaults
+        )
+        #else
+        UsageViewModel(notificationService: notifications, defaults: testDefaults.defaults)
+        #endif
     }
 
     @Test @MainActor func alertChoicesPersistAndRearmResetAlerts() async {
