@@ -1490,6 +1490,44 @@ struct PaceTests {
         #expect(window.pace(at: now) == .onTrack)
     }
 
+    /// Only a new reading moves the estimate, never the clock.
+    @Test func runOutStaysPutUntilUsageIsReadAgain() throws {
+        // 60% used with half of the 5 hours gone: empty at 5/6, 100 minutes from now.
+        let window = session(utilization: 60, elapsed: 0.5).measured(at: now)
+        let runOut = try #require(window.projectedRunOut(at: now))
+        let hourLater = now.addingTimeInterval(3_600)
+        #expect(window.projectedRunOut(at: hourLater) == runOut)
+        #expect(window.pace(at: hourLater) == .runsOutEarly)
+        #expect(window.runOutText(at: hourLater) == window.runOutText(at: now))
+        #expect(window.with(budget: nil).projectedRunOut(at: hourLater) == runOut)
+
+        // Past the estimate with nothing new, the time would be wrong but the warning still holds.
+        let passed = runOut.addingTimeInterval(60)
+        #expect(window.pace(at: passed) == .runsOutEarly)
+        #expect(window.runOutText(at: passed) == "May have run out")
+        #expect(window.pace(at: window.resetsAt.addingTimeInterval(1)) == nil)
+
+        // Too little had elapsed when it was read, however late it is now.
+        let early = session(utilization: 20, elapsed: 0.1).measured(at: now)
+        #expect(early.paceLabel(at: hourLater) == UsageWindow.tooEarlyToEstimateLabel)
+    }
+
+    /// A provider that leaves out the reset time gets a period that starts at the reading.
+    @Test func aPeriodThatHasJustStartedHasNoEstimate() {
+        let window = session(utilization: 55, elapsed: 0).measured(at: now)
+        #expect(window.projectedRunOut(at: now) == nil)
+        #expect(window.paceLabel(at: now.addingTimeInterval(600)) == UsageWindow.tooEarlyToEstimateLabel)
+    }
+
+    /// Stored and synced snapshots carry one fetch time, which their limits start from.
+    @Test func snapshotsSayWhenTheirLimitsWereRead() throws {
+        let window = session(utilization: 60, elapsed: 0.5)
+        let snapshot = ProviderUsageSnapshot(provider: .codex, windows: [window], fetchedAt: now)
+        #expect(snapshot.windows.first?.measuredAt == now)
+        let decoded = try JSONDecoder().decode(ProviderUsageSnapshot.self, from: JSONEncoder().encode(snapshot))
+        #expect(decoded.windows.first?.measuredAt == now)
+    }
+
     @Test func nothingUsedHasNoRunOut() {
         let window = session(utilization: 0, elapsed: 0.5)
         #expect(window.projectedRunOut(at: now) == nil)

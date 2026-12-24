@@ -150,6 +150,9 @@ public struct UsageWindow: Sendable, Codable, Identifiable {
     public let serverStatus: UsageStatus?
     /// Why the provider has locked this window, when it has (Claude `locked_reason`).
     public let lockedReason: String?
+    /// When `utilization` was read, which a projection starts from. Set by the snapshot that
+    /// holds the window, whose `fetchedAt` is what gets stored and synced. nil reads as now.
+    public private(set) var measuredAt: Date?
 
     /// Stable per-provider identity. Providers may reorder windows between
     /// fetches (Codex moves its weekly limit into the primary slot while the
@@ -187,7 +190,14 @@ public struct UsageWindow: Sendable, Codable, Identifiable {
             isOneTime: isOneTime,
             serverStatus: serverStatus ?? self.serverStatus,
             lockedReason: lockedReason ?? self.lockedReason
-        )
+        ).measured(at: measuredAt)
+    }
+
+    /// Returns a copy that says when its usage was read.
+    public func measured(at date: Date?) -> UsageWindow {
+        var copy = self
+        copy.measuredAt = date
+        return copy
     }
 
     public init(
@@ -919,7 +929,7 @@ public struct ProviderUsageSnapshot: Sendable, Codable, Identifiable {
         lastUsedAt: Date? = nil
     ) {
         self.provider = provider
-        self.windows = windows
+        self.windows = windows.map { $0.measured(at: fetchedAt) }
         self.extraUsage = extraUsage
         self.planName = planName
         self.rateLimitResetCredits = rateLimitResetCredits
@@ -938,7 +948,7 @@ public struct ProviderUsageSnapshot: Sendable, Codable, Identifiable {
         lastUsedAt: Date? = nil
     ) {
         self.provider = .claude
-        self.windows = snapshot.allWindows
+        self.windows = snapshot.allWindows.map { $0.measured(at: snapshot.fetchedAt) }
         self.extraUsage = snapshot.extraUsage
         self.planName = planName
         self.rateLimitResetCredits = snapshot.rateLimitResetCredits
@@ -965,7 +975,9 @@ public struct ProviderUsageSnapshot: Sendable, Codable, Identifiable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         provider = try container.decode(Provider.self, forKey: .provider)
-        windows = try container.decode([UsageWindow].self, forKey: .windows)
+        let fetchedAt = try container.decode(Date.self, forKey: .fetchedAt)
+        self.fetchedAt = fetchedAt
+        windows = try container.decode([UsageWindow].self, forKey: .windows).map { $0.measured(at: fetchedAt) }
         extraUsage = try container.decodeIfPresent(ExtraUsageCost.self, forKey: .extraUsage)
         planName = try container.decodeIfPresent(String.self, forKey: .planName)
         rateLimitResetCredits = try container.decodeIfPresent(
@@ -978,7 +990,6 @@ public struct ProviderUsageSnapshot: Sendable, Codable, Identifiable {
             forKey: .effortSummaries
         )?.elements ?? []
         usageBreakdown = try container.decodeIfPresent([UsageShare].self, forKey: .usageBreakdown) ?? []
-        fetchedAt = try container.decode(Date.self, forKey: .fetchedAt)
         lastUsedAt = try container.decodeIfPresent(Date.self, forKey: .lastUsedAt)
     }
 

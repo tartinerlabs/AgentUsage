@@ -127,6 +127,7 @@ final class UsageViewModel {
     private(set) var publishedSyncGeneration: String?
     @ObservationIgnored private var lastPublishedSignature: String?
     @ObservationIgnored private var lastPublishedAt: Date?
+    @ObservationIgnored private var lastPublishedRunOut: Date?
     private(set) var continuityReceipts: [UsageSyncDevice: ContinuityReceipt] = [:]
     private(set) var isCheckingContinuityReceipts = false
     /// Identifies this Mac's local usage ledger in Continuity Sync.
@@ -1993,7 +1994,8 @@ extension UsageViewModel {
     /// Every publish costs the iPhone one silent push, and iOS stops delivering
     /// them when they arrive too often. Automatic publishes therefore go out only
     /// when a displayed value changed, spaced apart, plus a slow heartbeat that
-    /// keeps the shared snapshot's fetch time fresh. Manual shares always publish.
+    /// keeps the shared snapshot's fetch time fresh. A run-out time that has passed counts as
+    /// changed: only a newer reading moves it on. Manual shares always publish.
     private static let minimumPublishSpacing: TimeInterval = 5 * 60
     private static let publishHeartbeat: TimeInterval = 30 * 60
 
@@ -2002,7 +2004,8 @@ extension UsageViewModel {
         let signature = Self.publishSignature(planType: planType, providerSnapshots: providerSnapshots)
         if !force, let lastPublishedAt, publishedSyncGeneration != nil {
             let elapsed = Date().timeIntervalSince(lastPublishedAt)
-            let required = signature == lastPublishedSignature
+            let isUnchanged = signature == lastPublishedSignature && (lastPublishedRunOut ?? .distantFuture) > Date()
+            let required = isUnchanged
                 ? Self.publishHeartbeat
                 : Self.minimumPublishSpacing
             if elapsed < required {
@@ -2023,6 +2026,7 @@ extension UsageViewModel {
             publishedSyncGeneration = publication.syncGeneration
             lastPublishedSignature = signature
             lastPublishedAt = Date()
+            lastPublishedRunOut = Self.nextRunOut(in: providerSnapshots, now: Date())
             await refreshContinuityReceipts()
         } catch {
             continuitySyncErrorMessage = "This Mac could not share usage through iCloud: \(error.localizedDescription)"
@@ -2085,9 +2089,18 @@ extension UsageViewModel {
         return ([ledger.anchorDay, ledger.deviceName] + providers).joined(separator: "|")
     }
 
-    /// The values a widget actually shows: whole-percent utilization and reset
-    /// times per window. Fetch timestamps are excluded because they change on
-    /// every refresh.
+    /// The soonest time ahead at which a limit is projected to run out before it resets.
+    nonisolated static func nextRunOut(in snapshots: [ProviderUsageSnapshot], now: Date) -> Date? {
+        snapshots.flatMap(\.windows)
+            .filter { $0.pace(at: now) == .runsOutEarly }
+            .compactMap { $0.projectedRunOut(at: now) }
+            .filter { $0 > now }
+            .min()
+    }
+
+    /// The values a widget actually shows: whole-percent utilization, pace and
+    /// reset times per window. Fetch timestamps are excluded because they change
+    /// on every refresh.
     private static func publishSignature(
         planType: String,
         providerSnapshots: [ProviderUsageSnapshot]
@@ -2096,7 +2109,11 @@ extension UsageViewModel {
             .sorted { $0.provider.rawValue < $1.provider.rawValue }
             .map { snapshot in
                 let windows = snapshot.windows.map { window in
-                    "\(window.windowID.rawValue)=\(Int(window.utilization.rounded()))@\(Int(window.resetsAt.timeIntervalSince1970 / 60))"
+                    [
+                        "\(window.windowID.rawValue)=\(Int(window.utilization.rounded()))",
+                        window.pace(at: Date())?.rawValue ?? "",
+                        "\(Int(window.resetsAt.timeIntervalSince1970 / 60))",
+                    ].joined(separator: "@")
                 }
                 let resets = snapshot.rateLimitResetCredits.map { credits in
                     "\(credits.availableCount)@\(credits.expirations.map { String(Int($0.timeIntervalSince1970 / 60)) }.joined(separator: "/"))"

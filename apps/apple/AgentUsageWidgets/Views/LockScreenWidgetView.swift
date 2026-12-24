@@ -190,7 +190,7 @@ struct LockScreenWidgetView: View {
     private func inlineStatus(for usage: UsageWindow, pace: WidgetPace) -> String {
         switch pace.kind {
         case .runsOut:
-            if let runOut = usage.projectedRunOut(at: entry.date) {
+            if let runOut = usage.projectedRunOut(at: entry.date), runOut > entry.date {
                 return "out \(UsageWindow.runOutClockLabel(for: runOut, now: entry.date))"
             }
             return Self.lowercasingFirst(pace.words)

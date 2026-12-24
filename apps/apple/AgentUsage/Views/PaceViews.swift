@@ -128,7 +128,8 @@ struct UsageOutlook: View {
         case .noData, .allClear:
             return nil
         case let .runsOutEarly(provider, window, runOut):
-            return canUseReset(for: window, of: provider, at: runOut) ? "You can use a limit reset then." : nil
+            guard canUseReset(for: window, of: provider, at: max(runOut, now)) else { return nil }
+            return "You can use a limit reset \(runOut > now ? "then" : "now")."
         case let .limitReached(provider, window):
             if canUseReset(for: window, of: provider, at: now) { return "You can use a limit reset now." }
             if viewModel.showExtraUsageIndicators, window.isUsingExtraUsage { return "Extra usage is being billed." }
@@ -158,7 +159,10 @@ struct VerdictView: View {
         case .allClear:
             Self.quiet("All limits on track", systemImage: "checkmark.circle")
         case let .runsOutEarly(provider, window, runOut):
-            warning("\(Self.name(of: window, provider)) runs out about \(UsageWindow.resetClockLabel(for: runOut, now: now))", pace: .runsOutEarly)
+            let forecast = runOut > now
+                ? "runs out about \(UsageWindow.resetClockLabel(for: runOut, now: now))"
+                : "may have run out"
+            warning("\(Self.name(of: window, provider)) \(forecast)", pace: .runsOutEarly)
         case let .limitReached(provider, window):
             warning("\(Self.name(of: window, provider)) limit reached", pace: .limitReached)
         }
