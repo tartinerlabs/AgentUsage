@@ -124,7 +124,8 @@ struct ProviderDetailView: View {
                     ProviderValueRow(
                         name: "Limit resets",
                         value: "\(credits.availableCount) available",
-                        note: resetCreditsNote(credits, now: now)
+                        note: resetCreditsNote(credits, now: now),
+                        detail: Self.resetPaceNote(credits, in: viewModel, now: now)
                     )
                     .help(credits.tooltipText(now: now) ?? "")
                 }
@@ -163,6 +164,13 @@ struct ProviderDetailView: View {
         else { return nil }
         return shared.removingExpired(at: now)
         #endif
+    }
+
+    /// Said about the expiry that `resetCreditsNote` names, so nil when a reset that does not
+    /// refill the weekly limit expires sooner.
+    static func resetPaceNote(_ credits: RateLimitResetCredits, in viewModel: UsageViewModel, now: Date) -> String? {
+        guard credits.weeklyExpirations.first == credits.soonestExpiration else { return nil }
+        return viewModel.claudeResetPaceNote(for: credits, now: now)
     }
 
     /// "1 expires in 5h" within a day, "1 expires Fri 9 AM" within the week,
@@ -298,6 +306,8 @@ struct ProviderValueRow: View {
     let value: String
     var note: String?
     var noteSymbol = "clock"
+    /// A sentence below the note.
+    var detail: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -314,6 +324,12 @@ struct ProviderValueRow: View {
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            }
+            if let detail {
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .accessibilityElement(children: .combine)

@@ -1838,6 +1838,35 @@ struct UsageViewModelMobileContinuityTests {
         #expect(listed(count: 0, [], at: now) == nil, "removed on the Mac")
     }
 
+    /// The sentence has to survive the trip from the Mac, and be about the expiry shown above it.
+    @Test @MainActor func claudePageSaysHowMuchWillBeUsedWhenAResetExpires() async throws {
+        let now = Date()
+        func days(_ days: Double) -> Date { now.addingTimeInterval(days * 86_400) }
+        // Four of seven days in.
+        let weekly = UsageWindow(utilization: 40, resetsAt: days(3), windowType: .opus)
+        func note(expirations: [Date], weekly weeklyExpirations: [Date], fetchedAt: Date = now) async throws -> String? {
+            let snapshot = UsageSnapshot(session: nil, opus: weekly, sonnet: nil, fetchedAt: fetchedAt)
+            var claude = ClaudeAPIService.providerSnapshot(from: snapshot)
+            claude.rateLimitResetCredits = RateLimitResetCredits(
+                availableCount: expirations.count, expirations: expirations, weeklyExpirations: weeklyExpirations, checkedAt: now
+            )
+            let sent = try JSONDecoder().decode(ProviderUsageSnapshot.self, from: JSONEncoder().encode(claude))
+            let syncService = MockUsageSyncService()
+            await syncService.configureFetchedSnapshot(SyncedUsageSnapshot(
+                snapshot: snapshot, planType: "Max", providerSnapshots: [sent], fetchedAt: fetchedAt, syncGeneration: "generation"
+            ))
+            let viewModel = UsageViewModel(usageSyncService: syncService, defaults: TestUserDefaults().defaults)
+            await viewModel.refreshContinuitySync()
+            let usage = try #require(viewModel.usageSnapshot(for: .claude))
+            let credits = try #require(ProviderDetailView.resetCredits(in: usage, now: now))
+            return ProviderDetailView.resetPaceNote(credits, in: viewModel, now: now)
+        }
+        #expect(try await note(expirations: [days(1), days(2)], weekly: [days(1), days(2)])
+            == "At this pace, you’ll have used about 50% when this expires.")
+        #expect(try await note(expirations: [days(1), days(2)], weekly: [days(2)]) == nil, "another reset expires first")
+        #expect(try await note(expirations: [days(1)], weekly: [days(1)], fetchedAt: days(-0.5)) == nil, "the limits are out of date")
+    }
+
     /// Every Mac writes the same record, but only one that may ask Claude Code knows the resets.
     @Test(arguments: [(hoursAgo: 1.0, isKept: true), (hoursAgo: 25.0, isKept: false)])
     @MainActor func anotherMacDoesNotHideBankedResets(hoursAgo: Double, isKept: Bool) async {
@@ -2417,6 +2446,7 @@ struct CustomClaudeResetTests {
 
         let relaunched = makeViewModel()
         #expect(relaunched.claudeBankedResets()?.expirations == [first, second], "soonest first")
+        #expect(relaunched.claudeBankedResets()?.weeklyExpirations == [], "which limit they refill is not known")
         relaunched.removeCustomClaudeReset(expiringAt: first)
         #expect(relaunched.claudeBankedResets()?.expirations == [second])
     }
@@ -2472,6 +2502,7 @@ struct CustomClaudeResetTests {
         let added = await shared()
         #expect(added?.expirations == [expiry])
         #expect(added?.enteredAt != nil)
+        #expect(added?.weeklyExpirations == [])
 
         let relaunched = makeViewModel()
         await relaunched.refresh(force: true)

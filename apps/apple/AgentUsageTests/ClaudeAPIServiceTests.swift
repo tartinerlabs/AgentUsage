@@ -131,6 +131,37 @@ struct ClaudeAPIServiceTests {
         #expect(credits.expirations.count == 2)
     }
 
+    @Test(arguments: [
+        (clears: #""clears": ["five_hour", "seven_day"],"#, isWeekly: true),
+        (clears: #""clears": ["five_hour"],"#, isWeekly: false),
+        (clears: #""clears": ["seven_day_overage_included"],"#, isWeekly: false),
+        (clears: #""clears": null,"#, isWeekly: false),
+        (clears: "", isWeekly: false),
+    ])
+    func bankedResetSaysWhetherItRefillsTheWeeklyLimit(clears: String, isWeekly: Bool) throws {
+        let grant = Self.launchGrant.replacingOccurrences(of: #""clears": ["five_hour", "seven_day"],"#, with: clears)
+        let credits = try #require(try bankedResets(grant))
+        #expect(credits.expirations.count == 1)
+        #expect(credits.weeklyExpirations == (isWeekly ? credits.expirations : []))
+        #expect(credits.removingExpired(at: Self.now)?.weeklyExpirations == credits.weeklyExpirations)
+    }
+
+    @Test func weeklyResetsAreSoonestFirstAndDropOff() throws {
+        let sooner = ISO8601DateFormatter().date(from: "2026-10-01T16:00:00Z")!
+        let later = ISO8601DateFormatter().date(from: "2026-10-22T16:00:00Z")!
+        let soonerGrant = Self.launchGrant.replacingOccurrences(of: "2026-10-22T16:00:00+00:00", with: "2026-10-01T16:00:00+00:00")
+        let credits = try #require(try bankedResets(Self.launchGrant + "," + soonerGrant))
+        #expect(credits.weeklyExpirations == [sooner, later])
+        #expect(credits.removingExpired(at: sooner)?.weeklyExpirations == [later])
+    }
+
+    @Test func resetsSavedByAnOlderVersionStillDecode() throws {
+        let saved = Data(#"{"availableCount":1,"expirations":[800000000],"grantLabels":[],"checkedAt":799900000}"#.utf8)
+        let credits = try JSONDecoder().decode(RateLimitResetCredits.self, from: saved)
+        #expect(credits.expirations.count == 1)
+        #expect(credits.weeklyExpirations.isEmpty)
+    }
+
     @Test func spentPausedAndExpiredGrantsBankNothing() throws {
         let spent = Self.launchGrant.replacingOccurrences(of: "\"resets_left\": 1", with: "\"resets_left\": 0")
         let paused = Self.launchGrant.replacingOccurrences(of: "\"paused\": false", with: "\"paused\": true")

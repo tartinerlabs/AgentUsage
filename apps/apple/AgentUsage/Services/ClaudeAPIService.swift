@@ -398,12 +398,15 @@ extension ClaudeAPIService {
             let resetsLeft: Int?
             let endsAt: String?
             let paused: Bool?
+            /// The limits it refills, such as "five_hour" and "seven_day".
+            let clears: [String]?
 
             enum CodingKeys: String, CodingKey {
                 case label
                 case resetsLeft = "resets_left"
                 case endsAt = "ends_at"
                 case paused
+                case clears
             }
         }
     }
@@ -417,6 +420,7 @@ extension ClaudeAPIService {
 
         var count = 0
         var expirations: [Date] = []
+        var weeklyExpirations: [Date] = []
         var labels: [String] = []
         for grant in response.grants ?? [] {
             let left = max(0, grant.resetsLeft ?? 0)
@@ -426,6 +430,9 @@ extension ClaudeAPIService {
             count += left
             if let endsAt {
                 expirations.append(contentsOf: repeatElement(endsAt, count: left))
+                if grant.clears?.contains("seven_day") == true {
+                    weeklyExpirations.append(contentsOf: repeatElement(endsAt, count: left))
+                }
             }
             if let label = grant.label, !label.isEmpty {
                 labels.append(label)
@@ -436,6 +443,7 @@ extension ClaudeAPIService {
         return RateLimitResetCredits(
             availableCount: count,
             expirations: expirations.sorted(),
+            weeklyExpirations: weeklyExpirations.sorted(),
             grantLabels: labels,
             cooldownUntil: cooldownUntil
         )

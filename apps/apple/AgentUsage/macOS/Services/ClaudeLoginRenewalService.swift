@@ -496,6 +496,7 @@ final class ClaudeLoginRenewalService {
         return RateLimitResetCredits(
             availableCount: credits?.availableCount ?? 0,
             expirations: credits?.expirations ?? [],
+            weeklyExpirations: credits?.weeklyExpirations ?? [],
             grantLabels: credits?.grantLabels ?? [],
             cooldownUntil: credits?.cooldownUntil,
             checkedAt: checkedAt

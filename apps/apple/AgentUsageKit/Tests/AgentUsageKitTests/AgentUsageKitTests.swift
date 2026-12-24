@@ -1404,6 +1404,18 @@ struct PaceTests {
         #expect(window.paceLabel(at: now) == "No estimate")
     }
 
+    @Test func projectedUtilizationFollowsTheLineToRunOut() throws {
+        // Four of seven days in.
+        let weekly = UsageWindow(utilization: 40, resetsAt: now.addingTimeInterval(3 * day), windowType: .opus)
+        #expect(weekly.projectedUtilization(at: now, now: now) == 40)
+        #expect(weekly.projectedUtilization(at: now.addingTimeInterval(day), now: now) == 50)
+        let runOut = try #require(weekly.projectedRunOut(at: now))
+        #expect(abs(try #require(weekly.projectedUtilization(at: runOut, now: now)) - 100) < 0.001)
+
+        let early = UsageWindow(utilization: 5, resetsAt: now.addingTimeInterval(6 * day), windowType: .opus)
+        #expect(early.projectedUtilization(at: now.addingTimeInterval(day), now: now) == nil)
+    }
+
     @Test func elapsedFractionIsNilAfterReset() {
         let window = UsageWindow(utilization: 50, resetsAt: now.addingTimeInterval(-60), windowType: .session)
         #expect(window.elapsedFraction(at: now) == nil)

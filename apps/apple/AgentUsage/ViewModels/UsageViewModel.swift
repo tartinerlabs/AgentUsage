@@ -1226,6 +1226,14 @@ extension UsageViewModel {
         return providerUsage[provider].map { overlayingLocalUsage(on: $0) }
     }
 
+    /// `RateLimitResetCredits.paceNote` against Claude's weekly limit, while its limits are current.
+    func claudeResetPaceNote(for credits: RateLimitResetCredits, now: Date) -> String? {
+        guard status(for: .claude, now: now) == .fresh,
+              let weekly = usageSnapshot(for: .claude)?.windows.first(where: { $0.windowType == .opus })
+        else { return nil }
+        return credits.paceNote(weekly: weekly, at: now)
+    }
+
     private func overlayingLocalUsage(
         on snapshot: ProviderUsageSnapshot,
         planName: String? = nil

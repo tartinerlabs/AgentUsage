@@ -92,6 +92,13 @@ extension UsageWindow {
         return start.addingTimeInterval(elapsed * 100 / utilization)
     }
 
+    /// Utilization (percent) at `date`, on the same line as `projectedRunOut(at:)`. nil when that is.
+    public func projectedUtilization(at date: Date, now: Date) -> Double? {
+        guard projectedRunOut(at: now) != nil else { return nil }
+        let start = resetsAt.addingTimeInterval(-totalDuration)
+        return utilization * date.timeIntervalSince(start) / now.timeIntervalSince(start)
+    }
+
     /// Pace as of an explicit moment. Widgets pass their entry date; see `status(from:)`.
     ///
     /// nil once the window's reset date has passed: a recurring window has rolled
@@ -229,5 +236,24 @@ extension UsageWindow {
         style.timeZone = calendar.timeZone
         style.locale = locale
         return resetsAt.formatted(style)
+    }
+}
+
+// MARK: - Banked resets
+
+extension RateLimitResetCredits {
+    /// How far the weekly limit gets before the first reset that refills it expires. nil when the
+    /// limit renews by itself before that, has been reached, or cannot be projected yet.
+    public func paceNote(weekly: UsageWindow, at now: Date) -> String? {
+        guard let expiry = weeklyExpirations.first, expiry < weekly.resetsAt,
+              weekly.pace(at: now) != .limitReached,
+              let runOut = weekly.projectedRunOut(at: now),
+              let used = weekly.projectedUtilization(at: expiry, now: now)
+        else { return nil }
+        guard runOut < expiry else {
+            return "At this pace, you’ll have used about \(Int(used.rounded()))% when this expires."
+        }
+        let isUsableThen = (cooldownUntil ?? .distantPast) <= runOut
+        return "At this pace, you’ll run out before this expires." + (isUsableThen ? " You can use it then." : "")
     }
 }
