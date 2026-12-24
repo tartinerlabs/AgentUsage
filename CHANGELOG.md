@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Keep Claude limits updated on the Mac when only the Claude desktop app is in use: an optional setting under Settings › Tracking has Claude Code renew its login, through a script you add once
+- Show Claude's banked limit resets and when they expire again, on the Mac, iPhone and iPad: with Keep Claude Limits Updated on, the Mac app has Claude Code look them up every few hours. Without it, you can add the expiry date and time yourself on Claude's page on the Mac
 
 ### Changed
 

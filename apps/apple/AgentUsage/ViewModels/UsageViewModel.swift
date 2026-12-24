@@ -90,6 +90,19 @@ final class UsageViewModel {
     /// Daily peak utilization per provider window, backing the usage trends chart.
     private(set) var usageHistory: ProviderUsageHistory = .empty
     #endif
+    #if os(macOS)
+    /// Expiry dates of Claude's banked limit resets added by hand, soonest first. Shown on this
+    /// Mac only: another Mac, which does not know them, writes the same shared record.
+    private(set) var customClaudeResets: [Date] {
+        didSet { defaults.set(customClaudeResets, forKey: Self.customClaudeResetsKey) }
+    }
+    private static let customClaudeResetsKey = "customClaudeResets"
+    /// What Claude Code reported in the last day, if the user lets the app ask it.
+    var claudeCodeResets: RateLimitResetCredits? {
+        guard let reported = claudeLoginRenewal?.bankedResets, reported.isRecentReport() else { return nil }
+        return reported
+    }
+    #endif
     var planType: String = "Free"
     var isLoading = false
     var errorMessage: String?
@@ -197,7 +210,7 @@ final class UsageViewModel {
         // Before the outage: an incident stays open until a fetch succeeds, which needs a new token.
         if provider == .claude, isClaudeTokenExpired {
             #if os(macOS)
-            if claudeLoginRenewal?.isRunning == true { return .renewingLogin }
+            if claudeLoginRenewal?.runningAction == .renew { return .renewingLogin }
             #endif
             return .tokenExpired
         }
@@ -689,6 +702,7 @@ final class UsageViewModel {
         self.menuBarSettingsManager = MenuBarSettingsManager(defaults: defaults)
         self.providerUsageServices = providerUsageServices
         self.localDeviceID = LocalDeviceIdentity.deviceID(defaults: defaults)
+        self.customClaudeResets = defaults.array(forKey: Self.customClaudeResetsKey) as? [Date] ?? []
         self.showExtraUsageIndicators = defaults.object(forKey: "showExtraUsageIndicators") as? Bool ?? true
         self.appConnectionRevoked = defaults.bool(forKey: Constants.continuitySyncRevokedKey)
         self.notificationsEnabled = defaults.bool(forKey: "notificationsEnabled")
@@ -840,6 +854,39 @@ final class UsageViewModel {
             hasTokenUsage: false,
             lastUsedAt: lastUsedAt
         )
+    }
+    #endif
+
+    #if os(macOS)
+    // MARK: - Claude Banked Resets
+
+    /// Claude's banked limit resets still usable at `now`. Once Claude Code has reported them,
+    /// ones added by hand are left out: it also knows which were used.
+    func claudeBankedResets(now: Date = Date()) -> RateLimitResetCredits? {
+        if let claudeCodeResets { return claudeCodeResets.removingExpired(at: now) }
+        return RateLimitResetCredits(availableCount: customClaudeResets.count, expirations: customClaudeResets)
+            .removingExpired(at: now)
+    }
+
+    /// Have Claude Code look up banked resets when that is due, or now if the user asked.
+    func findClaudeResets(userAsked: Bool = false) async {
+        guard let claudeLoginRenewal, isProviderEnabled(.claude) else { return }
+        let earlier = claudeLoginRenewal.bankedResets
+        guard await claudeLoginRenewal.findResets(userAsked: userAsked), hasContinuityPayload, !appConnectionRevoked,
+              let found = claudeLoginRenewal.bankedResets,
+              found.availableCount != earlier?.availableCount || found.expirations != earlier?.expirations
+        else { return }
+        // Straight away: this is rare, and the refresh before it has just shared without them.
+        await publishContinuitySnapshot(force: true)
+    }
+
+    func addCustomClaudeReset(expiringAt expiry: Date, now: Date = Date()) {
+        customClaudeResets = (customClaudeResets + [expiry]).filter { $0 > now }.sorted()
+    }
+
+    func removeCustomClaudeReset(expiringAt expiry: Date) {
+        guard let index = customClaudeResets.firstIndex(of: expiry) else { return }
+        customClaudeResets.remove(at: index)
     }
     #endif
 
@@ -1103,6 +1150,8 @@ extension UsageViewModel {
         async let providersArm: Void = refreshExtraProviders()
         let (outcome, _) = await (claudeArm, providersArm)
         await finishRefresh()
+        // Not awaited: it opens Claude Code, which takes a few seconds.
+        Task { [weak self] in await self?.findClaudeResets() }
         return outcome
         #else
         return await refreshClaudeViaSync()
@@ -1169,13 +1218,16 @@ extension UsageViewModel {
         let effortSummaries = providerDetails[snapshot.provider]?.effortSummaries
             ?? snapshot.effortSummaries
         let lastUsedAt = providerDetails[snapshot.provider]?.lastUsedAt ?? snapshot.lastUsedAt
+        let resetCredits = (snapshot.provider == .claude ? claudeBankedResets() : nil) ?? snapshot.rateLimitResetCredits
         #else
         let effortSummaries = snapshot.effortSummaries
         let lastUsedAt = snapshot.lastUsedAt
+        let resetCredits = snapshot.rateLimitResetCredits
         #endif
         let resolvedPlanName = planName ?? snapshot.planName
         if effortSummaries == snapshot.effortSummaries,
            lastUsedAt == snapshot.lastUsedAt,
+           resetCredits == snapshot.rateLimitResetCredits,
            resolvedPlanName == snapshot.planName {
             return snapshot
         }
@@ -1184,9 +1236,10 @@ extension UsageViewModel {
             windows: snapshot.windows,
             extraUsage: snapshot.extraUsage,
             planName: resolvedPlanName,
-            rateLimitResetCredits: snapshot.rateLimitResetCredits,
+            rateLimitResetCredits: resetCredits,
             creditBalance: snapshot.creditBalance,
             effortSummaries: effortSummaries,
+            usageBreakdown: snapshot.usageBreakdown,
             fetchedAt: snapshot.fetchedAt,
             lastUsedAt: lastUsedAt
         )
@@ -1598,7 +1651,7 @@ extension UsageViewModel {
 
         do {
             let credentials = try await credentialProvider.loadCredentials()
-            claudeLoginRenewal?.loginIsValid()
+            claudeLoginRenewal?.loginIsValid(until: credentials.expiresAtDate)
             planType = await claudePlanName(for: credentials)
             let newSnapshot = try await apiService.fetchUsage(token: credentials.accessToken)
             // Claude may have been turned off while the request was in flight.
@@ -1804,6 +1857,7 @@ extension UsageViewModel {
         snapshot = synced.snapshot
         planType = synced.planType
         let syncedProviderSnapshots = enabledProviderSnapshots(from: synced.providerSnapshots)
+            .map { keepingKnownResets(in: $0) }
         providerUsage = providerUsageDictionary(from: syncedProviderSnapshots)
         isUsingCachedData = isCached
         isNoUsageData = false
@@ -1827,6 +1881,18 @@ extension UsageViewModel {
         }
         await reconcileLiveActivity()
         await armResetNotifications()
+    }
+
+    /// All Macs write one shared record, but only those that may ask Claude Code know about
+    /// banked resets. When another Mac shares nothing newer, keep the last report for a day.
+    private func keepingKnownResets(in synced: ProviderUsageSnapshot) -> ProviderUsageSnapshot {
+        guard let known = providerUsage[synced.provider]?.rateLimitResetCredits,
+              known.isRecentReport(), let checkedAt = known.checkedAt,
+              (synced.rateLimitResetCredits?.checkedAt ?? .distantPast) < checkedAt
+        else { return synced }
+        var kept = synced
+        kept.rateLimitResetCredits = known
+        return kept
     }
 
     /// Start the sync engine that owns the CloudKit silent-push subscription.
@@ -1993,7 +2059,10 @@ extension UsageViewModel {
                 let windows = snapshot.windows.map { window in
                     "\(window.windowID.rawValue)=\(Int(window.utilization.rounded()))@\(Int(window.resetsAt.timeIntervalSince1970 / 60))"
                 }
-                return "\(snapshot.provider.rawValue):\(snapshot.planName ?? ""):\(windows.joined(separator: ","))"
+                let resets = snapshot.rateLimitResetCredits.map { credits in
+                    "\(credits.availableCount)@\(credits.expirations.map { String(Int($0.timeIntervalSince1970 / 60)) }.joined(separator: "/"))"
+                }
+                return "\(snapshot.provider.rawValue):\(snapshot.planName ?? ""):\(windows.joined(separator: ",")):\(resets ?? "")"
             }
         return ([planType] + providers).joined(separator: "|")
     }
@@ -2026,6 +2095,13 @@ extension UsageViewModel {
                 fetchedAt: effortFetchedAt,
                 lastUsedAt: detail.lastUsedAt
             )
+        }
+
+        // The usage API leaves these out. A count of 0 is shared too: it tells iPhone and iPad
+        // that none are left, where nothing means that this Mac does not know.
+        if let claudeCodeResets {
+            snapshots[.claude]?.rateLimitResetCredits = claudeCodeResets.removingExpired(at: Date())
+                ?? RateLimitResetCredits(availableCount: 0, checkedAt: claudeCodeResets.checkedAt)
         }
 
         for (provider, providerSnapshot) in snapshots where provider != .claude {

@@ -2,11 +2,14 @@
 //  ClaudeLoginRenewalService.swift
 //  AgentUsage
 //
-//  Opt-in: runs a script the user installed when Claude Code's login has lapsed.
+//  Opt-in: runs a script the user installed, which has Claude Code renew its lapsed login
+//  and look up banked limit resets.
 //
 
 #if os(macOS)
+import AgentUsageKit
 import AppKit
+import Carbon
 import Network
 import OSLog
 
@@ -19,6 +22,9 @@ import OSLog
 /// Stopping Claude Code while it renews can sign the user out. So a run is never cancelled,
 /// two never overlap, and each lapse gets one automatic try. A lapse is identified by when
 /// the login expired, so the rule holds across relaunches.
+///
+/// Anthropic also tells only Claude Code about banked limit resets, so the same script looks
+/// those up a few times a day.
 @MainActor
 @Observable
 final class ClaudeLoginRenewalService {
@@ -31,6 +37,12 @@ final class ClaudeLoginRenewalService {
         case ready
     }
 
+    /// The script's handlers. AppleScript looks a handler up by its name in lower case.
+    nonisolated enum ScriptAction: String {
+        case renew
+        case findResets = "findresets"
+    }
+
     /// An AppleScript, not a shell script: macOS marks a file dragged out of a sandboxed app
     /// as quarantined, and refuses to run a shell script with that mark.
     static let scriptName = "renew-claude.applescript"
@@ -41,16 +53,67 @@ final class ClaudeLoginRenewalService {
     /// `lockf` ships with macOS and refuses to start while an earlier run holds the lock,
     /// even one from before the app quit. macOS releases the lock when that run ends.
     ///
-    /// `/usage` waits for the renewed login to be saved. `claude update` and `claude auth
-    /// status` can quit before that when Anthropic is slow to answer, which signs the user
+    /// `renew`: `/usage` waits for the renewed login to be saved. `claude update` and `claude
+    /// auth status` can quit before that when Anthropic is slow to answer, which signs the user
     /// out. The options leave out the user's hooks, plugins and MCP servers, and keep no session.
-    static let scriptSource = """
-        -- Renews Claude Code's login for Agent Usage, one run at a time.
-        -- Claude Code does that when it is asked for your usage.
-        do shell script "lockf -kt 0 ~/Library/Caches/com.tartinerlabs.AgentUsage.renewal.lock \
-        ~/.local/bin/claude -p /usage --safe-mode --no-session-persistence"
+    ///
+    /// `findResets`: only the usage screen looks up banked resets; `-p /usage` leaves them out.
+    /// Closing it stops Claude Code, so it must only run while the login is far from expiring.
+    /// Never have it press a key: that screen can use a reset, and the question Claude Code asks
+    /// about a new folder is the user's to answer. Hence a folder they already trust, outside
+    /// the ones macOS asks about, and without that folder's own settings, which can change the
+    /// sign-in. Remote Control stays off, or each check would connect this Mac to the user's account.
+    static let scriptSource = #"""
+        -- Runs Claude Code for Agent Usage, one run at a time.
 
-        """
+        -- Asks for your usage, which renews Claude Code's login if it has expired.
+        on renew()
+        	runAlone("~/.local/bin/claude -p /usage --safe-mode --no-session-persistence")
+        end renew
+
+        -- Opens Claude Code's usage screen in a folder you already trust, waits while it looks up your
+        -- banked limit resets, then closes it. Gives Agent Usage only those resets. It presses no keys,
+        -- so it can't use a reset.
+        on findResets()
+        	runAlone("expect <<'END'
+        log_user 0
+        array set env {TERM xterm-256color DISABLE_AUTOUPDATER 1 CLAUDE_CODE_SKIP_PROMPT_HISTORY 1}
+        set stty_init {rows 50 columns 140}
+        set state $env(HOME)/.claude.json
+        set since [expr {([clock seconds] - 60) * 1000}]
+        set settings {{\"disableRemoteControl\":true,\"remoteControlAtStartup\":false}}
+        set trusted {.projects // {} | to_entries[] | select(.value.hasTrustDialogAccepted).key}
+        set resets {.cachedUsageUtilization | select(.fetchedAtMs > $t).utilization.cedar_ember // empty | {grants, cooldown_until}}
+        set picked 0
+        foreach folder [split [exec jq -r $trusted $state] \\n] {
+          if {[regexp {/(Desktop|Documents|Downloads|Mobile Documents|CloudStorage)(/|$)|^/Volumes/} $folder]} continue
+          if {![catch {cd $folder}]} {
+            set picked 1
+            break
+          }
+        }
+        if {!$picked} {error {no trusted folder}}
+        set began [clock seconds]
+        spawn $env(HOME)/.local/bin/claude /usage --safe-mode --setting-sources user --settings $settings
+        while {[clock seconds] - $began < 30} {
+          expect -timeout 1 eof break
+          if {![catch {exec jq -ce --argjson t $since $resets $state} found]} {
+            puts $found
+            break
+          }
+        }
+        # The Mac slept, so the login may be renewing now. Let that finish.
+        if {[clock seconds] - $began > 60} {catch {expect -timeout 180 eof}}
+        catch {exec kill [exp_pid]}
+        catch {expect -timeout 5 eof}
+        END")
+        end findResets
+
+        on runAlone(command)
+        	do shell script "lockf -kt 0 ~/Library/Caches/com.tartinerlabs.AgentUsage.renewal.lock " & command
+        end runAlone
+
+        """#
 
     struct Failure: Equatable {
         let date: Date
@@ -65,16 +128,24 @@ final class ClaudeLoginRenewalService {
     static let unfinishedRunLimit: TimeInterval = 15 * 60
 
     private(set) var isEnabled: Bool
-    private(set) var isRunning = false
+    private(set) var runningAction: ScriptAction?
+    var isRunning: Bool { runningAction != nil }
     private(set) var scriptState = ScriptState.missing
     private(set) var lastRenewedAt: Date?
     private(set) var lastFailure: Failure?
+    /// What Claude Code last reported, with a count of 0 if none are banked.
+    private(set) var bankedResets: RateLimitResetCredits? {
+        didSet { defaults.set(bankedResets.flatMap { try? JSONEncoder().encode($0) }, forKey: Self.bankedResetsKey) }
+    }
     /// Why the check in the setup sheet failed.
     private(set) var setupError: String?
     var isPresentingSetup = false
 
     /// When the login expired, if it had the last time it was read.
     @ObservationIgnored private var currentLapse: Date?
+    /// When the login expires, from the last time it was read and valid.
+    @ObservationIgnored private var loginExpiresAt: Date?
+    @ObservationIgnored private var lastRenewalRunEndedAt: Date?
     /// A run for a lapsed login has finished, and the login has not been read since.
     @ObservationIgnored private var finishedRun: FinishedRun?
     /// Changes with each presentation, so a cancelled setup cannot finish in a later one.
@@ -83,7 +154,7 @@ final class ClaudeLoginRenewalService {
     @ObservationIgnored private let installedScriptURL: URL?
     @ObservationIgnored private let hasNetwork: () async -> Bool
     @ObservationIgnored private let uptime: () -> TimeInterval
-    @ObservationIgnored private let runScript: (URL) async throws -> Void
+    @ObservationIgnored private let runScript: (URL, ScriptAction) async throws -> String?
 
     private struct FinishedRun {
         let error: String?
@@ -100,13 +171,15 @@ final class ClaudeLoginRenewalService {
     /// Kept only while a run is in progress.
     private static let startedAtKey = "claudeLoginRenewalStartedAt"
     private static let triedLapseKey = "claudeLoginRenewalTriedLapse"
+    private static let bankedResetsKey = "claudeBankedResets"
+    private static let resetsLookupKey = "claudeBankedResetsLookedUpAt"
 
     init(
         defaults: UserDefaults = .standard,
         scriptsFolder: URL? = ClaudeLoginRenewalService.scriptsFolder,
         hasNetwork: @escaping () async -> Bool = ClaudeLoginRenewalService.checkNetwork,
         uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
-        runScript: @escaping (URL) async throws -> Void = ClaudeLoginRenewalService.runAppleScript
+        runScript: @escaping (URL, ScriptAction) async throws -> String? = ClaudeLoginRenewalService.runAppleScript
     ) {
         self.defaults = defaults
         self.installedScriptURL = scriptsFolder?.appending(path: Self.scriptName)
@@ -115,6 +188,8 @@ final class ClaudeLoginRenewalService {
         self.runScript = runScript
         self.isEnabled = defaults.bool(forKey: Self.enabledKey)
         self.lastRenewedAt = defaults.object(forKey: Self.renewedAtKey) as? Date
+        self.bankedResets = !isEnabled ? nil : defaults.data(forKey: Self.bankedResetsKey)
+            .flatMap { try? JSONDecoder().decode(RateLimitResetCredits.self, from: $0) }
         refreshScriptState()
     }
 
@@ -186,6 +261,12 @@ final class ClaudeLoginRenewalService {
             return false
         }
         setupError = nil
+        // First, because a renewal hides the resets for a while. Setup goes on without them.
+        var foundResets: RateLimitResetCredits?
+        if canLookUpResets() {
+            foundResets = try? await lookUpResets()
+            guard isPresentingSetup, setupID == id, scriptState == .ready else { return false }
+        }
         // If the login has lapsed, this is the try for that lapse.
         guard case .ran(let error) = await run() else {
             if isPresentingSetup, setupID == id {
@@ -197,6 +278,10 @@ final class ClaudeLoginRenewalService {
         setupError = error
         if error == nil {
             setEnabled(true)
+            if let foundResets {
+                bankedResets = foundResets
+                defaults.set(foundResets.checkedAt, forKey: Self.resetsLookupKey)
+            }
             isPresentingSetup = false
         }
         return true
@@ -205,6 +290,9 @@ final class ClaudeLoginRenewalService {
     func turnOff() {
         setEnabled(false)
         lastFailure = nil
+        // Nothing keeps them up to date any more.
+        bankedResets = nil
+        defaults.removeObject(forKey: Self.resetsLookupKey)
     }
 
     private func setEnabled(_ enabled: Bool) {
@@ -216,7 +304,8 @@ final class ClaudeLoginRenewalService {
     // MARK: - Renewal
 
     /// The login was read and is valid.
-    func loginIsValid(now: Date = Date()) {
+    func loginIsValid(until expiry: Date? = nil, now: Date = Date()) {
+        loginExpiresAt = expiry
         currentLapse = nil
         lastFailure = nil
         guard finishedRun != nil else { return }
@@ -228,6 +317,7 @@ final class ClaudeLoginRenewalService {
     /// The login was read and had expired at `lapse`.
     func loginHasLapsed(at lapse: Date?, now: Date = Date()) {
         currentLapse = lapse ?? .distantPast
+        loginExpiresAt = nil
         if let finishedRun {
             self.finishedRun = nil
             lastFailure = Failure(date: now, reason: finishedRun.error)
@@ -255,6 +345,7 @@ final class ClaudeLoginRenewalService {
     /// Claude was turned off in the app, so a renewal that has not started must not.
     func stopTracking() {
         currentLapse = nil
+        loginExpiresAt = nil
         finishedRun = nil
         lastFailure = nil
     }
@@ -279,7 +370,7 @@ final class ClaudeLoginRenewalService {
     /// suspension in between.
     private func run() async -> RunOutcome {
         guard let installedScriptURL else { return .busy }
-        isRunning = true
+        runningAction = .renew
         defaults.set(uptime(), forKey: Self.startedAtKey)
         let lapse = currentLapse
         let earlierLapse = defaults.object(forKey: Self.triedLapseKey)
@@ -288,11 +379,12 @@ final class ClaudeLoginRenewalService {
         let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Renewing Claude Code's login")
         defer {
             ProcessInfo.processInfo.endActivity(activity)
-            isRunning = false
+            runningAction = nil
+            lastRenewalRunEndedAt = Date()
         }
         var failure: String?
         do {
-            try await runScript(installedScriptURL)
+            _ = try await runScript(installedScriptURL, .renew)
         } catch where Self.isLocked(error) {
             // The try was not used. The start time stays, for the run that is still going.
             defaults.set(earlierLapse, forKey: Self.triedLapseKey)
@@ -304,6 +396,95 @@ final class ClaudeLoginRenewalService {
         if lapse != nil { finishedRun = FinishedRun(error: failure) }
         return .ran(error: failure)
     }
+
+    // MARK: - Banked resets
+
+    private static let resetsLookupInterval: TimeInterval = 3 * 3_600
+    /// Claude Code renews a login shortly before it expires, and must not be stopped then.
+    private static let loginMargin: TimeInterval = 15 * 60
+    /// For about a minute after `-p /usage`, Claude Code reuses that answer, which has no resets.
+    private static let pauseAfterRenewal: TimeInterval = 2 * 60
+
+    /// The last lookup found no folder to start Claude Code in.
+    private(set) var hasNoTrustedFolder = false
+
+    /// The last lookup ended without an answer.
+    var didResetsLookupFail: Bool {
+        guard runningAction != .findResets, let last = lastResetsLookup else { return false }
+        return (bankedResets?.checkedAt ?? .distantPast) < last
+    }
+
+    private var lastResetsLookup: Date? { defaults.object(forKey: Self.resetsLookupKey) as? Date }
+
+    /// Have Claude Code look up banked resets, every few hours unless the user asked.
+    /// Returns whether it answered.
+    func findResets(userAsked: Bool = false, now: Date = Date()) async -> Bool {
+        guard isEnabled, userAsked || isResetsLookupDue(now: now), await hasNetwork() else { return false }
+        refreshScriptState()
+        guard isEnabled, scriptState == .ready, canLookUpResets(now: now),
+              userAsked || isResetsLookupDue(now: now)
+        else { return false }
+        let earlierLookup = lastResetsLookup
+        defaults.set(Date(), forKey: Self.resetsLookupKey)
+        do {
+            let found = try await lookUpResets()
+            hasNoTrustedFolder = false
+            // It may have been turned off in the meantime.
+            guard isEnabled, let found else { return false }
+            bankedResets = found
+            return true
+        } catch where Self.isLocked(error) {
+            defaults.set(earlierLookup, forKey: Self.resetsLookupKey)
+        } catch {
+            hasNoTrustedFolder = error.localizedDescription.contains("no trusted folder")
+            Logger.credentials.error("Banked resets lookup failed: \(Self.explanation(for: error))")
+        }
+        return false
+    }
+
+    private func isResetsLookupDue(now: Date) -> Bool {
+        guard let last = lastResetsLookup else { return true }
+        return !(0..<Self.resetsLookupInterval).contains(now.timeIntervalSince(last))
+    }
+
+    /// Whether the script can run now and Claude Code would answer.
+    func canLookUpResets(now: Date = Date()) -> Bool {
+        guard !isRunning, !hasUnfinishedRun, let loginExpiresAt else { return false }
+        if let lastRenewalRunEndedAt,
+           (0..<Self.pauseAfterRenewal).contains(now.timeIntervalSince(lastRenewalRunEndedAt)) { return false }
+        return loginExpiresAt.timeIntervalSince(now) > Self.loginMargin
+    }
+
+    /// Callers check first that it can run and that the script is ours, with no suspension in
+    /// between. Returns nil when Claude Code gave no answer.
+    private func lookUpResets() async throws -> RateLimitResetCredits? {
+        guard let installedScriptURL else { return nil }
+        runningAction = .findResets
+        let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Looking up banked Claude resets")
+        defer {
+            ProcessInfo.processInfo.endActivity(activity)
+            runningAction = nil
+        }
+        let output = try await runScript(installedScriptURL, .findResets)
+        return Self.resets(from: output ?? "", checkedAt: Date())
+    }
+
+    /// nil when Claude Code gave no answer, which does not mean that none are banked.
+    static func resets(from output: String, checkedAt: Date) -> RateLimitResetCredits? {
+        guard let answer = try? JSONDecoder().decode(ClaudeAPIService.CedarEmberResponse.self, from: Data(output.utf8)),
+              answer.grants != nil
+        else { return nil }
+        let credits = ClaudeAPIService.resetCredits(from: answer, now: checkedAt)
+        return RateLimitResetCredits(
+            availableCount: credits?.availableCount ?? 0,
+            expirations: credits?.expirations ?? [],
+            grantLabels: credits?.grantLabels ?? [],
+            cooldownUntil: credits?.cooldownUntil,
+            checkedAt: checkedAt
+        )
+    }
+
+    // MARK: - Running the script
 
     /// `lockf` exits with 75 when the lock is taken.
     private static func isLocked(_ error: any Error) -> Bool {
@@ -330,12 +511,22 @@ final class ClaudeLoginRenewalService {
         return false
     }
 
-    /// Nonisolated, because macOS calls the completion handler off the main thread.
-    private nonisolated static func runAppleScript(at url: URL) async throws {
+    /// Runs one of the script's handlers and returns its result. Nonisolated, because macOS
+    /// calls the completion handler off the main thread.
+    private nonisolated static func runAppleScript(at url: URL, action: ScriptAction) async throws -> String? {
         let task = try NSUserAppleScriptTask(url: url)
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-            task.execute(withAppleEvent: nil) { _, error in
-                if let error { continuation.resume(throwing: error) } else { continuation.resume() }
+        let event = NSAppleEventDescriptor(
+            eventClass: AEEventClass(kASAppleScriptSuite),
+            eventID: AEEventID(kASSubroutineEvent),
+            targetDescriptor: nil,
+            returnID: AEReturnID(kAutoGenerateReturnID),
+            transactionID: AETransactionID(kAnyTransactionID)
+        )
+        event.setParam(NSAppleEventDescriptor(string: action.rawValue), forKeyword: AEKeyword(keyASSubroutineName))
+        event.setParam(.list(), forKeyword: AEKeyword(keyDirectObject))
+        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<String?, any Error>) in
+            task.execute(withAppleEvent: event) { result, error in
+                if let error { continuation.resume(throwing: error) } else { continuation.resume(returning: result?.stringValue) }
             }
         }
     }

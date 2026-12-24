@@ -1810,6 +1810,40 @@ struct UsageViewModelMobileContinuityTests {
         #expect(relaunchedViewModel.effortSummary(for: .codex, period: .last30Days) == effortSummary)
     }
 
+    /// Every Mac writes the same record, but only one that may ask Claude Code knows the resets.
+    @Test(arguments: [(hoursAgo: 1.0, isKept: true), (hoursAgo: 25.0, isKept: false)])
+    @MainActor func anotherMacDoesNotHideBankedResets(hoursAgo: Double, isKept: Bool) async {
+        let expiry = Date().addingTimeInterval(3 * 86_400)
+        let syncService = MockUsageSyncService()
+        let testDefaults = TestUserDefaults()
+        var fetchedAt = Date().addingTimeInterval(-60)
+        func share(_ resets: RateLimitResetCredits?) async {
+            fetchedAt.addTimeInterval(1)
+            let snapshot = Self.snapshot(session: 40, reset: Date().addingTimeInterval(3_600), fetchedAt: fetchedAt)
+            var claude = ClaudeAPIService.providerSnapshot(from: snapshot)
+            claude.rateLimitResetCredits = resets
+            await syncService.configureFetchedSnapshot(SyncedUsageSnapshot(
+                snapshot: snapshot, planType: "Max", providerSnapshots: [claude], fetchedAt: fetchedAt, syncGeneration: UUID().uuidString
+            ))
+            // A new model each time, as after a relaunch.
+            await UsageViewModel(usageSyncService: syncService, defaults: testDefaults.defaults).refreshContinuitySync()
+        }
+        func shown() -> RateLimitResetCredits? {
+            UsageViewModel(usageSyncService: syncService, defaults: testDefaults.defaults)
+                .usageSnapshot(for: .claude)?.rateLimitResetCredits
+        }
+
+        let checkedAt = Date().addingTimeInterval(-hoursAgo * 3_600)
+        await share(RateLimitResetCredits(availableCount: 1, expirations: [expiry], checkedAt: checkedAt))
+        #expect(shown()?.expirations == [expiry])
+        await share(nil)
+        #expect(shown()?.expirations == (isKept ? [expiry] : nil))
+
+        // The Mac that knows says the reset was used.
+        await share(RateLimitResetCredits(availableCount: 0, checkedAt: Date()))
+        #expect(shown()?.availableCount == 0)
+    }
+
     @Test @MainActor func newerEffortOnlySyncClearsStaleClaudeQuota() async {
         let testDefaults = TestUserDefaults()
         let syncService = MockUsageSyncService()
@@ -2280,6 +2314,52 @@ struct UsageViewModelMobileContinuityTests {
             fetchedAt: snapshot.fetchedAt,
             syncGeneration: generation
         )
+    }
+}
+#endif
+
+#if os(macOS)
+// MARK: - Claude Banked Resets
+
+/// Resets added by hand. `ClaudeLoginRenewalTests` covers the ones Claude Code reports.
+@Suite("Claude resets added by hand")
+@MainActor
+struct CustomClaudeResetTests {
+    private let testDefaults = TestUserDefaults()
+
+    private func makeViewModel() -> UsageViewModel {
+        UsageViewModel(
+            credentialProvider: MockCredentialProvider(),
+            apiService: MockAPIService(),
+            defaults: testDefaults.defaults
+        )
+    }
+
+    @Test func addedResetsAreKeptAndCanBeRemoved() {
+        let first = Date().addingTimeInterval(86_400)
+        let second = Date().addingTimeInterval(2 * 86_400)
+        let viewModel = makeViewModel()
+        viewModel.addCustomClaudeReset(expiringAt: second)
+        viewModel.addCustomClaudeReset(expiringAt: first)
+
+        let relaunched = makeViewModel()
+        #expect(relaunched.claudeBankedResets()?.expirations == [first, second], "soonest first")
+        relaunched.removeCustomClaudeReset(expiringAt: first)
+        #expect(relaunched.claudeBankedResets()?.expirations == [second])
+    }
+
+    @Test func expiredResetsDropOff() {
+        let now = Date()
+        let soon = now.addingTimeInterval(60)
+        let later = now.addingTimeInterval(86_400)
+        let viewModel = makeViewModel()
+        viewModel.addCustomClaudeReset(expiringAt: later)
+        viewModel.addCustomClaudeReset(expiringAt: soon)
+        viewModel.addCustomClaudeReset(expiringAt: now.addingTimeInterval(-60))
+
+        #expect(viewModel.customClaudeResets == [soon, later], "never one already past")
+        #expect(viewModel.claudeBankedResets(now: soon)?.expirations == [later])
+        #expect(viewModel.claudeBankedResets(now: later) == nil)
     }
 }
 #endif

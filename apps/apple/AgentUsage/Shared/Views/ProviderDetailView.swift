@@ -41,6 +41,11 @@ struct ProviderDetailView: View {
         return Form {
             statusSection(now: now)
             limitsSection(now: now)
+            #if os(macOS)
+            if provider == .claude {
+                ClaudeResetsSection(now: now)
+            }
+            #endif
             if !provider.supports(.tokenCost) {
                 Section {
                     Text(Self.quotaOnlyNote(for: provider))
@@ -101,6 +106,7 @@ struct ProviderDetailView: View {
     private func limitsSection(now: Date) -> some View {
         if let usage {
             let showExtra = viewModel.showExtraUsageIndicators
+            let credits = resetCredits(in: usage, now: now)
             Section {
                 ForEach(usage.windows) { window in
                     UsageRowView(
@@ -114,7 +120,7 @@ struct ProviderDetailView: View {
                 if showExtra, let extraUsage = usage.extraUsage {
                     ExtraUsageRow(extraUsage: extraUsage, capResetsAt: usage.extraUsageCapResetsAt)
                 }
-                if let credits = usage.rateLimitResetCredits {
+                if let credits {
                     ProviderValueRow(
                         name: "Limit resets",
                         value: "\(credits.availableCount) available",
@@ -126,7 +132,7 @@ struct ProviderDetailView: View {
                     ProviderValueRow(name: "Credits", value: balance)
                 }
                 if usage.windows.isEmpty, !(showExtra && usage.extraUsage != nil),
-                   usage.rateLimitResetCredits == nil, usage.creditBalance?.displayValue == nil {
+                   credits == nil, usage.creditBalance?.displayValue == nil {
                     Text("No live limits reported.")
                         .foregroundStyle(.secondary)
                 }
@@ -142,6 +148,17 @@ struct ProviderDetailView: View {
                 }
             }
         }
+    }
+
+    /// Banked resets to list under Limits. On the Mac, Claude's have a section of their own.
+    private func resetCredits(in usage: ProviderUsageSnapshot, now: Date) -> RateLimitResetCredits? {
+        guard provider == .claude else { return usage.rateLimitResetCredits }
+        #if os(macOS)
+        return nil
+        #else
+        // The Mac that shared them may have been asleep since one expired.
+        return usage.rateLimitResetCredits?.removingExpired(at: now)
+        #endif
     }
 
     /// "1 expires in 5h" within a day, "1 expires Fri 9 AM" within the week,
