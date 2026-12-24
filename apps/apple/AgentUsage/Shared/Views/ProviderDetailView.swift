@@ -124,7 +124,8 @@ struct ProviderDetailView: View {
                     ProviderValueRow(
                         name: "Limit resets",
                         value: "\(credits.availableCount) available",
-                        note: resetCreditsNote(credits, now: now)
+                        note: resetCreditsNote(credits, now: now),
+                        detail: Self.resetPaceNote(credits, in: viewModel, now: now)
                     )
                     .help(credits.tooltipText(now: now) ?? "")
                 }
@@ -139,13 +140,20 @@ struct ProviderDetailView: View {
             } header: {
                 Text("Limits")
             } footer: {
+                #if os(macOS)
                 if !usage.windows.isEmpty {
-                    #if os(macOS)
                     Text("The bar is what you have used. The lighter region is how far through the window you are.")
-                    #else
-                    Text("The bar shows usage. The marker shows how much time has elapsed.")
-                    #endif
                 }
+                #else
+                VStack(alignment: .leading, spacing: 6) {
+                    if !usage.windows.isEmpty {
+                        Text("The bar shows usage. The marker shows how much time has elapsed.")
+                    }
+                    if provider == .claude, let note = Self.bankedResetsUpdateNote(in: viewModel) {
+                        Text(note)
+                    }
+                }
+                #endif
             }
         }
     }
@@ -163,6 +171,25 @@ struct ProviderDetailView: View {
         else { return nil }
         return shared.removingExpired(at: now)
         #endif
+    }
+
+    #if os(iOS)
+    /// Said while every Mac sharing usage may be too old to share banked resets in full. iPhone
+    /// can't tell whether there are any; one up-to-date Mac silences it.
+    static func bankedResetsUpdateNote(in viewModel: UsageViewModel) -> String? {
+        let ledgers = viewModel.deviceLedgers
+        guard ledgers.contains(where: { viewModel.featuresNeedingUpdate(on: $0).contains(.bankedResets) }),
+              !ledgers.contains(where: { $0.supports(.bankedResets) })
+        else { return nil }
+        return "Banked limit resets may be missing or incomplete. Update \(Constants.appDisplayName) on your Mac to see them in full."
+    }
+    #endif
+
+    /// Said about the expiry that `resetCreditsNote` names, so nil when a reset that does not
+    /// refill the weekly limit expires sooner.
+    static func resetPaceNote(_ credits: RateLimitResetCredits, in viewModel: UsageViewModel, now: Date) -> String? {
+        guard credits.weeklyExpirations.first == credits.soonestExpiration else { return nil }
+        return viewModel.claudeResetPaceNote(for: credits, now: now)
     }
 
     /// "1 expires in 5h" within a day, "1 expires Fri 9 AM" within the week,
@@ -298,6 +325,8 @@ struct ProviderValueRow: View {
     let value: String
     var note: String?
     var noteSymbol = "clock"
+    /// A sentence below the note.
+    var detail: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -314,6 +343,12 @@ struct ProviderValueRow: View {
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            }
+            if let detail {
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .accessibilityElement(children: .combine)

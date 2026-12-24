@@ -397,7 +397,7 @@ struct SpendView: View {
             return one
                 ? "\(mac.deviceName) may need the latest \(app) to share its year in review."
                 : "\(macs.count) Macs may need the latest \(app) to share their year in review."
-        case .newerProviders:
+        case .newerProviders, .bankedResets:
             return nil
         }
     }

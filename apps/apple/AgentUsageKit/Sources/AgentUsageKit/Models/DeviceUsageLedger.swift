@@ -22,14 +22,17 @@ public enum ContinuityFeature: CaseIterable, Sendable {
     case spend
     case yearInReview
     case newerProviders
+    /// Claude's banked limit resets, and which limits each one refills.
+    case bankedResets
 
     /// The level this build publishes.
-    public static let currentLevel = 1
+    public static let currentLevel = 2
 
     /// The lowest publishing level that carries everything the feature shows.
     public var requiredLevel: Int {
         switch self {
         case .spend, .yearInReview, .newerProviders: 1
+        case .bankedResets: 2
         }
     }
 

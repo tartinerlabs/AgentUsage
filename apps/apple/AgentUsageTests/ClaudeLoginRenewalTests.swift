@@ -334,7 +334,8 @@ struct ClaudeLoginRenewalTests {
     private func answer(resetsLeft: Int = 1) -> String {
         let endsAt = ISO8601DateFormatter().string(from: expiry)
         return """
-        {"grants":[{"label":"One full limit reset","resets_total":1,"resets_left":\(resetsLeft),"ends_at":"\(endsAt)","paused":false},\
+        {"grants":[{"label":"One full limit reset","resets_total":1,"resets_left":\(resetsLeft),"ends_at":"\(endsAt)","paused":false,\
+        "clears":["five_hour","seven_day"]},\
         {"label":"One Fable reset","resets_total":1,"resets_left":0,"ends_at":"\(endsAt)","paused":false}],"cooldown_until":null}
         """
     }
@@ -350,6 +351,7 @@ struct ClaudeLoginRenewalTests {
         #expect(await service.findResets() == false)
         #expect(await service.findResets(now: hoursFromNow(0.1)))
         #expect(service.bankedResets?.expirations == [expiry], "the used one is left out")
+        #expect(service.bankedResets?.weeklyExpirations == [expiry])
 
         #expect(await service.findResets(now: hoursFromNow(2)) == false, "not due")
         #expect(await service.findResets(userAsked: true, now: hoursFromNow(2)), "asked for")
@@ -550,6 +552,46 @@ struct ClaudeLoginRenewalTests {
         await viewModel.findClaudeResets(userAsked: true)
         #expect(viewModel.claudeCodeResets?.expirations == [expiry])
         #expect(await shared() == viewModel.claudeCodeResets)
+    }
+
+    // MARK: - Pace under the expiry date
+
+    /// Four of seven days in, with a reset that expires a day later.
+    private func paceNote(
+        used: Double,
+        daysToWeeklyReset: Double = 3,
+        weeklyExpiriesInDays: [Double] = [1],
+        cooldownInDays: Double? = nil,
+        lockedReason: String? = nil
+    ) -> String? {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func days(_ days: Double) -> Date { now.addingTimeInterval(days * 86_400) }
+        let weekly = UsageWindow(utilization: used, resetsAt: days(daysToWeeklyReset), windowType: .opus).with(lockedReason: lockedReason)
+        let credits = RateLimitResetCredits(
+            availableCount: 2,
+            expirations: ([0.5] + weeklyExpiriesInDays).map(days),
+            weeklyExpirations: weeklyExpiriesInDays.map(days),
+            cooldownUntil: cooldownInDays.map(days)
+        )
+        return credits.paceNote(weekly: weekly, at: now)
+    }
+
+    @Test func expiringResetSaysHowMuchWillBeUsedByThen() {
+        #expect(paceNote(used: 40) == "At this pace, you’ll have used about 50% when this expires.")
+        #expect(paceNote(used: 40, weeklyExpiriesInDays: [1, 2]) == paceNote(used: 40), "the first that refills the weekly limit")
+        #expect(paceNote(used: 84) == "At this pace, you’ll run out before this expires. You can use it then.")
+        #expect(paceNote(used: 84, cooldownInDays: 0.9) == "At this pace, you’ll run out before this expires.")
+        #expect(paceNote(used: 84, cooldownInDays: 0.1) == paceNote(used: 84), "usable again by then")
+    }
+
+    @Test func expiringResetMakesNoClaimItCannotSupport() {
+        #expect(paceNote(used: 40, weeklyExpiriesInDays: []) == nil, "not known to refill the weekly limit")
+        #expect(paceNote(used: 40, weeklyExpiriesInDays: [3]) == nil, "the limit renews by itself first")
+        #expect(paceNote(used: 100) == nil)
+        #expect(paceNote(used: 40, lockedReason: "locked") == nil)
+        #expect(paceNote(used: 0) == nil)
+        #expect(paceNote(used: 10, daysToWeeklyReset: 6) == nil, "too early to estimate")
+        #expect(paceNote(used: 40, daysToWeeklyReset: -1, weeklyExpiriesInDays: [-2]) == nil, "waiting for new limits")
     }
 
     /// Without the script, nothing notices that a reset was used.
