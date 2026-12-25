@@ -227,3 +227,32 @@ private extension View {
             .accessibilityHint(copy.hint)
     }
 }
+
+/// The first provider's windows as the Large widget's full-width rows, so a
+/// placeholder lines up with its header the way the Large widget does.
+private struct WidgetSampleRows: View {
+    let entry: WidgetEntry
+
+    var body: some View {
+        if let glance = entry.glanceWindows.first {
+            let others = entry.liveWindows(for: glance.provider)
+                .filter { $0.windowID != glance.window.windowID }
+            let shown = Array(([glance.window] + others).prefix(3))
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(shown.enumerated()), id: \.element.windowID) { index, usage in
+                    WidgetUsageRow(
+                        provider: index == 0 ? glance.provider : nil,
+                        usage: usage,
+                        pace: entry.pace(
+                            for: usage,
+                            provider: glance.provider,
+                            fetchedAt: glance.fetchedAt,
+                            shown: shown
+                        ),
+                        now: entry.date
+                    )
+                }
+            }
+        }
+    }
+}

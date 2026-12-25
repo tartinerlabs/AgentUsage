@@ -626,57 +626,6 @@ struct LiveActivityManagerTests {
         #expect(manager.activeSelection == nil)
     }
 
-    @Test func proRefundImmediatelyEndsLiveActivities() async throws {
-        let client = FakeLiveActivityClient()
-        let manager = LiveActivityManager(client: client, now: { referenceDate }, defaults: TestUserDefaults().defaults)
-        let selection = UsageActivitySelection(provider: .codex, windowID: "codex-weekly")
-        await manager.activate(
-            selection: selection,
-            from: [makeSnapshot(provider: .codex, windowID: selection.windowID)]
-        )
-        let activity = try #require(client.requestedActivities.first)
-        let widgetSuiteName = "AgentUsageTests.widget.\(#function)"
-        UserDefaults(suiteName: widgetSuiteName)?.removePersistentDomain(forName: widgetSuiteName)
-        let widgetStorage = WidgetDataStorage(suiteName: widgetSuiteName)
-        widgetStorage.setProUnlocked(true)
-        let viewModel = UsageViewModel(
-            liveActivityManager: manager,
-            widgetStorage: widgetStorage,
-            defaults: TestUserDefaults().defaults
-        )
-        #expect(viewModel.isProUnlocked)
-
-        await viewModel.setProUnlocked(false)
-
-        #expect(!viewModel.isProUnlocked)
-        #expect(activity.endCount == 1)
-        #expect(!manager.isRunning)
-    }
-
-    @Test func lockedAppEndsAnActivityRestoredAtLaunch() async throws {
-        let client = FakeLiveActivityClient()
-        let manager = LiveActivityManager(client: client, now: { referenceDate }, defaults: TestUserDefaults().defaults)
-        let selection = UsageActivitySelection(provider: .claude, windowID: "session")
-        await manager.activate(
-            selection: selection,
-            from: [makeSnapshot(provider: .claude, windowID: selection.windowID)]
-        )
-        let activity = try #require(client.requestedActivities.first)
-        let widgetSuiteName = "AgentUsageTests.widget.\(#function)"
-        UserDefaults(suiteName: widgetSuiteName)?.removePersistentDomain(forName: widgetSuiteName)
-        let viewModel = UsageViewModel(
-            liveActivityManager: manager,
-            widgetStorage: WidgetDataStorage(suiteName: widgetSuiteName),
-            defaults: TestUserDefaults().defaults
-        )
-        #expect(!viewModel.isProUnlocked)
-
-        await viewModel.handleScenePhase(.active)
-
-        #expect(activity.endCount == 1)
-        #expect(!manager.isRunning)
-    }
-
     @Test func pinMenuOffersOnlyWindowsThatHaveNotReset() {
         let live = makeSnapshot(provider: .claude, windowID: "session")
         let expired = makeSnapshot(

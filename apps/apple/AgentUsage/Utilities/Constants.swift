@@ -41,7 +41,7 @@ nonisolated enum Constants {
             // + "and Antigravity to Google. " // Restore with Antigravity (see DependencyContainer).
             + "\(appDisplayName) is not affiliated with or endorsed by any of them."
 
-    /// Privacy policy, linked from iOS Settings, the Pro paywall and the Mac About
+    /// Privacy policy, linked from iOS Settings and the Mac About
     /// panel (Guideline 5.1.1(i)). Must match the Privacy Policy URL in App Store Connect.
     static let privacyPolicyURL = URL(string: "https://agent-usage-web.vercel.app/privacy")!
 

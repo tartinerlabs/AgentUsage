@@ -14,20 +14,8 @@ struct LockScreenWidgetView: View {
     @Environment(\.widgetRenderingMode) private var renderingMode
     let entry: WidgetEntry
 
-    /// Locked with the user's own usage: "Pro" takes the figure's place. Read
-    /// from the entry, because this view builds the content it wraps.
-    private var hidesUsageFigures: Bool {
-        entry.isLocked && !entry.isSample
-    }
-
     var body: some View {
-        if entry.isLocked, !entry.isSample, family != .accessoryInline,
-           let usage = entry.selectedWindow {
-            // Inline is one line of text, so it keeps the lock sentence.
-            WidgetLockedPreview { content(for: usage, pace: entry.selectedPace(for: usage)) }
-        } else if entry.isLocked {
-            WidgetLockedAccessoryView()
-        } else if let usage = entry.selectedWindow {
+        if let usage = entry.selectedWindow {
             accessible(content(for: usage, pace: entry.selectedPace(for: usage)), usage: usage)
         } else {
             // WidgetNoDataView switches on the same family, so each accessory
@@ -75,15 +63,13 @@ struct LockScreenWidgetView: View {
             EmptyView()
         } currentValueLabel: {
             VStack(spacing: 0) {
-                if pace.kind != .lasts, !hidesUsageFigures {
+                if pace.kind != .lasts {
                     Image(systemName: pace.symbol)
                         .font(.caption2)
                         .imageScale(.small)
                 }
                 Group {
-                    if hidesUsageFigures {
-                        Text("Pro")
-                    } else if atLimit {
+                    if atLimit {
                         Text(Self.shortClock(for: usage.resetsAt, now: entry.date))
                     } else {
                         Text("\(usage.percentUsed)%")
@@ -140,18 +126,12 @@ struct LockScreenWidgetView: View {
                 .tint(pace.barTint)
                 .widgetAccentable()
 
-                if hidesUsageFigures {
-                    Label("Pro", systemImage: "lock.fill")
-                        .font(.headline)
-                        .fixedSize()
-                } else {
-                    Text("\(usage.percentUsed)%")
-                        .font(.headline)
-                        .fontDesign(.rounded)
-                        .fontWeight(.bold)
-                        .monospacedDigit()
-                        .fixedSize()
-                }
+                Text("\(usage.percentUsed)%")
+                    .font(.headline)
+                    .fontDesign(.rounded)
+                    .fontWeight(.bold)
+                    .monospacedDigit()
+                    .fixedSize()
             }
             .opacity(valueOpacity(pace))
 
@@ -163,7 +143,6 @@ struct LockScreenWidgetView: View {
             .font(.caption)
             .fontWeight(.medium)
             .lineLimit(1)
-            .usageFigure()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

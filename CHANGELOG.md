@@ -20,8 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Show lifetime Pro access in Settings on iPhone and iPad and group restore and refund options under Purchase Details
-- Use Walnut for the Pro invitation and paywall on iPhone and iPad, with widget previews and the one-time price on the upgrade button
+- Make everything on iPhone and iPad free: Home Screen and Lock Screen widgets, pinning to the Lock Screen, Pin at Limit and usage from every Mac. Agent Usage Pro is no longer sold in the app
 - Use green for limits on track, orange for limits projected to run out early, red for reached limits and grey for stale usage across Mac, iPhone and iPad
 - Show every limit in the Mac menu bar popover without opening anything, each with its pace and reset time, and use the same rows in the Mac window and on iPhone and iPad. Your plan and today's API cost are beside them, and each screen says how old the limits are
 - Show banked limit resets in a blue box above each provider's limits, with every expiry, instead of in small grey text, in the Mac menu bar popover, the Mac window and on iPhone and iPad
@@ -36,7 +35,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Explain on the Mac why Claude limits pause when only the Claude desktop app is in use, with a button to copy the command that resumes them
-- Unlock Pro immediately after a verified purchase without requiring Restore Purchases
 - Warn that a limit runs out early as soon as half of it is used, instead of showing "Too early to estimate" for the first quarter of the window
 - Send usage alerts again after a limit resets, including levels it had already passed before the reset or before a banked reset was used, and for limits that a provider only reports once you use them
 - Stop repeating a usage alert when a provider moves a limit's reset time

@@ -16,8 +16,6 @@ struct ProviderDetailView: View {
 
     @Environment(UsageViewModel.self) private var viewModel
     #if os(iOS)
-    @Environment(ProStore.self) private var proStore
-    @Environment(\.presentProPaywall) private var presentProPaywall
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
 
@@ -41,8 +39,6 @@ struct ProviderDetailView: View {
                         manager: viewModel.liveActivityManager,
                         snapshots: usage.map { [$0] } ?? [],
                         now: context.date,
-                        isProUnlocked: proStore.isUnlocked,
-                        onUnlock: { presentProPaywall(.pinMenu) },
                         listsWindowsDirectly: true
                     )
                 }
@@ -512,8 +508,6 @@ private func providerDetailPreviewModel() -> UsageViewModel {
         .environment(providerDetailPreviewModel())
     #if os(macOS)
         .frame(width: 520, height: 820)
-    #else
-        .environment(ProStore())
     #endif
 }
 
@@ -522,8 +516,6 @@ private func providerDetailPreviewModel() -> UsageViewModel {
         .environment(providerDetailPreviewModel())
     #if os(macOS)
         .frame(width: 520, height: 640)
-    #else
-        .environment(ProStore())
     #endif
 }
 
@@ -532,8 +524,6 @@ private func providerDetailPreviewModel() -> UsageViewModel {
         .environment(providerDetailPreviewModel())
     #if os(macOS)
         .frame(width: 520, height: 560)
-    #else
-        .environment(ProStore())
     #endif
 }
 
@@ -542,8 +532,6 @@ private func providerDetailPreviewModel() -> UsageViewModel {
         .environment(providerDetailPreviewModel())
     #if os(macOS)
         .frame(width: 520, height: 560)
-    #else
-        .environment(ProStore())
     #endif
 }
 #endif

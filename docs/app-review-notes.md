@@ -42,6 +42,14 @@ Compliance: we intend Agent Usage to meet the App Review Guidelines in full. The
 Privacy policy: right-click the menu bar icon and choose About Agent Usage.
 ```
 
+## Next iOS version: Agent Usage Pro removed (draft, not in App Store Connect)
+
+For the first iOS version without the in-app purchase, delete the paragraphs about Agent Usage Pro, the purchase screen and locked widgets from the iOS notes above, end the "Privacy policy" line after "Settings > About", and add this block. Do the same with the Pro lines in the 5.2.2 draft below.
+
+```
+In-app purchase removed: this version makes everything that Agent Usage Pro (com.tartinerlabs.AgentUsage.pro.lifetime) unlocked free for everyone: Home Screen and Lock Screen widgets, Live Activities, Pin at Limit and usage from other Macs. The app no longer sells or checks for the purchase, so there is no purchase screen and nothing to restore. We will remove the product from sale once this version is available.
+```
+
 ## Next macOS version: "Keep Claude Limits Updated" (draft, not in App Store Connect)
 
 Add this block to the macOS notes for the first version that ships the setting. We disclose it in full and offer to change or remove it. In the same edit, change "never changes the data it reads" in the notes above and the "It never refreshes tokens" line in the 5.2.2 draft below: the app still never does either itself, but with this setting on it runs the user's script, which has Claude Code renew its own login.

@@ -32,16 +32,13 @@ enum WidgetTimelineLoader {
 
     /// Cached usage, or in the widget gallery (`isPreview`) with nothing cached,
     /// a fabricated Claude sample so the gallery doesn't show "No usage data".
-    /// Without Pro the gallery always shows the sample, so real usage never
-    /// shows unblurred. Never used for a placed widget's timeline.
+    /// Never used for a placed widget's timeline.
     static func previewSnapshots(
         isPreview: Bool,
         cached: [ProviderUsageSnapshot] = WidgetDataManager.load(),
-        isLocked: Bool = isLocked,
         now: Date = .now
     ) -> [ProviderUsageSnapshot] {
-        guard isPreview else { return cached }
-        guard isLocked || cached.isEmpty else { return cached }
+        guard isPreview, cached.isEmpty else { return cached }
         return [gallerySample(now: now)]
     }
 
@@ -65,51 +62,16 @@ enum WidgetTimelineLoader {
         )
     }
 
-    /// Only the app writes the flag, after StoreKit confirms the purchase, and
-    /// reloads every timeline when it changes.
-    static var isLocked: Bool {
-        !WidgetDataStorage.shared.isProUnlocked
-    }
-
-    /// The user's own usage, blurred by the views, or the labelled gallery
-    /// sample while there is no live window to show.
-    static func lockedEntry(
-        snapshots: [ProviderUsageSnapshot],
-        selection: UsageActivitySelection?,
-        now: Date = .now
-    ) -> WidgetEntry {
-        let entry = WidgetEntry(date: now, snapshots: snapshots, selection: selection, isLocked: true)
-        if entry.selectedWindow != nil { return entry }
-        // The configured window is ignored because the sample only has Claude.
-        return WidgetEntry(date: now, snapshots: [gallerySample(now: now)], isLocked: true, isSample: true)
-    }
-
-    static func lockedTimeline(
-        snapshots: [ProviderUsageSnapshot],
-        selection: UsageActivitySelection?,
-        now: Date = .now
-    ) -> Timeline<WidgetEntry> {
-        let entry = lockedEntry(snapshots: snapshots, selection: selection, now: now)
-        guard entry.isSample else {
-            return timeline(snapshots: snapshots, selection: selection, from: now, isLocked: true)
-        }
-        // The app reloads when usage arrives or on purchase; the daily reload
-        // is only a safety net.
-        return Timeline(entries: [entry], policy: .after(now.addingTimeInterval(24 * 60 * 60)))
-    }
-
     static func timeline(
         snapshots: [ProviderUsageSnapshot],
         selection: UsageActivitySelection?,
-        from now: Date = .now,
-        isLocked: Bool = false
+        from now: Date = .now
     ) -> Timeline<WidgetEntry> {
         let entries = entryDates(snapshots: snapshots, from: now).map { date in
             WidgetEntry(
                 date: date,
                 snapshots: snapshots,
-                selection: selection,
-                isLocked: isLocked
+                selection: selection
             )
         }
         return Timeline(
@@ -178,14 +140,7 @@ struct HomeScreenTimelineProvider: AppIntentTimelineProvider {
     }
 
     func snapshot(for configuration: ConfigurationAppIntent, in context: Context) async -> WidgetEntry {
-        // The gallery keeps its unlabelled sample, so people see what Pro shows.
-        if !context.isPreview, WidgetTimelineLoader.isLocked {
-            return WidgetTimelineLoader.lockedEntry(
-                snapshots: WidgetDataManager.load(),
-                selection: configuration.selection
-            )
-        }
-        return WidgetEntry(
+        WidgetEntry(
             date: .now,
             snapshots: WidgetTimelineLoader.previewSnapshots(isPreview: context.isPreview),
             selection: configuration.selection
@@ -194,12 +149,6 @@ struct HomeScreenTimelineProvider: AppIntentTimelineProvider {
 
     func timeline(for configuration: ConfigurationAppIntent, in context: Context) async -> Timeline<WidgetEntry> {
         let snapshots = await WidgetTimelineLoader.currentSnapshots()
-        if WidgetTimelineLoader.isLocked {
-            return WidgetTimelineLoader.lockedTimeline(
-                snapshots: snapshots,
-                selection: configuration.selection
-            )
-        }
         return WidgetTimelineLoader.timeline(
             snapshots: snapshots,
             selection: configuration.selection
@@ -213,14 +162,7 @@ struct LockScreenTimelineProvider: AppIntentTimelineProvider {
     }
 
     func snapshot(for configuration: ConfigurationAppIntent, in context: Context) async -> WidgetEntry {
-        // The gallery keeps its unlabelled sample, so people see what Pro shows.
-        if !context.isPreview, WidgetTimelineLoader.isLocked {
-            return WidgetTimelineLoader.lockedEntry(
-                snapshots: WidgetDataManager.load(),
-                selection: configuration.selection
-            )
-        }
-        return WidgetEntry(
+        WidgetEntry(
             date: .now,
             snapshots: WidgetTimelineLoader.previewSnapshots(isPreview: context.isPreview),
             selection: configuration.selection
@@ -229,12 +171,6 @@ struct LockScreenTimelineProvider: AppIntentTimelineProvider {
 
     func timeline(for configuration: ConfigurationAppIntent, in context: Context) async -> Timeline<WidgetEntry> {
         let snapshots = await WidgetTimelineLoader.currentSnapshots()
-        if WidgetTimelineLoader.isLocked {
-            return WidgetTimelineLoader.lockedTimeline(
-                snapshots: snapshots,
-                selection: configuration.selection
-            )
-        }
         return WidgetTimelineLoader.timeline(
             snapshots: snapshots,
             selection: configuration.selection

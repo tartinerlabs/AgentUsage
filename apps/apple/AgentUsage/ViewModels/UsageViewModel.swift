@@ -365,10 +365,6 @@ final class UsageViewModel {
         }
     }
 
-    /// AgentUsage Pro, which gates Live Activity pinning. `ProStore` owns the
-    /// purchase and reports changes through `setProUnlocked(_:)`.
-    private(set) var isProUnlocked: Bool
-
     private var isSceneActive = false
     #endif
 
@@ -766,7 +762,6 @@ final class UsageViewModel {
         self.widgetStorage = widgetStorage
         self.showExtraUsageIndicators = defaults.object(forKey: "showExtraUsageIndicators") as? Bool ?? true
         self.autoPinLiveActivityAtLimit = defaults.bool(forKey: "autoPinLiveActivityAtLimit")
-        self.isProUnlocked = widgetStorage.isProUnlocked
         self.appConnectionRevoked = defaults.bool(forKey: Constants.continuitySyncRevokedKey)
         self.wantsNotifications = defaults.bool(forKey: "notificationsEnabled")
         self.notificationSettings = .load(defaults: defaults)
@@ -1106,27 +1101,7 @@ final class UsageViewModel {
         await reconcileLiveActivity()
     }
 
-    /// A refund ends every Live Activity at once. Pin at Limit keeps its stored
-    /// preference, so it resumes after a later purchase.
-    func setProUnlocked(_ unlocked: Bool) async {
-        guard unlocked != isProUnlocked else { return }
-        isProUnlocked = unlocked
-        if unlocked {
-            liveActivityManager.clearDismissals()
-            await reconcileLiveActivity()
-        } else {
-            await liveActivityManager.stop()
-        }
-    }
-
     private func reconcileLiveActivity() async {
-        guard isProUnlocked else {
-            // An activity restored at launch can outlive a refund.
-            if liveActivityManager.isRunning {
-                await liveActivityManager.stop()
-            }
-            return
-        }
         await liveActivityManager.reconcile(
             from: availableProviderSnapshots,
             autoPinAtLimit: autoPinLiveActivityAtLimit,
@@ -1448,29 +1423,7 @@ extension UsageViewModel {
             #endif
             macs.append(UsageSourceOption(selection: .mac(id: ledger.deviceID), title: ledger.deviceName))
         }
-        return ([UsageSourceOption(selection: .allMacs, title: "All Macs")] + macs).map { option in
-            var option = option
-            option.isLocked = isUsageSourceLocked(option.selection)
-            return option
-        }
-    }
-
-    /// On iPhone and iPad without Pro, only the main Mac's usage is shown;
-    /// other Macs and All Macs need Pro. The Mac app shows every Mac for free.
-    func isUsageSourceLocked(_ selection: UsageSourceSelection) -> Bool {
-        guard let mainDeviceID = freeTierDeviceID else { return false }
-        return selection != .mac(id: mainDeviceID)
-    }
-
-    /// The one Mac shown without Pro, or nil when nothing is locked: on macOS,
-    /// with Pro, or before any Mac has published.
-    private var freeTierDeviceID: String? {
-        #if os(iOS)
-        guard !isProUnlocked else { return nil }
-        return DeviceUsageMerge.mainDeviceID(from: deviceLedgers)
-        #else
-        return nil
-        #endif
+        return [UsageSourceOption(selection: .allMacs, title: "All Macs")] + macs
     }
 
     /// Macs that can be removed from here, newest first. On macOS this Mac is
@@ -1548,10 +1501,8 @@ extension UsageViewModel {
         deviceLedgers.contains { !featuresNeedingUpdate(on: $0).isEmpty }
     }
 
-    /// The stored choice, or All Macs when that Mac no longer publishes. On
-    /// iPhone and iPad without Pro it is always the main Mac.
+    /// The stored choice, or All Macs when that Mac no longer publishes.
     var effectiveUsageSource: UsageSourceSelection {
-        if let mainDeviceID = freeTierDeviceID { return .mac(id: mainDeviceID) }
         guard case .mac(let id) = usageSource else { return .allMacs }
         #if os(macOS)
         if id == localDeviceID { return usageSource }

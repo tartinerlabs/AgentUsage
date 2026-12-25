@@ -34,17 +34,6 @@ struct AgentUsageWidgetsEntryView: View {
     var entry: HomeScreenTimelineProvider.Entry
 
     var body: some View {
-        if entry.isLocked, entry.isSample {
-            WidgetLockedHomeView(entry: entry)
-        } else if entry.isLocked {
-            WidgetLockedPreview { unlocked }
-        } else {
-            unlocked
-        }
-    }
-
-    @ViewBuilder
-    private var unlocked: some View {
         switch family {
         case .systemSmall:
             SmallWidgetView(entry: entry)

@@ -211,19 +211,6 @@ struct WidgetDataStorageTests {
         #expect(!fixture.storage.isConnectionRevoked)
     }
 
-    @Test func proUnlockedFlagDefaultsToLockedAndRoundTrips() throws {
-        let fixture = try StorageFixture()
-        defer { fixture.clear() }
-        #expect(!fixture.storage.isProUnlocked)
-
-        fixture.storage.setProUnlocked(true)
-        #expect(fixture.storage.isProUnlocked)
-        #expect(fixture.defaults.bool(forKey: WidgetDataStorage.proUnlockedKey))
-
-        fixture.storage.setProUnlocked(false)
-        #expect(!fixture.storage.isProUnlocked)
-    }
-
     private static func claudeSnapshot(sessionUtilization: Double = 20) -> UsageSnapshot {
         let now = Date()
         return UsageSnapshot(
