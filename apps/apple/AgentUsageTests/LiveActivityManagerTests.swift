@@ -612,7 +612,7 @@ struct LiveActivityManagerTests {
         let activity = try #require(client.requestedActivities.first)
         let testDefaults = TestUserDefaults()
         let widgetSuiteName = "AgentUsageTests.widget.\(#function)"
-        defer { UserDefaults(suiteName: widgetSuiteName)?.removePersistentDomain(forName: widgetSuiteName) }
+        UserDefaults(suiteName: widgetSuiteName)?.removePersistentDomain(forName: widgetSuiteName)
         let viewModel = UsageViewModel(
             liveActivityManager: manager,
             widgetStorage: WidgetDataStorage(suiteName: widgetSuiteName),
@@ -636,7 +636,7 @@ struct LiveActivityManagerTests {
         )
         let activity = try #require(client.requestedActivities.first)
         let widgetSuiteName = "AgentUsageTests.widget.\(#function)"
-        defer { UserDefaults(suiteName: widgetSuiteName)?.removePersistentDomain(forName: widgetSuiteName) }
+        UserDefaults(suiteName: widgetSuiteName)?.removePersistentDomain(forName: widgetSuiteName)
         let widgetStorage = WidgetDataStorage(suiteName: widgetSuiteName)
         widgetStorage.setProUnlocked(true)
         let viewModel = UsageViewModel(
@@ -663,7 +663,7 @@ struct LiveActivityManagerTests {
         )
         let activity = try #require(client.requestedActivities.first)
         let widgetSuiteName = "AgentUsageTests.widget.\(#function)"
-        defer { UserDefaults(suiteName: widgetSuiteName)?.removePersistentDomain(forName: widgetSuiteName) }
+        UserDefaults(suiteName: widgetSuiteName)?.removePersistentDomain(forName: widgetSuiteName)
         let viewModel = UsageViewModel(
             liveActivityManager: manager,
             widgetStorage: WidgetDataStorage(suiteName: widgetSuiteName),

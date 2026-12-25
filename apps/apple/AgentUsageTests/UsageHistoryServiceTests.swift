@@ -12,9 +12,7 @@ import Testing
 @Suite("UsageHistoryService", .serialized)
 struct UsageHistoryServiceTests {
     @Test func recordsSnapshotsToSwiftDataAndKeepsDailyPeaks() async throws {
-        let suiteName = "UsageHistoryServiceTests-\(#function)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = TestUserDefaults().defaults
         let service = try makeService(defaults: defaults)
 
         await service.record(snapshot: snapshot(session: 20, opus: 30, sonnet: 10, fable: 5))
@@ -31,9 +29,7 @@ struct UsageHistoryServiceTests {
     }
 
     @Test func recordsWindowsForEveryProvider() async throws {
-        let suiteName = "UsageHistoryServiceTests-\(#function)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = TestUserDefaults().defaults
         let service = try makeService(defaults: defaults)
 
         await service.record(snapshot: snapshot(session: 20, opus: 30, sonnet: nil, fable: nil))
@@ -74,9 +70,7 @@ struct UsageHistoryServiceTests {
     }
 
     @Test func migratesLegacyUserDefaultsHistoryToProviderPeaks() async throws {
-        let suiteName = "UsageHistoryServiceTests-\(#function)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = TestUserDefaults().defaults
 
         let yesterday = Calendar.current.startOfDay(for: Date().addingTimeInterval(-86_400))
         let legacyRecord = DailyUsageRecord(
@@ -106,9 +100,7 @@ struct UsageHistoryServiceTests {
     /// V2 shipped the provider-neutral table but kept writing Claude history to
     /// the legacy one, so the V3 pass has to pick those rows up.
     @Test func remigratesLegacyEntitiesRecordedAfterTheV2Migration() async throws {
-        let suiteName = "UsageHistoryServiceTests-\(#function)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = TestUserDefaults().defaults
         defaults.set(true, forKey: "didMigrateProviderWindowHistoryV2")
 
         let container = try makeContainer()

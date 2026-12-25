@@ -2502,7 +2502,7 @@ struct UsageViewModelMobileContinuityTests {
 
     @Test @MainActor func disconnectMirrorsRevokedFlagIntoWidgetStorage() async {
         let suiteName = "AgentUsageTests.widget.\(#function)"
-        defer { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
+        UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
         let widgetStorage = WidgetDataStorage(suiteName: suiteName)
         let viewModel = Self.makeViewModel(
             syncService: MockUsageSyncService(),
@@ -2519,7 +2519,7 @@ struct UsageViewModelMobileContinuityTests {
 
     @Test @MainActor func launchMirrorsStoredRevokedFlagIntoWidgetStorage() {
         let suiteName = "AgentUsageTests.widget.\(#function)"
-        defer { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
+        UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
         let widgetStorage = WidgetDataStorage(suiteName: suiteName)
         let testDefaults = TestUserDefaults()
         testDefaults.defaults.set(true, forKey: Constants.continuitySyncRevokedKey)
