@@ -12,7 +12,7 @@ import Testing
 @Suite("UsageHistoryService", .serialized)
 struct UsageHistoryServiceTests {
     @Test func recordsSnapshotsToSwiftDataAndKeepsDailyPeaks() async throws {
-        let suiteName = "UsageHistoryServiceTests-\(UUID().uuidString)"
+        let suiteName = "UsageHistoryServiceTests-\(#function)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let service = try makeService(defaults: defaults)
@@ -31,7 +31,7 @@ struct UsageHistoryServiceTests {
     }
 
     @Test func recordsWindowsForEveryProvider() async throws {
-        let suiteName = "UsageHistoryServiceTests-\(UUID().uuidString)"
+        let suiteName = "UsageHistoryServiceTests-\(#function)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let service = try makeService(defaults: defaults)
@@ -74,7 +74,7 @@ struct UsageHistoryServiceTests {
     }
 
     @Test func migratesLegacyUserDefaultsHistoryToProviderPeaks() async throws {
-        let suiteName = "UsageHistoryServiceTests-\(UUID().uuidString)"
+        let suiteName = "UsageHistoryServiceTests-\(#function)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
@@ -106,7 +106,7 @@ struct UsageHistoryServiceTests {
     /// V2 shipped the provider-neutral table but kept writing Claude history to
     /// the legacy one, so the V3 pass has to pick those rows up.
     @Test func remigratesLegacyEntitiesRecordedAfterTheV2Migration() async throws {
-        let suiteName = "UsageHistoryServiceTests-\(UUID().uuidString)"
+        let suiteName = "UsageHistoryServiceTests-\(#function)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         defaults.set(true, forKey: "didMigrateProviderWindowHistoryV2")

@@ -242,8 +242,8 @@ private struct StorageFixture {
     let defaults: UserDefaults
     let storage: WidgetDataStorage
 
-    init() throws {
-        suiteName = "WidgetDataStorageTests.\(UUID().uuidString)"
+    init(test: String = #function) throws {
+        suiteName = "WidgetDataStorageTests.\(test)"
         defaults = try #require(UserDefaults(suiteName: suiteName))
         defaults.removePersistentDomain(forName: suiteName)
         storage = WidgetDataStorage(suiteName: suiteName)
