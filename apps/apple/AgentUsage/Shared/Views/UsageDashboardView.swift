@@ -68,7 +68,8 @@ struct UsageDashboardView: View {
     // MARK: - Overview
 
     /// A grouped form on every platform: the headline, then each provider's plan, limits, cost
-    /// and banked resets. How old they are is under the title.
+    /// and banked resets. The Mac says how old they are under the title; on iOS the sync
+    /// accessory does, or the last line where there is no accessory.
     private func overview(_ snapshots: [ProviderUsageSnapshot], now: Date) -> some View {
         Form {
             #if os(iOS)
@@ -109,7 +110,7 @@ struct UsageDashboardView: View {
             }
 
             #if os(iOS)
-            if !Self.hasSubtitle, let age = viewModel.limitsAge(now: now) {
+            if !showsSyncAccessory, let age = viewModel.limitsAge(now: now) {
                 Section {} footer: { Text("From your Mac, \(age)") }
             }
             if let newerProvidersNote {
@@ -119,8 +120,9 @@ struct UsageDashboardView: View {
         }
         .formStyle(.grouped)
         .readableFormWidth()
-        .modifier(LimitsAgeSubtitle(age: viewModel.limitsAge(now: now)))
-        #if os(iOS)
+        #if os(macOS)
+        .navigationSubtitle(viewModel.limitsAge(now: now).map { "Updated \($0)" } ?? "")
+        #else
         .refreshable { await viewModel.refresh(force: true) }
         #endif
     }
@@ -153,11 +155,6 @@ struct UsageDashboardView: View {
     private static let rowLayout = UsageRowView.Layout.oneLine
     #else
     private static let rowLayout = UsageRowView.Layout.stacked
-
-    /// iOS 26 puts how old the limits are under the title; earlier versions put it last.
-    private static var hasSubtitle: Bool {
-        if #available(iOS 26, *) { true } else { false }
-    }
     #endif
 
     @ViewBuilder
@@ -272,7 +269,7 @@ struct UsageDashboardView: View {
     // MARK: - Offline banner (before iOS 26)
 
     #if os(iOS)
-    /// On iOS 26 the tab-bar sync accessory appears when offline, on every tab.
+    /// On iOS 26 the tab-bar sync accessory already says offline, on every tab.
     /// Regular width uses the sidebar, which has no accessory, so it keeps the banner.
     private var showsOfflineBanner: Bool {
         viewModel.isOffline && !showsSyncAccessory
@@ -418,23 +415,6 @@ struct UsageDashboardView: View {
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
     #endif
-}
-
-/// How old the limits are, under the screen's title. iOS has the subtitle from 26.
-private struct LimitsAgeSubtitle: ViewModifier {
-    let age: String?
-
-    func body(content: Content) -> some View {
-        #if os(macOS)
-        content.navigationSubtitle(age.map { "Updated \($0)" } ?? "")
-        #else
-        if #available(iOS 26, *) {
-            content.navigationSubtitle(age.map { "From your Mac, \($0)" } ?? "")
-        } else {
-            content
-        }
-        #endif
-    }
 }
 
 // MARK: - Previews

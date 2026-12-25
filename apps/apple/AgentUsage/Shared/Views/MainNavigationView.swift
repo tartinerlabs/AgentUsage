@@ -453,38 +453,17 @@ struct MainNavigationView: View {
 // MARK: - Liquid Glass behaviours
 
 /// The iOS 26 tab-bar behaviour: the bar minimizes as content scrolls away, and
-/// `SyncStatusTabAccessory` rides above it on every tab while syncing needs attention. A no-op
-/// on older systems, which keep the standard bar and the dashboard's offline banner.
+/// `SyncStatusTabAccessory` rides above it on every tab. A no-op on older
+/// systems, which keep the standard bar and the dashboard's offline banner.
 private struct LiquidGlassTabBarBehaviour: ViewModifier {
     #if os(iOS)
     var onOpenSyncSettings: () -> Void = {}
-    @Environment(UsageViewModel.self) private var viewModel
-    /// Data goes stale with time alone, so the minute decides as well as each sync.
-    @State private var now = Date()
-    @State private var needsAttention = false
     #endif
 
     @ViewBuilder
     func body(content: Content) -> some View {
         #if os(iOS)
-        if #available(iOS 26.1, *) {
-            content
-                .tabBarMinimizeBehavior(.onScrollDown)
-                .tabViewBottomAccessory(isEnabled: needsAttention) {
-                    SyncStatusTabAccessory(onOpenSyncSettings: onOpenSyncSettings)
-                }
-                // A check keeps the last answer, so the bar shows its spinner to the end.
-                .onChange(of: SyncAccessoryState(viewModel, now: now), initial: true) { _, state in
-                    if state != .checking { needsAttention = state.needsAttention }
-                }
-                .task {
-                    while !Task.isCancelled {
-                        try? await Task.sleep(for: .seconds(60))
-                        now = Date()
-                    }
-                }
-        } else if #available(iOS 26, *) {
-            // iOS 26.0 can't hide the accessory.
+        if #available(iOS 26, *) {
             content
                 .tabBarMinimizeBehavior(.onScrollDown)
                 .tabViewBottomAccessory {

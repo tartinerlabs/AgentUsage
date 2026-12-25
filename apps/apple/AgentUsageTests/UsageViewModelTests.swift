@@ -1769,8 +1769,8 @@ struct UsageViewModelMobileContinuityTests {
         #expect(viewModel.providerUsage[.claude]?.windows.first?.utilization == 42)
     }
 
-    /// The sync bar stays hidden while the Mac's usage is recent, and appears with time alone.
-    @Test @MainActor func syncBarAppearsOnceTheMacsUsageIsOld() {
+    /// The sync bar is neutral while the Mac's usage is recent, and turns orange with time alone.
+    @Test @MainActor func syncBarTurnsOrangeOnceTheMacsUsageIsOld() {
         let testDefaults = TestUserDefaults()
         let now = Date()
         let cached = Self.snapshot(session: 20, reset: now.addingTimeInterval(3_600), fetchedAt: now)
@@ -1784,7 +1784,7 @@ struct UsageViewModelMobileContinuityTests {
             notificationService: MockNotificationService(),
             defaults: testDefaults.defaults
         )
-        guard !viewModel.isOffline else { return } // Offline always shows it.
+        guard !viewModel.isOffline else { return } // Offline is always orange.
 
         #expect(!SyncAccessoryState(viewModel, now: now.addingTimeInterval(60)).needsAttention)
         #expect(SyncAccessoryState(viewModel, now: now.addingTimeInterval(7 * 3_600)).needsAttention)

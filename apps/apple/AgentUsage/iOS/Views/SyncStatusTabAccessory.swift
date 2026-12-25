@@ -7,9 +7,10 @@
 //  one control you reach for on the right).
 //
 //  iOS never fetches provider usage itself — every number on screen is whatever
-//  the Mac last published over CloudKit — so an old snapshot means nothing else
-//  can be trusted. It therefore appears on every tab, but only while the data is
-//  stale, the device is offline, or there's no Mac to sync from.
+//  the Mac last published over CloudKit — so how old that snapshot is decides
+//  whether anything else can be trusted. It therefore sits on every tab. It stays
+//  neutral while sync is healthy and turns orange only when the data is stale,
+//  the device is offline, or there's no Mac to sync from.
 //
 
 #if os(iOS)
