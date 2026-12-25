@@ -141,7 +141,8 @@ struct WidgetPace {
     let tint: Color
     /// Status words: "On track", "Runs out 3:40 pm", "Extra usage, +12%", "As of 2:10 pm".
     let words: String
-    /// Reset line: "Resets 4:52 pm", "Resets Thu 9:00", or "Back at 4:52 pm" at the limit.
+    /// Reset line: "Resets 4:52 pm", "Resets Thu 9:00", "Use reset by 3:59 pm"
+    /// while a banked reset is about to expire, or "Back at 4:52 pm" at the limit.
     let resetWords: String
     /// Bar fill colour: red for limit reached and extra usage, the pace colour
     /// otherwise, and grey for neutral states.
@@ -164,7 +165,7 @@ struct WidgetPace {
         fetchedAt: Date? = nil,
         approximateRunOut: Bool = false
     ) {
-        let resetText = usage.resetClockText(at: now)
+        let resetText = usage.deadlineClockText(at: now)
         if usage.lockedReason != nil {
             self.init(kind: .locked, symbol: "lock.fill", tint: .secondary, words: "Locked",
                       resetWords: resetText, barTint: .secondary, showsUsage: false)

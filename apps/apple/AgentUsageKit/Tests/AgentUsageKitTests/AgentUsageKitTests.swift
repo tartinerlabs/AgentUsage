@@ -1949,6 +1949,98 @@ struct UsageWindowLimitNameTests {
         #expect(countOnly.canRefill(window(.codexWeekly), at: now, now: now))
         #expect(!countOnly.canRefill(window(.codexWeekly), at: later(9), now: now), "may expire before then")
     }
+
+    /// A Claude week that started 45 hours ago, with a reset that expires in 3 unless said otherwise.
+    private func weekWithReset(
+        used: Double,
+        expiresInHours: Double = 3,
+        cooldownInHours: Double? = nil,
+        checkedHoursAgo: Double? = nil,
+        type: UsageWindowType = .opus,
+        lockedReason: String? = nil,
+        now: Date
+    ) throws -> UsageWindow {
+        func later(_ hours: Double) -> Date { now.addingTimeInterval(hours * 3_600) }
+        let weekly = UsageWindow(utilization: used, resetsAt: later(168 - 45), windowType: type)
+            .with(lockedReason: lockedReason)
+        let credits = RateLimitResetCredits(
+            availableCount: 1,
+            expirations: [later(expiresInHours)],
+            weeklyExpirations: type == .codexWeekly ? [] : [later(expiresInHours)],
+            cooldownUntil: cooldownInHours.map(later),
+            checkedAt: checkedHoursAgo.map { later(-$0) }
+        )
+        let snapshot = ProviderUsageSnapshot(
+            provider: type == .codexWeekly ? .codex : .claude,
+            windows: [weekly],
+            rateLimitResetCredits: credits,
+            fetchedAt: now
+        )
+        return try #require(snapshot.windows.first)
+    }
+
+    @Test(arguments: [UsageWindowType.opus, .codexWeekly])
+    func paceIsMeasuredAgainstAResetAboutToExpire(type: UsageWindowType) throws {
+        // Fri 25 Dec 2026, 12:59 UTC.
+        let now = Date(timeIntervalSince1970: 1_798_203_540)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+        let locale = Locale(identifier: "en_GB")
+        func text(_ window: UsageWindow, at date: Date) -> String {
+            window.deadlineClockText(at: date, calendar: calendar, locale: locale)
+        }
+
+        let nearlyFull = try weekWithReset(used: 99, type: type, now: now)
+        #expect(try abs(#require(nearlyFull.elapsedFraction(at: now)) - 45.0 / 48) < 0.0001)
+        #expect(nearlyFull.pace(at: now) == .runsOutEarly, "full before the reset expires")
+        #expect(text(nearlyFull, at: now) == "Use reset by 15:59")
+
+        // 60% in 45 hours runs out after 75: before the week ends, but after the reset expires.
+        let steady = try weekWithReset(used: 60, type: type, now: now)
+        #expect(steady.pace(at: now) == .onTrack)
+        #expect(steady.paceLabel(at: now) == Pace.onTrack.label)
+        let afterExpiry = now.addingTimeInterval(3 * 3_600 + 1)
+        #expect(steady.pace(at: afterExpiry) == .runsOutEarly, "the week counts again")
+        #expect(text(steady, at: afterExpiry) == "Resets Wed 15:59")
+        #expect(steady.resetsAt == now.addingTimeInterval(123 * 3_600), "alerts and history keep the real reset")
+    }
+
+    @Test func paceIgnoresAResetThatCannotHelpToday() throws {
+        let now = Date()
+        func isIgnored(_ window: UsageWindow) -> Bool {
+            window.resetToUseBy(at: now) == nil && window.elapsedFraction(at: now) == 45.0 / 168
+        }
+        #expect(try !isIgnored(weekWithReset(used: 60, expiresInHours: 23.9, now: now)))
+        #expect(try isIgnored(weekWithReset(used: 60, expiresInHours: 24, now: now)))
+        #expect(try isIgnored(weekWithReset(used: 60, expiresInHours: -1, now: now)))
+        #expect(try isIgnored(weekWithReset(used: 60, cooldownInHours: 4, now: now)), "expires before it can be used")
+        #expect(try !isIgnored(weekWithReset(used: 60, cooldownInHours: 1, now: now)))
+        #expect(try isIgnored(weekWithReset(used: 60, checkedHoursAgo: 25, now: now)), "may have been used since")
+        #expect(try !isIgnored(weekWithReset(used: 60, checkedHoursAgo: 1, now: now)))
+        #expect(try isIgnored(weekWithReset(used: 60, type: .fable, now: now)), "not known to refill one model's limit")
+        #expect(try isIgnored(weekWithReset(used: 60, lockedReason: "seat_removed", now: now)))
+        // The limit renews by itself first.
+        let endingSoon = UsageWindow(utilization: 60, resetsAt: now.addingTimeInterval(3_600), windowType: .opus)
+        let expiry = now.addingTimeInterval(2 * 3_600)
+        let credits = RateLimitResetCredits(availableCount: 1, expirations: [expiry], weeklyExpirations: [expiry])
+        #expect(credits.expiryToUseBy(refilling: endingSoon, at: now) == nil)
+    }
+
+    @Test func bankedResetsReachTheWindowsHoweverTheyArrive() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let expiry = now.addingTimeInterval(3 * 3_600)
+        let weekly = UsageWindow(utilization: 60, resetsAt: now.addingTimeInterval(123 * 3_600), windowType: .opus)
+        var snapshot = ProviderUsageSnapshot(provider: .claude, windows: [weekly], fetchedAt: now)
+        #expect(snapshot.windows.first?.resetToUseBy(at: now) == nil)
+        snapshot.rateLimitResetCredits = RateLimitResetCredits(
+            availableCount: 1, expirations: [expiry], weeklyExpirations: [expiry]
+        )
+        #expect(snapshot.windows.first?.resetToUseBy(at: now) == expiry)
+        let synced = try JSONDecoder().decode(ProviderUsageSnapshot.self, from: JSONEncoder().encode(snapshot))
+        #expect(synced.windows.first?.resetToUseBy(at: now) == expiry)
+        snapshot.rateLimitResetCredits = nil
+        #expect(snapshot.windows.first?.resetToUseBy(at: now) == nil, "used")
+    }
 }
 
 @Suite("ContinuityFeature")

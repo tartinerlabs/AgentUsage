@@ -1688,6 +1688,12 @@ extension UsageViewModel {
             snapshot = newSnapshot
             isUsingCachedData = false
             isNoUsageData = false
+            #if os(macOS)
+            // Using a banked reset empties the week early, so ask again how many are left.
+            if let before = oldSnapshot?.opus.utilization, before - newSnapshot.opus.utilization >= 25 {
+                claudeLoginRenewal?.resetsMayHaveChanged()
+            }
+            #endif
             #if os(iOS)
             receivedMacSyncedSnapshot = false
             #endif
@@ -1932,23 +1938,15 @@ extension UsageViewModel {
         await armResetNotifications()
     }
 
-    /// All Macs write one shared record, but only those that may ask Claude Code, or where the
-    /// user added them by hand, know about banked resets. Of what this device knows and what was
-    /// shared now, keep the newest report for a day. Without one, keep the list last changed by hand.
+    /// What was shared now, with the banked resets that it or this device knows best.
     /// `limits` is this device's newer reading, when what was shared is older.
     private func keepingKnownResets(
         in synced: ProviderUsageSnapshot, limits: ProviderUsageSnapshot? = nil
     ) -> ProviderUsageSnapshot {
-        let now = Date()
-        let resets = [synced.rateLimitResetCredits, providerUsage[synced.provider]?.rateLimitResetCredits].compactMap { $0 }
-        let report = resets
-            .filter { $0.isRecentReport(at: now) }
-            .max { ($0.checkedAt ?? .distantPast) < ($1.checkedAt ?? .distantPast) }
-        let addedByHand = resets
-            .filter { $0.enteredAt != nil }
-            .max { ($0.enteredAt ?? .distantPast) < ($1.enteredAt ?? .distantPast) }
         var kept = limits ?? synced
-        kept.rateLimitResetCredits = report ?? addedByHand ?? kept.rateLimitResetCredits
+        kept.rateLimitResetCredits = RateLimitResetCredits
+            .newestKnown(of: [synced.rateLimitResetCredits, providerUsage[synced.provider]?.rateLimitResetCredits])
+            ?? kept.rateLimitResetCredits
         return kept
     }
 

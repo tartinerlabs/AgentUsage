@@ -725,4 +725,48 @@ struct ClaudeLoginRenewalTests {
         for _ in 0..<500 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
     }
 }
+
+extension ClaudeLoginRenewalTests {
+    /// Otherwise the week keeps saying to use a reset that has gone until the next lookup is due.
+    @Test(arguments: [(usedAfter: 1.0, looksAgain: true), (usedAfter: 85.0, looksAgain: false)])
+    func usingAResetLooksThemUpAgain(usedAfter: Double, looksAgain: Bool) async throws {
+        try installScript()
+        testDefaults.defaults.set(true, forKey: "claudeLoginRenewalEnabled")
+        runner.foundResets = answer()
+        let service = makeService()
+        let credentials = MockCredentialProvider()
+        await credentials.configure(credentials: MockCredentialProvider.validCredentials())
+        let api = MockAPIService()
+        func read(weekly: Double) async {
+            await api.setMockSnapshot(UsageSnapshot(
+                session: nil,
+                opus: UsageWindow(utilization: weekly, resetsAt: Date().addingTimeInterval(5 * 86_400), windowType: .opus),
+                sonnet: nil,
+                fetchedAt: Date()
+            ))
+        }
+        let viewModel = UsageViewModel(
+            credentialProvider: credentials,
+            claudeLoginRenewal: service,
+            apiService: api,
+            usageSyncService: MockUsageSyncService(),
+            defaults: testDefaults.defaults
+        )
+        await read(weekly: 80)
+        await viewModel.refresh(force: true)
+        await waitUntil { viewModel.claudeCodeResets?.availableCount == 1 && !service.isRunning }
+        #expect(runner.lookups == 1)
+
+        runner.foundResets = answer(resetsLeft: 0)
+        await read(weekly: usedAfter)
+        await viewModel.refresh(force: true)
+        if looksAgain {
+            await waitUntil { viewModel.claudeCodeResets?.availableCount == 0 && !service.isRunning }
+            #expect(viewModel.claudeBankedResets() == nil)
+        } else {
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        #expect(runner.lookups == (looksAgain ? 2 : 1))
+    }
+}
 #endif
