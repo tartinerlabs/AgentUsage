@@ -2631,7 +2631,7 @@ struct UsageViewModelMobileContinuityTests {
         #expect(widgetStorage.isConnectionRevoked)
     }
 
-    @Test @MainActor func withoutProOnlyTheMainMacIsShown() async {
+    @Test @MainActor func everyMacAndAllMacsCanBeShown() async {
         let syncService = MockUsageSyncService()
         await syncService.configureFetchedSnapshot(Self.synced(Self.snapshot()))
         await syncService.configureLedgers([
@@ -2641,42 +2641,13 @@ struct UsageViewModelMobileContinuityTests {
         let viewModel = Self.makeViewModel(syncService: syncService)
         await viewModel.refresh(force: true)
 
-        // All Macs is the stored default, but without Pro only the main Mac shows.
         #expect(viewModel.showsUsageSourcePicker)
-        #expect(viewModel.effectiveUsageSource == .mac(id: "work"))
-        #expect(viewModel.providerDetail(for: .claude)?.last30Days.costUSD == 20)
-        let locked = viewModel.usageSourceOptions.filter(\.isLocked).map(\.title)
-        #expect(locked == ["All Macs", "Laptop"])
-        #expect(viewModel.isUsageSourceLocked(.mac(id: "laptop")))
-        #expect(!viewModel.isUsageSourceLocked(.mac(id: "work")))
-
-        // A stored choice of another Mac does not get past the limit.
-        viewModel.usageSource = .mac(id: "laptop")
-        #expect(viewModel.effectiveUsageSource == .mac(id: "work"))
-    }
-
-    @Test @MainActor func proShowsEveryMacAndAllMacs() async {
-        let syncService = MockUsageSyncService()
-        await syncService.configureFetchedSnapshot(Self.synced(Self.snapshot()))
-        await syncService.configureLedgers([
-            Self.monthLedger("laptop", name: "Laptop", cost: 4),
-            Self.monthLedger("work", name: "Work", cost: 20),
-        ])
-        let viewModel = Self.makeViewModel(syncService: syncService)
-        await viewModel.refresh(force: true)
-
-        await viewModel.setProUnlocked(true)
-
-        #expect(viewModel.usageSourceOptions.allSatisfy { !$0.isLocked })
+        #expect(viewModel.usageSourceOptions.map(\.title) == ["All Macs", "Laptop", "Work"])
         #expect(viewModel.effectiveUsageSource == .allMacs)
         #expect(viewModel.providerDetail(for: .claude)?.last30Days.costUSD == 24)
         viewModel.usageSource = .mac(id: "laptop")
         #expect(viewModel.effectiveUsageSource == .mac(id: "laptop"))
-
-        // A refund brings the limit back without losing the stored choice.
-        await viewModel.setProUnlocked(false)
-        #expect(viewModel.effectiveUsageSource == .mac(id: "work"))
-        #expect(viewModel.usageSource == .mac(id: "laptop"))
+        #expect(viewModel.providerDetail(for: .claude)?.last30Days.costUSD == 4)
     }
 
     @MainActor

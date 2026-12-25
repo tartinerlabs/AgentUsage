@@ -177,9 +177,6 @@ struct MainNavigationView: View {
     /// Set by the iPad menu bar, and cleared once the page is open.
     @State private var requestedPage: NavigationTarget?
     @State private var onboardingStore = OnboardingStore(platform: .mobile)
-    @Environment(ProStore.self) private var proStore
-    @State private var isPresentingPaywall = false
-    @State private var paywallSource = PaywallSource.settings
     #endif
 
     /// Whether the sidebar's Providers section is shown. iPhone and compact
@@ -232,8 +229,8 @@ struct MainNavigationView: View {
                 tabView
             }
         }
-        // Nothing to open pages in while setup or the paywall covers the window.
-        .focusedSceneValue(\.requestedPage, onboardingStore.isPresented || isPresentingPaywall ? nil : $requestedPage)
+        // Nothing to open pages in while setup covers the window.
+        .focusedSceneValue(\.requestedPage, onboardingStore.isPresented ? nil : $requestedPage)
         .onChange(of: requestedPage) { _, page in
             guard let page else { return }
             requestedPage = nil
@@ -252,28 +249,13 @@ struct MainNavigationView: View {
             )
             .environment(viewModel)
         }
-        .environment(\.presentProPaywall, PresentProPaywallAction { source in
-            paywallSource = source
-            isPresentingPaywall = true
-        })
-        .sheet(isPresented: $isPresentingPaywall) {
-            ProPaywallView(source: paywallSource)
-                .environment(proStore)
-        }
         .onChange(of: viewModel.openedAlertProvider, initial: true) { _, provider in
             guard let provider else { return }
             viewModel.openedAlertProvider = nil
-            // Either would cover the page.
-            isPresentingPaywall = false
+            // It would cover the page.
             onboardingStore.dismissWithoutCompleting()
             // An old alert can be about a provider that is no longer shared.
             showPage(viewModel.hasProviderData(provider) ? .provider(provider) : .section(.dashboard))
-        }
-        // Locked widgets open agentusage://pro.
-        .onOpenURL { url in
-            guard url.scheme == "agentusage", url.host() == "pro", !proStore.isUnlocked else { return }
-            paywallSource = .lockedWidget
-            isPresentingPaywall = true
         }
         #endif
     }
@@ -541,7 +523,6 @@ private struct LiquidGlassTabBarBehaviour: ViewModifier {
     let _ = OnboardingStore(platform: .mobile).complete()
     MainNavigationView()
         .environment(usageDashboardPreviewModel())
-        .environment(ProStore())
     #else
     // Always open the overview without changing the app's saved sidebar selection.
     let defaults = UserDefaults(suiteName: "AgentUsage.NavigationPreview")!

@@ -30,13 +30,6 @@ public enum AgentUsageColors {
     /// Warm off-white (`#FAF4EF`), the app-icon background field.
     public static let iconBackground = Color(red: 250 / 255, green: 244 / 255, blue: 239 / 255)
 
-    /// Walnut (#79512F) keeps white purchase text legible in both appearances.
-    /// Reserve it for Pro actions so usage indicators retain their own colours.
-    public static let proAction = Color(red: 121 / 255, green: 81 / 255, blue: 47 / 255)
-
-    /// Light Walnut (#D8AC84) for dark-mode links, feature icons and decorative tints.
-    public static let proHighlight = Color(red: 216 / 255, green: 172 / 255, blue: 132 / 255)
-
     /// The neutral application tint: provider glyphs, plan badges, cost figures, and
     /// card fill/border. It is the system label colour, so it adapts to light, dark,
     /// and Increase Contrast, and leaves hue to the status colours alone.

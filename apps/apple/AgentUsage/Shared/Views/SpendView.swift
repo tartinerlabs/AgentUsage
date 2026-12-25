@@ -22,7 +22,6 @@ struct SpendView: View {
     @State private var wrapped: WrappedSummary?
     @State private var isLoadingHistory = false
     #else
-    @Environment(\.presentProPaywall) private var presentProPaywall
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
 
@@ -163,11 +162,7 @@ struct SpendView: View {
         Section {
             Picker("Usage from", selection: sourceSelection) {
                 ForEach(viewModel.usageSourceOptions) { option in
-                    if option.isLocked {
-                        Label(option.title, systemImage: "lock.fill").tag(option.selection)
-                    } else {
-                        Text(option.title).tag(option.selection)
-                    }
+                    Text(option.title).tag(option.selection)
                 }
             }
             .pickerStyle(.menu)
@@ -184,11 +179,7 @@ struct SpendView: View {
                 Text("Also applies to effort and Year in review. Limits are the same on every Mac.")
             }
             #else
-            if viewModel.usageSourceOptions.contains(where: \.isLocked) {
-                Text("Other Macs and All Macs need Agent Usage Pro. Also applies to effort and Year in review. Limits are the same on every Mac.")
-            } else {
-                Text("Also applies to effort and Year in review. Limits are the same on every Mac.")
-            }
+            Text("Also applies to effort and Year in review. Limits are the same on every Mac.")
             #endif
         }
     }
@@ -203,16 +194,7 @@ struct SpendView: View {
                 #endif
                 return viewModel.effectiveUsageSource
             },
-            set: { selection in
-                #if os(iOS)
-                // A locked Mac opens the paywall and the picker stays on the main Mac.
-                if viewModel.isUsageSourceLocked(selection) {
-                    presentProPaywall(.usageSource)
-                    return
-                }
-                #endif
-                viewModel.usageSource = selection
-            }
+            set: { viewModel.usageSource = $0 }
         )
     }
 

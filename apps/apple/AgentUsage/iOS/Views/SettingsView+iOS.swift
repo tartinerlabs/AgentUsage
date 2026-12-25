@@ -12,17 +12,12 @@ import UIKit
 struct SettingsView: View {
     /// Set by the sync bar, and cleared once Continuity Sync is on screen.
     var scrollsToContinuitySync: Binding<Bool> = .constant(false)
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(UsageViewModel.self) private var viewModel
-    @Environment(ProStore.self) private var proStore
-    @Environment(\.presentProPaywall) private var presentProPaywall
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var showingRevokeSyncConfirmation = false
     @State private var showingRevokeSyncPopover = false
     @AppStorage(Analytics.enabledKey) private var analyticsEnabled = true
-    @State private var restoreMessage: String?
-    @State var purchaseDetailsExpanded = false
 
     /// Pushed by value so the split view's detail path holds it, and picking another sidebar
     /// row can pop it.
@@ -46,8 +41,6 @@ struct SettingsView: View {
         @Bindable var viewModel = viewModel
 
         return Form {
-            proSection
-
             Section {
                 Picker("Refresh Interval", selection: $viewModel.refreshInterval) {
                     ForEach(RefreshFrequency.allCases) { frequency in
@@ -72,22 +65,10 @@ struct SettingsView: View {
             // preference lives here.
             Section {
                 Toggle("Pin at Limit", isOn: autoPinBinding)
-                    .disabled(!proStore.isUnlocked)
             } header: {
                 Text("Live Activity")
             } footer: {
-                if proStore.isUnlocked {
-                    Text("Pins a 5-hour window to the Lock Screen when it reaches its limit.")
-                } else {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Part of Agent Usage Pro.")
-                        Button("Unlock Agent Usage Pro…") {
-                            presentProPaywall(.pinAtLimit)
-                        }
-                        .tint(ProPalette.accent(colorScheme))
-                        .font(.footnote)
-                    }
-                }
+                Text("Pins a 5-hour window to the Lock Screen when it reaches its limit.")
             }
 
             Section {
@@ -198,127 +179,9 @@ struct SettingsView: View {
         }
     }
 
-    private var proSection: some View {
-        Section {
-            Group {
-                if proStore.isUnlocked {
-                    proCard
-                        .accessibilityElement(children: .combine)
-                } else {
-                    Button {
-                        presentProPaywall(.settings)
-                    } label: {
-                        proCard
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-            .listRowBackground(
-                LinearGradient(colors: [ProPalette.decoration.opacity(0.22), ProPalette.highlight(colorScheme).opacity(0.6)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-                    .background(Color(uiColor: .secondarySystemGroupedBackground))
-            )
-
-            if proStore.isUnlocked {
-                // Keep the details as sibling rows so Form uses the same inset throughout.
-                Button {
-                    withAnimation { purchaseDetailsExpanded.toggle() }
-                } label: {
-                    HStack {
-                        Text("Purchase Details")
-                        Spacer()
-                        Image(systemName: purchaseDetailsExpanded ? "chevron.down" : "chevron.forward")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityValue(purchaseDetailsExpanded ? "Expanded" : "Collapsed")
-
-                if purchaseDetailsExpanded {
-                    Text("Your one-time purchase covers iPhone and iPad on the same Apple Account.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    restoreButton
-                    Link("Request a Refund", destination: URL(string: "https://reportaproblem.apple.com")!)
-                }
-            } else {
-                restoreButton
-            }
-        } footer: {
-            if !proStore.isUnlocked {
-                Text("One purchase covers your iPhone and iPad.")
-            }
-        }
-        .tint(ProPalette.accent(colorScheme))
-        .alert("Restore Purchases", isPresented: restoreMessageBinding) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(restoreMessage ?? "")
-        }
-    }
-
-    private var proCard: some View {
-        HStack(spacing: 14) {
-            Image("AgentUsageMark")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 50, height: 50)
-                .clipShape(.rect(cornerRadius: 12))
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Agent Usage Pro")
-                    .font(.headline)
-                Text("Widgets, Live Activities and usage across Macs")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Image(systemName: proStore.isUnlocked ? "checkmark.seal.fill" : "arrow.right.circle.fill")
-                        .accessibilityHidden(true)
-                    Text(proStore.isUnlocked ? "Active · Lifetime access" : "Explore Pro")
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.tint)
-                .padding(.top, 4)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.vertical, 8)
-        .contentShape(Rectangle())
-    }
-
-    private var restoreButton: some View {
-        Button {
-            Task { restoreMessage = await proStore.restore() }
-        } label: {
-            if proStore.isRestoring {
-                ProgressView()
-            } else {
-                Text("Restore Purchases")
-            }
-        }
-        .disabled(proStore.isRestoring)
-    }
-
-    private var restoreMessageBinding: Binding<Bool> {
-        Binding(
-            get: { restoreMessage != nil },
-            set: { isPresented in
-                if !isPresented { restoreMessage = nil }
-            }
-        )
-    }
-
     private var autoPinBinding: Binding<Bool> {
         Binding(
-            // Off while locked; the stored preference returns after a purchase.
-            get: { proStore.isUnlocked && viewModel.autoPinLiveActivityAtLimit },
+            get: { viewModel.autoPinLiveActivityAtLimit },
             set: { enabled in
                 Task { await viewModel.setAutoPinLiveActivityAtLimit(enabled) }
             }
@@ -416,20 +279,6 @@ private struct RevokeSyncConfirmationPopover: View {
     NavigationStack {
         SettingsView()
             .environment(UsageViewModel())
-            .environment(ProStore())
-    }
-}
-
-#Preview("Pro active", traits: .fixedLayout(width: 780, height: 760)) {
-    let storage = WidgetDataStorage(suiteName: "AgentUsage.Preview.ActivePro")
-    let _ = storage.setProUnlocked(true)
-    HStack(spacing: 0) {
-        ForEach([ColorScheme.light, .dark], id: \.self) { scheme in
-            NavigationStack { SettingsView(purchaseDetailsExpanded: true) }
-                .environment(UsageViewModel())
-                .environment(ProStore(storage: storage))
-                .environment(\.colorScheme, scheme)
-        }
     }
 }
 #endif

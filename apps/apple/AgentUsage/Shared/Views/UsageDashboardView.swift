@@ -11,8 +11,6 @@ import AgentUsageKit
 struct UsageDashboardView: View {
     @Environment(UsageViewModel.self) private var viewModel
     #if os(iOS)
-    @Environment(ProStore.self) private var proStore
-    @Environment(\.presentProPaywall) private var presentProPaywall
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
     @AppStorage("selectedMainWindowTab") private var selectedTab: NavigationTarget = .section(.dashboard)
@@ -266,9 +264,7 @@ struct UsageDashboardView: View {
                 LiveActivityPinMenu(
                     manager: viewModel.liveActivityManager,
                     snapshots: viewModel.availableProviderSnapshots,
-                    now: context.date,
-                    isProUnlocked: proStore.isUnlocked,
-                    onUnlock: { presentProPaywall(.pinMenu) }
+                    now: context.date
                 )
             }
         }
@@ -485,8 +481,6 @@ func usageDashboardPreviewModel() -> UsageViewModel {
     .environment(ScreenshotMode.makeViewModel())
     #if os(macOS)
     .frame(width: 900, height: 640)
-    #else
-    .environment(ProStore())
     #endif
 }
 
