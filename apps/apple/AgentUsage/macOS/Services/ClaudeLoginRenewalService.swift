@@ -460,6 +460,11 @@ final class ClaudeLoginRenewalService {
         return false
     }
 
+    /// Makes the next `findResets` look them up, without waiting for the interval.
+    func resetsMayHaveChanged() {
+        defaults.removeObject(forKey: Self.resetsLookupKey)
+    }
+
     private func isResetsLookupDue(now: Date) -> Bool {
         guard let last = lastResetsLookup else { return true }
         return !(0..<Self.resetsLookupInterval).contains(now.timeIntervalSince(last))

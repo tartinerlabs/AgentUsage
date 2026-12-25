@@ -65,18 +65,36 @@ extension UsageWindow {
     /// no window length, no reset date, or a one-time allowance.
     public static let noEstimateLabel = "No estimate"
 
-    /// How much of the window has elapsed at `now`, 0-1.
+    /// When a banked reset that refills this limit expires, if that is under 24 hours away and
+    /// before the limit renews by itself. The pace is then measured against it, because whatever
+    /// is unused when the reset expires is lost.
+    public func resetToUseBy(at now: Date) -> Date? {
+        bankedResets?.expiryToUseBy(refilling: self, at: now)
+    }
+
+    /// What the pace is measured against: `resetToUseBy(at:)`, or else the limit's own reset.
+    private func paceDeadline(at now: Date) -> Date {
+        resetToUseBy(at: now) ?? resetsAt
+    }
+
+    /// How much of the time to the pace's deadline has elapsed at `now`, 0-1. That is the whole
+    /// window, except while a banked reset is about to expire (`resetToUseBy(at:)`).
     ///
     /// nil when the window has no length (`totalDuration <= 0`), no reset date,
     /// is a one-time allowance, or has already reset. Decided by `totalDuration`
     /// rather than `windowType`, because Grok and Antigravity `.custom` windows carry
     /// real durations.
     public func elapsedFraction(at now: Date) -> Double? {
-        guard totalDuration > 0, hasResetDate, !isOneTime, !isExpired(from: now) else {
+        elapsedFraction(at: now, until: paceDeadline(at: now))
+    }
+
+    private func elapsedFraction(at date: Date, until deadline: Date) -> Double? {
+        let length = totalDuration - resetsAt.timeIntervalSince(deadline)
+        guard length > 0, hasResetDate, !isOneTime, !isExpired(from: date) else {
             return nil
         }
-        let elapsed = totalDuration - resetsAt.timeIntervalSince(now)
-        return min(max(elapsed / totalDuration, 0), 1)
+        let elapsed = totalDuration - resetsAt.timeIntervalSince(date)
+        return min(max(elapsed / length, 0), 1)
     }
 
     /// When the allowance runs out at the average rate so far: a straight line from
@@ -107,12 +125,12 @@ extension UsageWindow {
     /// and a one-time allowance has expired. Surfaces show a neutral state rather
     /// than a pace colour. Otherwise
     /// `limitReached` applies at any time, and the window runs out early only when
-    /// the projected run-out falls strictly before `resetsAt`; with no projection
-    /// yet it stays `onTrack`.
+    /// the projected run-out falls strictly before `resetsAt`, or before a banked reset that
+    /// is about to expire (`resetToUseBy(at:)`); with no projection yet it stays `onTrack`.
     public func pace(at now: Date) -> Pace? {
         if isExpired(from: now) { return nil }
         if isAtLimit || lockedReason != nil { return .limitReached }
-        if let runOut = projectedRunOut(at: now), runOut < resetsAt { return .runsOutEarly }
+        if let runOut = projectedRunOut(at: now), runOut < paceDeadline(at: now) { return .runsOutEarly }
         return .onTrack
     }
 
@@ -137,7 +155,8 @@ extension UsageWindow {
     /// estimate" for a green window, and for a window past its reset. Glance
     /// surfaces draw a green check only when this is true.
     public func hasProjection(at now: Date) -> Bool {
-        guard !isExpired(from: now), let fraction = elapsedFraction(at: measuredAt ?? now) else { return false }
+        guard !isExpired(from: now), let fraction = elapsedFraction(at: measuredAt ?? now, until: paceDeadline(at: now))
+        else { return false }
         return fraction >= Self.minimumElapsedFractionForEstimate
             || (fraction > 0 && utilization >= Self.minimumUtilizationForEarlyEstimate)
     }
@@ -204,6 +223,20 @@ extension UsageWindow {
         return isOneTime ? "Expires \(clock)" : "Resets \(clock)"
     }
 
+    /// What to do by when: "Use reset by 3:59 pm" while a banked reset is about to expire
+    /// (`resetToUseBy(at:)`), otherwise `resetClockText(at:)`. Not "Resets", because the limit
+    /// refills then only if the reset is used.
+    public func deadlineClockText(
+        at now: Date,
+        calendar: Calendar = .current,
+        locale: Locale = .current
+    ) -> String {
+        guard let expiry = resetToUseBy(at: now) else {
+            return resetClockText(at: now, calendar: calendar, locale: locale)
+        }
+        return "Use reset by \(Self.resetClockLabel(for: expiry, now: now, calendar: calendar, locale: locale))"
+    }
+
     /// Whether a countdown accompanies the clock time: only for a reset under 24
     /// hours away, so weekly and monthly rows stay short. Views render the
     /// countdown with the system relative date style.
@@ -263,12 +296,33 @@ extension RateLimitResetCredits {
         }
     }
 
+    /// When each reset that refills the weekly limit `window` expires, soonest first. Every Codex
+    /// reset does; Claude reports which of its resets do. Empty for any other limit.
+    private func expirations(refilling window: UsageWindow) -> [Date] {
+        switch window.windowType {
+        case .opus: weeklyExpirations
+        case .codexWeekly: expirations
+        default: []
+        }
+    }
+
+    /// See `UsageWindow.resetToUseBy(at:)`. nil when no reset can be used before it expires, or
+    /// when the report is too old to say that one is still left.
+    func expiryToUseBy(refilling window: UsageWindow, at now: Date) -> Date? {
+        guard availableCount > 0, checkedAt == nil || isRecentReport(at: now),
+              window.lockedReason == nil, window.hasResetDate
+        else { return nil }
+        let usableFrom = max(cooldownUntil ?? now, now)
+        guard let expiry = expirations(refilling: window).first(where: { $0 > usableFrom }),
+              expiry < window.resetsAt, expiry.timeIntervalSince(now) < 24 * 60 * 60
+        else { return nil }
+        return expiry
+    }
+
     /// How far the weekly limit gets before the first reset that refills it expires. nil when the
     /// limit renews by itself before that, has been reached, or cannot be projected yet.
     public func paceNote(weekly: UsageWindow, at now: Date) -> String? {
-        // Every Codex reset refills its weekly limit. Claude reports which of its resets do.
-        let refills = weekly.windowType == .codexWeekly ? expirations : weeklyExpirations
-        guard let expiry = refills.first, expiry > now, expiry < weekly.resetsAt,
+        guard let expiry = expirations(refilling: weekly).first, expiry > now, expiry < weekly.resetsAt,
               weekly.pace(at: now) != .limitReached,
               let runOut = weekly.projectedRunOut(at: now),
               let used = weekly.projectedUtilization(at: expiry, now: now)

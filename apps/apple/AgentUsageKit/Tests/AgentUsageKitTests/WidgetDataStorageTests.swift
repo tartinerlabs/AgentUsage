@@ -37,6 +37,29 @@ struct WidgetDataStorageTests {
         #expect(kept.providerSnapshots.compactMap { $0.windows.first?.percentUsed } == [30, 60])
     }
 
+    /// The last Mac to share may not know about the banked resets that another one reported.
+    @Test func sharedPayloadKeepsKnownBankedResets() {
+        let now = Date()
+        func claude(_ resets: RateLimitResetCredits?) -> ProviderUsageSnapshot {
+            let window = UsageWindow(utilization: 60, resetsAt: now.addingTimeInterval(123 * 3_600), windowType: .opus)
+            return ProviderUsageSnapshot(provider: .claude, windows: [window], rateLimitResetCredits: resets, fetchedAt: now)
+        }
+        func report(_ count: Int, minutesAgo: Double) -> RateLimitResetCredits {
+            let expiries = Array(repeating: now.addingTimeInterval(3 * 3_600), count: count)
+            return RateLimitResetCredits(
+                availableCount: count, expirations: expiries, weeklyExpirations: expiries,
+                checkedAt: now.addingTimeInterval(-minutesAgo * 60)
+            )
+        }
+        func kept(_ shared: RateLimitResetCredits?, _ cached: RateLimitResetCredits?) -> UsageWindow? {
+            WidgetUsagePayload(providerSnapshots: [claude(shared)]).keepingNewerLimits(from: [claude(cached)])
+                .providerSnapshots.first?.windows.first
+        }
+        #expect(kept(nil, report(1, minutesAgo: 60))?.resetToUseBy(at: now) != nil, "as in the app")
+        #expect(kept(report(0, minutesAgo: 5), report(1, minutesAgo: 60))?.resetToUseBy(at: now) == nil, "used since")
+        #expect(kept(nil, report(1, minutesAgo: 25 * 60))?.resetToUseBy(at: now) == nil, "too old to say")
+    }
+
     @Test func multipleProvidersAndCustomWindowMetadataRoundTrip() throws {
         let fixture = try StorageFixture()
         defer { fixture.clear() }

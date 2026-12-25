@@ -153,6 +153,9 @@ public struct UsageWindow: Sendable, Codable, Identifiable {
     /// When `utilization` was read, which a projection starts from. Set by the snapshot that
     /// holds the window, whose `fetchedAt` is what gets stored and synced. nil reads as now.
     public private(set) var measuredAt: Date?
+    /// The provider's banked resets, one of which can set what the pace is measured against
+    /// (`resetToUseBy(at:)`). Set by the snapshot that holds the window, which stores them.
+    public private(set) var bankedResets: RateLimitResetCredits?
 
     /// Stable per-provider identity. Providers may reorder windows between
     /// fetches (Codex moves its weekly limit into the primary slot while the
@@ -190,13 +193,20 @@ public struct UsageWindow: Sendable, Codable, Identifiable {
             isOneTime: isOneTime,
             serverStatus: serverStatus ?? self.serverStatus,
             lockedReason: lockedReason ?? self.lockedReason
-        ).measured(at: measuredAt)
+        ).measured(at: measuredAt).refillable(by: bankedResets)
     }
 
     /// Returns a copy that says when its usage was read.
     public func measured(at date: Date?) -> UsageWindow {
         var copy = self
         copy.measuredAt = date
+        return copy
+    }
+
+    /// Returns a copy that knows the provider's banked resets.
+    func refillable(by resets: RateLimitResetCredits?) -> UsageWindow {
+        var copy = self
+        copy.bankedResets = resets
         return copy
     }
 
@@ -784,6 +794,19 @@ public struct RateLimitResetCredits: Sendable, Codable, Equatable {
         checkedAt.map { now.timeIntervalSince($0) < 24 * 60 * 60 } ?? false
     }
 
+    /// All Macs write one shared record, but only those that may ask Claude Code, or where the
+    /// user added them by hand, know about banked resets. Of everything known, this is the newest
+    /// report for a day, and without one the list last changed by hand. nil when there is neither.
+    public static func newestKnown(of known: [RateLimitResetCredits?], at now: Date = Date()) -> RateLimitResetCredits? {
+        let resets = known.compactMap(\.self)
+        let report = resets
+            .filter { $0.isRecentReport(at: now) }
+            .max { ($0.checkedAt ?? .distantPast) < ($1.checkedAt ?? .distantPast) }
+        return report ?? resets
+            .filter { $0.enteredAt != nil }
+            .max { ($0.enteredAt ?? .distantPast) < ($1.enteredAt ?? .distantPast) }
+    }
+
     /// These credits without the ones that have expired by `now`; nil when none are left.
     public func removingExpired(at now: Date) -> RateLimitResetCredits? {
         let live = expirations.filter { $0 > now }
@@ -895,13 +918,15 @@ public struct CreditBalance: Sendable, Codable, Equatable {
 /// (e.g. Codex's 5-hour + weekly) can be represented uniformly.
 public struct ProviderUsageSnapshot: Sendable, Codable, Identifiable {
     public let provider: Provider
-    public let windows: [UsageWindow]
+    public private(set) var windows: [UsageWindow]
     public let extraUsage: ExtraUsageCost?
     /// Plan / tier name reported by the provider, if any (e.g. Codex `plan_type`).
     public let planName: String?
     /// On-demand rate-limit reset credits (Codex and Claude). nil when the provider
     /// doesn't report them or the account has no reset-credit balance.
-    public var rateLimitResetCredits: RateLimitResetCredits?
+    public var rateLimitResetCredits: RateLimitResetCredits? {
+        didSet { windows = windows.map { $0.refillable(by: rateLimitResetCredits) } }
+    }
     /// Spendable credits (Codex `credits`). nil when the provider doesn't report
     /// them or the account has none to spend.
     public let creditBalance: CreditBalance?
@@ -929,7 +954,7 @@ public struct ProviderUsageSnapshot: Sendable, Codable, Identifiable {
         lastUsedAt: Date? = nil
     ) {
         self.provider = provider
-        self.windows = windows.map { $0.measured(at: fetchedAt) }
+        self.windows = windows.map { $0.measured(at: fetchedAt).refillable(by: rateLimitResetCredits) }
         self.extraUsage = extraUsage
         self.planName = planName
         self.rateLimitResetCredits = rateLimitResetCredits
@@ -948,7 +973,9 @@ public struct ProviderUsageSnapshot: Sendable, Codable, Identifiable {
         lastUsedAt: Date? = nil
     ) {
         self.provider = .claude
-        self.windows = snapshot.allWindows.map { $0.measured(at: snapshot.fetchedAt) }
+        self.windows = snapshot.allWindows.map {
+            $0.measured(at: snapshot.fetchedAt).refillable(by: snapshot.rateLimitResetCredits)
+        }
         self.extraUsage = snapshot.extraUsage
         self.planName = planName
         self.rateLimitResetCredits = snapshot.rateLimitResetCredits
@@ -977,13 +1004,15 @@ public struct ProviderUsageSnapshot: Sendable, Codable, Identifiable {
         provider = try container.decode(Provider.self, forKey: .provider)
         let fetchedAt = try container.decode(Date.self, forKey: .fetchedAt)
         self.fetchedAt = fetchedAt
-        windows = try container.decode([UsageWindow].self, forKey: .windows).map { $0.measured(at: fetchedAt) }
         extraUsage = try container.decodeIfPresent(ExtraUsageCost.self, forKey: .extraUsage)
         planName = try container.decodeIfPresent(String.self, forKey: .planName)
-        rateLimitResetCredits = try container.decodeIfPresent(
+        let resetCredits = try container.decodeIfPresent(
             RateLimitResetCredits.self,
             forKey: .rateLimitResetCredits
         )
+        rateLimitResetCredits = resetCredits
+        windows = try container.decode([UsageWindow].self, forKey: .windows)
+            .map { $0.measured(at: fetchedAt).refillable(by: resetCredits) }
         creditBalance = try container.decodeIfPresent(CreditBalance.self, forKey: .creditBalance)
         effortSummaries = try container.decodeIfPresent(
             LossyArray<EffortPeriodSummary>.self,

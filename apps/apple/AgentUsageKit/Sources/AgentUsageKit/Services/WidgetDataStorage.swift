@@ -35,12 +35,17 @@ public struct WidgetUsagePayload: Codable, Sendable {
         providerSnapshots.first { $0.provider == provider }
     }
 
-    /// This payload, with the limits that `cached` read later. A provider that this payload
-    /// lacks stays out of it.
+    /// This payload, with the limits that `cached` read later and the banked resets that either
+    /// knows best, as in the app. A provider that this payload lacks stays out of it.
     public func keepingNewerLimits(from cached: [ProviderUsageSnapshot]) -> WidgetUsagePayload {
         WidgetUsagePayload(
             providerSnapshots: providerSnapshots.map { shared in
-                cached.first { $0.provider == shared.provider && $0.hasNewerLimits(than: shared) } ?? shared
+                guard let known = cached.first(where: { $0.provider == shared.provider }) else { return shared }
+                var kept = known.hasNewerLimits(than: shared) ? known : shared
+                kept.rateLimitResetCredits = RateLimitResetCredits
+                    .newestKnown(of: [shared.rateLimitResetCredits, known.rateLimitResetCredits])
+                    ?? kept.rateLimitResetCredits
+                return kept
             },
             schemaVersion: schemaVersion
         )

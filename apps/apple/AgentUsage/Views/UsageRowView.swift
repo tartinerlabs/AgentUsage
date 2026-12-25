@@ -68,11 +68,11 @@ struct UsageRowView: View {
             value.fixedSize().frame(minWidth: 42, alignment: .trailing)
             if isNeutral {
                 // No reset time to line up, so the words take both columns.
-                statusLabel.fixedSize().frame(minWidth: 330, alignment: .leading)
+                statusLabel.fixedSize().frame(minWidth: 362, alignment: .leading)
             } else {
                 statusLabel.fixedSize().frame(minWidth: 178, alignment: .leading)
-                // Fits "Expires Wed 10:44 AM", so 12-hour times keep the columns lined up.
-                resetText.fixedSize().frame(minWidth: 138, alignment: .trailing)
+                // Fits "Use reset by Wed 10:44 AM", so 12-hour times keep the columns lined up.
+                resetText.fixedSize().frame(minWidth: 170, alignment: .trailing)
             }
         }
     }
@@ -126,7 +126,11 @@ struct UsageRowView: View {
                     .gaugeStyle(AgentUsageKit.PaceBarGaugeStyle(elapsed: nil, tint: .secondary))
             } else {
                 PaceBar(usage: usage, now: now, tint: isCurrent ? nil : .secondary)
-                    .help("The marker shows how much of the limit period has elapsed.")
+                    .help(
+                        usage.resetToUseBy(at: now) == nil
+                            ? "The marker shows how much of the limit period has elapsed."
+                            : "The marker shows how much of the time until your limit reset expires has elapsed."
+                    )
             }
         }
         .accessibilityHidden(true) // The bar is decorative; the text carries it.
@@ -171,12 +175,13 @@ struct UsageRowView: View {
     }
 
     /// "Resets 4:52 pm", with the system countdown ("in 2 hr, 5 min") appended
-    /// when the reset is under 24 hours away. Locked and waiting rows show none.
+    /// when the reset is under 24 hours away. Locked and waiting rows show none, and
+    /// "Use reset by 3:59 pm" has none, because the box above the limits says it.
     @ViewBuilder
     private var resetText: some View {
         if !isNeutral {
             Group {
-                if showsCountdown, usage.showsResetCountdown(at: now) {
+                if showsCountdown, usage.resetToUseBy(at: now) == nil, usage.showsResetCountdown(at: now) {
                     // Hours and minutes from the caller's clock, not the live
                     // `.relative` style, which ticks in seconds under an hour.
                     Text("\(resetClockText), in \((now..<max(now, usage.resetsAt)).formatted(.components(style: .abbreviated, fields: [.hour, .minute])))")
@@ -224,7 +229,7 @@ struct UsageRowView: View {
     }
 
     private var resetClockText: String {
-        usage.resetClockText(at: now)
+        usage.deadlineClockText(at: now)
     }
 
     /// "82%", "$112 of $250" for a dollar budget, "–" while locked, waiting or expired.

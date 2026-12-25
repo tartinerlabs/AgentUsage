@@ -141,7 +141,8 @@ struct WidgetPace {
     let tint: Color
     /// Status words: "On track", "Runs out 3:40 pm", "Extra usage, +12%", "As of 2:10 pm".
     let words: String
-    /// Reset line: "Resets 4:52 pm", "Resets Thu 9:00", or "Back at 4:52 pm" at the limit.
+    /// Reset line: "Resets 4:52 pm", "Resets Thu 9:00", "Use reset by 3:59 pm"
+    /// while a banked reset is about to expire, or else "Back at 4:52 pm" at the limit.
     let resetWords: String
     /// Bar fill colour: red for limit reached and extra usage, the pace colour
     /// otherwise, and grey for neutral states.
@@ -164,7 +165,7 @@ struct WidgetPace {
         fetchedAt: Date? = nil,
         approximateRunOut: Bool = false
     ) {
-        let resetText = usage.resetClockText(at: now)
+        let resetText = usage.deadlineClockText(at: now)
         if usage.lockedReason != nil {
             self.init(kind: .locked, symbol: "lock.fill", tint: .secondary, words: "Locked",
                       resetWords: resetText, barTint: .secondary, showsUsage: false)
@@ -221,7 +222,7 @@ struct WidgetPace {
 
     /// The status for a window that has headroom while `blocker`, another live
     /// window of the same provider, is at its limit: "Week limit reached",
-    /// with the reset line "Back Thu 9:00" from the blocker. The bar keeps the
+    /// with the reset line (`backWords`) from the blocker. The bar keeps the
     /// shown window's own colour (`base`), as every surface draws it.
     static func blocked(by blocker: UsageWindow, base: WidgetPace, now: Date) -> WidgetPace {
         // "Week, all models" names the period first; the status needs only "Week".
@@ -252,8 +253,10 @@ struct WidgetPace {
     }
 
     /// "Back at 4:52 pm" for a reset later today, "Back Thu 9:00" or "Back 1 Jan"
-    /// further out. Falls back to the reset text when there is no future reset.
+    /// further out. "Use reset by 3:59 pm" while a banked reset that is about to expire can end
+    /// the wait sooner. Falls back to the reset text when there is no future reset.
     static func backWords(for usage: UsageWindow, now: Date) -> String {
+        if usage.resetToUseBy(at: now) != nil { return usage.deadlineClockText(at: now) }
         guard usage.hasResetDate, usage.resetsAt > now else { return usage.resetClockText(at: now) }
         let clock = UsageWindow.resetClockLabel(for: usage.resetsAt, now: now)
         return Calendar.current.isDate(usage.resetsAt, inSameDayAs: now) ? "Back at \(clock)" : "Back \(clock)"

@@ -123,7 +123,9 @@ enum WidgetTimelineLoader {
     /// `fetchedAt + WidgetEntry.staleThreshold`, even past the horizon, because
     /// WidgetKit keeps the last entry until it reloads, which can take hours.
     /// A live window that resets within the horizon gets an entry just after
-    /// its reset.
+    /// its reset. A banked reset that expires within a day gets one too, even past
+    /// the horizon, so a late reload never says to use one that has gone. So does the
+    /// moment a report of banked resets is a day old, and no longer counts.
     static func entryDates(snapshots: [ProviderUsageSnapshot], from now: Date) -> [Date] {
         var dates = stride(from: 0, through: entryHorizon, by: entryStride).map {
             now.addingTimeInterval($0)
@@ -137,6 +139,14 @@ enum WidgetTimelineLoader {
             for window in snapshot.liveWindows(now: now) where window.resetsAt <= horizon {
                 // `isExpired` is strict, so step past the reset itself.
                 dates.append(window.resetsAt.addingTimeInterval(1))
+            }
+            for expiry in snapshot.rateLimitResetCredits?.expirations ?? []
+            where expiry > now && expiry.timeIntervalSince(now) < 24 * 60 * 60 {
+                dates.append(expiry.addingTimeInterval(1))
+            }
+            if let reportEnds = snapshot.rateLimitResetCredits?.checkedAt?.addingTimeInterval(24 * 60 * 60),
+               reportEnds > now {
+                dates.append(reportEnds.addingTimeInterval(1))
             }
         }
         return Array(Set(dates)).sorted()
