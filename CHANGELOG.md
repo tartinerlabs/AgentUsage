@@ -22,7 +22,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use green for limits on track, orange for limits projected to run out early, red for reached limits and grey for stale usage across Mac, iPhone and iPad
 - Show every limit in the Mac menu bar popover without opening anything, each with its pace and reset time, and use the same rows in the Mac window and on iPhone and iPad. Your plan, today's API cost and any banked limit resets are beside them, and each screen says how old the limits are
 - Say in the headline when you can use a banked reset for the limit that is running out, and use the same headline on the Mac, iPhone and iPad
-- Show how old the limits from your Mac are on iPhone and iPad, and the sync bar on iPhone only when your Mac has not shared usage recently, you are offline or syncing needs setting up
 - Select a day, week or month in the Spend chart to see its cost
 - Remove the test notification button from Settings
 - Say that a limit is "On track" instead of "Lasts to reset", which could be read as the last one to reset
