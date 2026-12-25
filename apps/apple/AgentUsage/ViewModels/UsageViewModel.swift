@@ -1834,10 +1834,13 @@ extension UsageViewModel {
         }
     }
 
-    /// When each thing the Macs share is from. Spend and each provider's limits can be newer
-    /// while `lastSyncedAt`, which follows Claude, stays the same.
+    /// When each thing the Macs share is from. Spend, banked resets and each provider's limits
+    /// can be newer while `lastSyncedAt`, which follows Claude's limits, stays the same.
     private var sharedDates: Set<Date> {
-        Set([lastSyncedAt].compactMap(\.self) + availableProviderSnapshots.map(\.fetchedAt) + deviceLedgers.map(\.publishedAt))
+        let limits = availableProviderSnapshots.flatMap {
+            [$0.fetchedAt, $0.rateLimitResetCredits?.checkedAt, $0.rateLimitResetCredits?.enteredAt]
+        }
+        return Set(([lastSyncedAt] + limits + deviceLedgers.map(\.publishedAt)).compactMap(\.self))
     }
 
     /// iOS refresh reads only the macOS-published snapshot from CloudKit. The Mac

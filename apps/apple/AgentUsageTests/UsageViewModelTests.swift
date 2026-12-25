@@ -1813,6 +1813,39 @@ struct UsageViewModelMobileContinuityTests {
         #expect(viewModel.refreshNote == "Resume sync in Settings")
     }
 
+    /// A Mac shares a changed banked reset with its last fetch, so no other date moves.
+    @Test @MainActor func requestedRefreshSaysNothingWhenOnlyBankedResetsAreNewer() async {
+        let syncService = MockUsageSyncService()
+        let viewModel = UsageViewModel(
+            usageSyncService: syncService,
+            notificationService: MockNotificationService(),
+            defaults: TestUserDefaults().defaults
+        )
+        guard !viewModel.isOffline else { return }
+        let now = Date()
+        let snapshot = Self.snapshot(session: 20, reset: now.addingTimeInterval(3_600), fetchedAt: now)
+        func refreshNote(sharing resets: RateLimitResetCredits?) async -> String? {
+            var claude = ClaudeAPIService.providerSnapshot(from: snapshot)
+            claude.rateLimitResetCredits = resets
+            await syncService.configureFetchedSnapshot(SyncedUsageSnapshot(
+                snapshot: snapshot, planType: "Pro", providerSnapshots: [claude], fetchedAt: snapshot.fetchedAt
+            ))
+            await viewModel.refreshOnRequest()
+            return viewModel.refreshNote
+        }
+        let expiry = now.addingTimeInterval(86_400)
+        let added = RateLimitResetCredits(availableCount: 1, expirations: [expiry], enteredAt: now.addingTimeInterval(-60))
+        let removed = RateLimitResetCredits(availableCount: 0, enteredAt: now.addingTimeInterval(-30))
+        let report = RateLimitResetCredits(availableCount: 1, expirations: [expiry], checkedAt: now.addingTimeInterval(-10))
+
+        #expect(await refreshNote(sharing: nil) == nil, "the first usage")
+        #expect(await refreshNote(sharing: added) == nil)
+        #expect(await refreshNote(sharing: added) == "Nothing newer from your Mac")
+        #expect(await refreshNote(sharing: removed) == nil)
+        #expect(await refreshNote(sharing: report) == nil)
+        #expect(await refreshNote(sharing: report) == "Nothing newer from your Mac")
+    }
+
     /// Usage can be newer than what was on screen and still be old.
     @Test @MainActor func requestedRefreshSaysNothingWhenOldUsageIsNewer() async {
         let syncService = MockUsageSyncService()
