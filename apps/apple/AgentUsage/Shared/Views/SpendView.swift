@@ -23,6 +23,7 @@ struct SpendView: View {
     @State private var isLoadingHistory = false
     #else
     @Environment(\.presentProPaywall) private var presentProPaywall
+    @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
 
     private static let usd = FloatingPointFormatStyle<Double>.Currency(code: "USD").presentation(.narrow)
@@ -42,7 +43,7 @@ struct SpendView: View {
             .navigationTitle("Spend")
             .onChange(of: period) { selection = nil }
             #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(sizeClass == .compact ? .large : .inline)
             #else
             .task(id: period) {
                 if period.isThisMacOnly {

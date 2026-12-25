@@ -27,7 +27,7 @@ struct UsageDashboardView: View {
             await viewModel.initializeIfNeeded()
         }
         #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(sizeClass == .compact ? .large : .inline)
         #endif
     }
 

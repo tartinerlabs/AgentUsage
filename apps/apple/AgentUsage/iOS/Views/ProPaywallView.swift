@@ -98,7 +98,7 @@ struct ProPaywallView: View {
         if #available(iOS 26, *) {
             Button(role: .close) { dismiss() }
         } else {
-            Button("Close") { dismiss() }
+            Button("Close", systemImage: "xmark") { dismiss() }
         }
     }
 

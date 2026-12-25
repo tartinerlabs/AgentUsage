@@ -18,6 +18,7 @@ struct ProviderDetailView: View {
     #if os(iOS)
     @Environment(ProStore.self) private var proStore
     @Environment(\.presentProPaywall) private var presentProPaywall
+    @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
 
     private static let usd = FloatingPointFormatStyle<Double>.Currency(code: "USD").presentation(.narrow)
@@ -29,6 +30,8 @@ struct ProviderDetailView: View {
         }
         .navigationTitle(provider.displayName)
         #if os(iOS)
+        // Pushed from Usage in the tabs, whose large title it would otherwise take on.
+        .navigationBarTitleDisplayMode(sizeClass == .compact ? .inline : .automatic)
         .refreshable { await viewModel.refreshOnRequest() }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

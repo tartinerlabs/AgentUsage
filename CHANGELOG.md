@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Select a day, week or month in the Spend chart to see its cost
 - Remove the test notification button from Settings
 - Say that a limit is "On track" instead of "Lasts to reset", which could be read as the last one to reset
+- Use large titles on Usage, Spend and Settings on iPhone, and move Wrapped's Share button to the top of the page on iPhone and iPad
 
 ### Fixed
 

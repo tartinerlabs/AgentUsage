@@ -17,6 +17,7 @@ struct SettingsView: View {
     @Environment(ProStore.self) private var proStore
     @Environment(\.presentProPaywall) private var presentProPaywall
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var showingRevokeSyncConfirmation = false
     @State private var showingRevokeSyncPopover = false
     @AppStorage(Analytics.enabledKey) private var analyticsEnabled = true
@@ -180,7 +181,7 @@ struct SettingsView: View {
                 .navigationBarTitleDisplayMode(.inline)
         }
         .navigationTitle("Settings")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(sizeClass == .compact ? .large : .inline)
         .task {
             await viewModel.refreshNotificationPermissionState()
         }
