@@ -15,6 +15,10 @@ struct ProviderDetailView: View {
     let provider: Provider
 
     @Environment(UsageViewModel.self) private var viewModel
+    #if os(iOS)
+    @Environment(ProStore.self) private var proStore
+    @Environment(\.presentProPaywall) private var presentProPaywall
+    #endif
 
     private static let usd = FloatingPointFormatStyle<Double>.Currency(code: "USD").presentation(.narrow)
 
@@ -24,6 +28,24 @@ struct ProviderDetailView: View {
             form(now: context.date)
         }
         .navigationTitle(provider.displayName)
+        #if os(iOS)
+        .refreshable { await viewModel.refreshOnRequest() }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                // The subtitles carry pace words, which change by the minute.
+                TimelineView(.periodic(from: .now, by: 60)) { context in
+                    LiveActivityPinMenu(
+                        manager: viewModel.liveActivityManager,
+                        snapshots: usage.map { [$0] } ?? [],
+                        now: context.date,
+                        isProUnlocked: proStore.isUnlocked,
+                        onUnlock: { presentProPaywall(.pinMenu) },
+                        listsWindowsDirectly: true
+                    )
+                }
+            }
+        }
+        #endif
     }
 
     /// Said wherever a provider's limits appear without token usage, so a
@@ -528,6 +550,8 @@ private func providerDetailPreviewModel() -> UsageViewModel {
         .environment(providerDetailPreviewModel())
     #if os(macOS)
         .frame(width: 520, height: 820)
+    #else
+        .environment(ProStore())
     #endif
 }
 
@@ -536,6 +560,8 @@ private func providerDetailPreviewModel() -> UsageViewModel {
         .environment(providerDetailPreviewModel())
     #if os(macOS)
         .frame(width: 520, height: 640)
+    #else
+        .environment(ProStore())
     #endif
 }
 
@@ -544,6 +570,8 @@ private func providerDetailPreviewModel() -> UsageViewModel {
         .environment(providerDetailPreviewModel())
     #if os(macOS)
         .frame(width: 520, height: 560)
+    #else
+        .environment(ProStore())
     #endif
 }
 
@@ -552,6 +580,8 @@ private func providerDetailPreviewModel() -> UsageViewModel {
         .environment(providerDetailPreviewModel())
     #if os(macOS)
         .frame(width: 520, height: 560)
+    #else
+        .environment(ProStore())
     #endif
 }
 #endif

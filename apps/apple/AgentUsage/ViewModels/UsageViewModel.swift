@@ -388,6 +388,16 @@ final class UsageViewModel {
     #if os(iOS)
     /// The provider of an alert the user opened, until `MainNavigationView` shows its page.
     var openedAlertProvider: Provider?
+
+    /// What to say after a refresh the user asked for that brought nothing new. It stays for a
+    /// few seconds, in the sync bar or beside the Refresh button.
+    private(set) var refreshNote: String?
+    @ObservationIgnored private var refreshNoteTask: Task<Void, Never>?
+    /// Whether iCloud could be read since the user last asked for a refresh, however old the
+    /// Mac's usage was.
+    @ObservationIgnored private var didReadSharedUsage = false
+
+    var isRefreshing: Bool { isLoading || isRefreshingContinuitySync }
     #endif
 
     private(set) var notificationPermissionState: NotificationPermissionState = .notDetermined
@@ -1795,6 +1805,41 @@ extension UsageViewModel {
     #endif
 
     #if os(iOS)
+    /// A refresh the user asked for. It can only read again what the Mac last shared, so it
+    /// says when that brought nothing new instead of implying it fetched.
+    func refreshOnRequest() async {
+        let before = sharedDates
+        refreshNoteTask?.cancel()
+        refreshNote = nil
+        didReadSharedUsage = false
+        // In its own task: SwiftUI can cancel the one a pull to refresh runs in.
+        await Task { await refresh(force: true) }.value
+        // A date that wasn't there before means something new arrived. The outcome can't tell:
+        // it is `.failed` for usage that is newer but still old.
+        guard sharedDates.isSubset(of: before) else { return }
+        refreshNote = if appConnectionRevoked {
+            "Resume sync in Settings"
+        } else if isOffline {
+            "Can't reach iCloud"
+        } else if didReadSharedUsage {
+            "Nothing newer from your Mac"
+        } else {
+            "No update from iCloud"
+        }
+        refreshNoteTask?.cancel()
+        refreshNoteTask = Task {
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            refreshNote = nil
+        }
+    }
+
+    /// When each thing the Macs share is from. Spend and each provider's limits can be newer
+    /// while `lastSyncedAt`, which follows Claude, stays the same.
+    private var sharedDates: Set<Date> {
+        Set([lastSyncedAt].compactMap(\.self) + availableProviderSnapshots.map(\.fetchedAt) + deviceLedgers.map(\.publishedAt))
+    }
+
     /// iOS refresh reads only the macOS-published snapshot from CloudKit. The Mac
     /// is the source of provider usage updates.
     private func refreshClaudeViaSync() async -> ClaudeRefreshOutcome {
@@ -1817,6 +1862,7 @@ extension UsageViewModel {
         defer { isLoading = false }
 
         if let synced = await usageSyncService.fetchLatest() {
+            didReadSharedUsage = true
             let oldSnapshot = snapshot
             // Another Mac can overwrite the shared record with an older fetch. Applying
             // it would lower the baseline, and the next fresh snapshot would re-alert

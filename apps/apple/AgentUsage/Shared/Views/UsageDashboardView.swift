@@ -123,7 +123,7 @@ struct UsageDashboardView: View {
         #if os(macOS)
         .navigationSubtitle(viewModel.limitsAge(now: now).map { "Updated \($0)" } ?? "")
         #else
-        .refreshable { await viewModel.refresh(force: true) }
+        .refreshable { await viewModel.refreshOnRequest() }
         #endif
     }
 
@@ -341,9 +341,7 @@ struct UsageDashboardView: View {
             .padding(.top, 40)
         }
         #if os(iOS)
-        .refreshable {
-            await viewModel.refresh(force: true)
-        }
+        .refreshable { await viewModel.refreshOnRequest() }
         #endif
     }
 

@@ -61,11 +61,16 @@ struct SpendView: View {
     private var content: some View {
         #if os(iOS)
         if viewModel.deviceLedgers.isEmpty {
-            ContentUnavailableView(
-                "No Spend Yet",
-                systemImage: "dollarsign.circle",
-                description: Text("What your usage would cost on the API appears once your Mac shares its local usage.")
-            )
+            // Scrolls so that it can be pulled to refresh.
+            ScrollView {
+                ContentUnavailableView(
+                    "No Spend Yet",
+                    systemImage: "dollarsign.circle",
+                    description: Text("What your usage would cost on the API appears once your Mac shares its local usage.")
+                )
+                .containerRelativeFrame(.vertical)
+            }
+            .refreshable { await viewModel.refreshOnRequest() }
         } else {
             form
         }
@@ -146,6 +151,9 @@ struct SpendView: View {
         }
         .formStyle(.grouped)
         .readableFormWidth()
+        #if os(iOS)
+        .refreshable { await viewModel.refreshOnRequest() }
+        #endif
     }
 
     // MARK: Usage from

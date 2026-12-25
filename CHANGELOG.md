@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Show under the expiry of a banked Codex reset, or of a Claude one that Claude Code reported, how much of the weekly limit you will have used by then, or that you will run out first, on the Mac, iPhone and iPad
 - Say on Claude's page on iPhone and iPad when Agent Usage on the Mac needs an update to share banked limit resets
 - Choose where alerts start for each limit, from 25%, 50% or 75%, only at the limit, or off, on the Mac and separately on iPhone and iPad
+- Use the iPad menu bar and keyboard to refresh (⌘R) and open Usage, Spend, Settings (⌘1 to ⌘3) or a provider's page
+- Refresh from a button on iPad, and by pulling down on Spend and provider pages on iPhone and iPad
+- Pin a limit to the Lock Screen from the provider's page
 
 ### Changed
 
@@ -37,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Open the provider's page when you select a usage alert, on the Mac, iPhone and iPad
 - Send the extra usage alert when money is spent while a limit is full, not only when a limit goes past 100%, and say how much you have spent
 - Scroll to Continuity Sync in Settings when you tap the sync bar on iPhone
+- Stop saying that your Mac has nothing newer when a refresh on iPhone or iPad could not read iCloud, or when sync is off
 - Turn usage alerts back on by themselves when you allow notifications again after blocking them
 - Keep the time a limit runs out where it was until usage is read again, instead of moving it later every minute, in the app, widgets and Live Activities. Once that time has passed, the app and widgets say that the limit may have run out
 - Give the Mac menu bar popover a solid background and stronger grey text, so it stays readable whatever is behind it

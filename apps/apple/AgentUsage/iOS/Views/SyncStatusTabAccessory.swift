@@ -23,7 +23,7 @@ enum SyncAccessoryState: Equatable {
     init(_ viewModel: UsageViewModel, now: Date) {
         let syncedAt = viewModel.lastSyncedAt
         switch viewModel.appConnectionStatus {
-        case _ where viewModel.isLoading || viewModel.isRefreshingContinuitySync, .checking:
+        case _ where viewModel.isRefreshing, .checking:
             self = .checking
         case _ where viewModel.isOffline:
             self = .offline(syncedAt)
@@ -88,11 +88,6 @@ struct SyncStatusTabAccessory: View {
     @Environment(UsageViewModel.self) private var viewModel
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
 
-    /// A transient note after a refresh that brought nothing new. A refresh can
-    /// only re-read what the Mac last published, so it must not imply it fetched.
-    @State private var feedback: String?
-    @State private var feedbackTask: Task<Void, Never>?
-
     var body: some View {
         // Ages are minute-granularity; the timeline also re-reads `lastSyncedAt`,
         // which lives in UserDefaults rather than observable state.
@@ -152,7 +147,7 @@ struct SyncStatusTabAccessory: View {
     }
 
     private func subtitle(_ state: SyncAccessoryState, now: Date) -> String? {
-        if let feedback { return feedback }
+        if let note = viewModel.refreshNote { return note }
         if let syncedAt = state.syncedAt {
             return "Updated \(Self.longAge(from: syncedAt, to: now))"
         }
@@ -166,45 +161,23 @@ struct SyncStatusTabAccessory: View {
 
     // MARK: Refresh
 
-    private var isRefreshing: Bool {
-        viewModel.isLoading || viewModel.isRefreshingContinuitySync
-    }
-
     private var refreshButton: some View {
         Button {
-            refresh()
+            Task { await viewModel.refreshOnRequest() }
         } label: {
             ZStack {
                 ProgressView()
-                    .opacity(isRefreshing ? 1 : 0)
+                    .opacity(viewModel.isRefreshing ? 1 : 0)
                 Image(systemName: "arrow.clockwise")
                     .font(.body.weight(.semibold))
-                    .opacity(isRefreshing ? 0 : 1)
+                    .opacity(viewModel.isRefreshing ? 0 : 1)
             }
             .frame(width: 32, height: 32)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(isRefreshing)
+        .disabled(viewModel.isRefreshing)
         .accessibilityLabel("Check for new usage from your Mac")
-    }
-
-    private func refresh() {
-        let before = viewModel.lastSyncedAt
-        feedbackTask?.cancel()
-        feedback = nil
-        feedbackTask = Task {
-            // In its own task, so a second tap cancels the note below and never the refresh.
-            let outcome = await Task { await viewModel.refresh(force: true) }.value
-            guard !Task.isCancelled else { return }
-            // `.failed` also covers "the Mac's snapshot is older than the fallback
-            // threshold", so compare fetch times rather than trusting the outcome alone.
-            guard outcome != .updated || viewModel.lastSyncedAt == before else { return }
-            feedback = viewModel.isOffline ? "Can't reach iCloud" : "Nothing newer from your Mac"
-            try? await Task.sleep(for: .seconds(3))
-            guard !Task.isCancelled else { return }
-            feedback = nil
-        }
     }
 
     // MARK: Formatting

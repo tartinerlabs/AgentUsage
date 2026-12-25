@@ -1769,6 +1769,71 @@ struct UsageViewModelMobileContinuityTests {
         #expect(viewModel.providerUsage[.claude]?.windows.first?.utilization == 42)
     }
 
+    /// A refresh the user asked for says why it brought nothing new, and says nothing when it did.
+    @Test @MainActor func requestedRefreshSaysWhyNothingIsNew() async {
+        let syncService = MockUsageSyncService()
+        let viewModel = UsageViewModel(
+            usageSyncService: syncService,
+            notificationService: MockNotificationService(),
+            defaults: TestUserDefaults().defaults
+        )
+        guard !viewModel.isOffline else { return }
+
+        await viewModel.refreshOnRequest()
+        #expect(viewModel.refreshNote == "No update from iCloud", "nothing could be read")
+
+        let first = Self.snapshot(session: 20, reset: Date().addingTimeInterval(3_600), fetchedAt: Date())
+        await syncService.configureFetchedSnapshot(Self.synced(first))
+        await viewModel.refreshOnRequest()
+        #expect(viewModel.refreshNote == nil, "newer usage arrived")
+
+        await viewModel.refreshOnRequest()
+        #expect(viewModel.refreshNote == "Nothing newer from your Mac")
+
+        await syncService.configureLedgers([Self.monthLedger("mac", cost: 12)])
+        await viewModel.refreshOnRequest()
+        #expect(viewModel.refreshNote == nil, "only spend is newer")
+
+        let codex = ProviderUsageSnapshot(
+            provider: .codex,
+            windows: [UsageWindow(utilization: 30, resetsAt: Date().addingTimeInterval(86_400), windowType: .codexWeekly)],
+            fetchedAt: first.fetchedAt.addingTimeInterval(60)
+        )
+        await syncService.configureFetchedSnapshot(SyncedUsageSnapshot(
+            snapshot: first,
+            planType: "Pro",
+            providerSnapshots: [ClaudeAPIService.providerSnapshot(from: first), codex],
+            fetchedAt: first.fetchedAt
+        ))
+        await viewModel.refreshOnRequest()
+        #expect(viewModel.refreshNote == nil, "only Codex is newer")
+
+        viewModel.appConnectionRevoked = true
+        await viewModel.refreshOnRequest()
+        #expect(viewModel.refreshNote == "Resume sync in Settings")
+    }
+
+    /// Usage can be newer than what was on screen and still be old.
+    @Test @MainActor func requestedRefreshSaysNothingWhenOldUsageIsNewer() async {
+        let syncService = MockUsageSyncService()
+        let viewModel = UsageViewModel(
+            usageSyncService: syncService,
+            notificationService: MockNotificationService(),
+            defaults: TestUserDefaults().defaults
+        )
+        guard !viewModel.isOffline else { return }
+        let reset = Date().addingTimeInterval(3_600)
+
+        for hoursAgo in [10.0, 7.0] {
+            let old = Self.snapshot(session: 20, reset: reset, fetchedAt: Date().addingTimeInterval(-hoursAgo * 3_600))
+            await syncService.configureFetchedSnapshot(Self.synced(old))
+            await viewModel.refreshOnRequest()
+            #expect(viewModel.refreshNote == nil)
+        }
+        await viewModel.refreshOnRequest()
+        #expect(viewModel.refreshNote == "Nothing newer from your Mac")
+    }
+
     /// The sync bar is neutral while the Mac's usage is recent, and turns orange with time alone.
     @Test @MainActor func syncBarTurnsOrangeOnceTheMacsUsageIsOld() {
         let testDefaults = TestUserDefaults()
