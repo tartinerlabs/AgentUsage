@@ -265,6 +265,7 @@ struct ClaudeResetsSection: View {
             ForEach(Array(expirations.enumerated()), id: \.offset) { index, expiry in
                 LabeledContent {
                     Text(expiry, format: Self.expiryFormat)
+                        .bold()
                         .foregroundStyle(.primary)
                     if !isReported {
                         Button("Remove", systemImage: "minus.circle") {

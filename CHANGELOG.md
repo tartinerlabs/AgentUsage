@@ -23,7 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Show lifetime Pro access in Settings on iPhone and iPad and group restore and refund options under Purchase Details
 - Use Walnut for the Pro invitation and paywall on iPhone and iPad, with widget previews and the one-time price on the upgrade button
 - Use green for limits on track, orange for limits projected to run out early, red for reached limits and grey for stale usage across Mac, iPhone and iPad
-- Show every limit in the Mac menu bar popover without opening anything, each with its pace and reset time, and use the same rows in the Mac window and on iPhone and iPad. Your plan, today's API cost and any banked limit resets are beside them, and each screen says how old the limits are
+- Show every limit in the Mac menu bar popover without opening anything, each with its pace and reset time, and use the same rows in the Mac window and on iPhone and iPad. Your plan and today's API cost are beside them, and each screen says how old the limits are
+- Show banked limit resets in a blue box above each provider's limits, with every expiry, instead of in small grey text, in the Mac menu bar popover, the Mac window and on iPhone and iPad
 - Say in the headline when you can use a banked reset for the limit that is running out, and use the same headline on the Mac, iPhone and iPad
 - Select a day, week or month in the Spend chart to see its cost
 - Remove the test notification button from Settings

@@ -67,8 +67,8 @@ struct UsageDashboardView: View {
 
     // MARK: - Overview
 
-    /// A grouped form on every platform: the headline, then each provider's plan, limits, cost
-    /// and banked resets. The Mac says how old they are under the title; on iOS the sync
+    /// A grouped form on every platform: the headline, then each provider's plan, banked resets,
+    /// limits and cost. The Mac says how old they are under the title; on iOS the sync
     /// accessory does, or the last line where there is no accessory.
     private func overview(_ snapshots: [ProviderUsageSnapshot], now: Date) -> some View {
         Form {
@@ -94,18 +94,19 @@ struct UsageDashboardView: View {
                 } header: {
                     providerHeader(snapshot.provider, snapshot: snapshot, now: now)
                 } footer: {
-                    providerSummary(snapshot.provider, now: now)
+                    providerSummary(snapshot.provider)
                 }
             }
 
             ForEach(tokenOnlyProviders, id: \.self) { provider in
                 Section {
+                    limitResetsRow(provider, now: now)
                     Text("No live limits. Token use and cost are on Spend.")
                         .foregroundStyle(.secondary)
                 } header: {
                     providerHeader(provider, snapshot: nil, now: now)
                 } footer: {
-                    providerSummary(provider, now: now)
+                    providerSummary(provider)
                 }
             }
 
@@ -130,6 +131,7 @@ struct UsageDashboardView: View {
     @ViewBuilder
     private func limitRows(_ snapshot: ProviderUsageSnapshot, now: Date) -> some View {
         let isCurrent = viewModel.status(for: snapshot.provider, now: now) == .fresh
+        limitResetsRow(snapshot.provider, now: now)
         if snapshot.windows.isEmpty {
             Text("No live limits reported.")
                 .foregroundStyle(.secondary)
@@ -158,8 +160,15 @@ struct UsageDashboardView: View {
     #endif
 
     @ViewBuilder
-    private func providerSummary(_ provider: Provider, now: Date) -> some View {
-        if let summary = viewModel.providerSummary(for: provider, now: now) {
+    private func limitResetsRow(_ provider: Provider, now: Date) -> some View {
+        if let resets = viewModel.bankedResets(for: provider, now: now) {
+            LimitResetsRow(resets: resets, provider: provider, now: now)
+        }
+    }
+
+    @ViewBuilder
+    private func providerSummary(_ provider: Provider) -> some View {
+        if let summary = viewModel.providerSummary(for: provider) {
             Text(summary)
         }
     }

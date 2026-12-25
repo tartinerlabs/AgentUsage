@@ -128,8 +128,17 @@ struct ProviderDetailView: View {
     private func limitsSection(now: Date) -> some View {
         if let usage {
             let showExtra = viewModel.showExtraUsageIndicators
-            let credits = Self.resetCredits(in: usage, now: now)
+            let credits = Self.resetCredits(in: usage, now: now)?.removingExpired(at: now)
             Section {
+                if let credits {
+                    LimitResetsRow(
+                        resets: credits,
+                        now: now,
+                        showsCountdown: true,
+                        paceNote: Self.resetPaceNote(credits, for: provider, in: viewModel, now: now)
+                    )
+                    .help(credits.tooltipText(now: now) ?? "")
+                }
                 ForEach(usage.windows) { window in
                     UsageRowView(
                         title: window.limitName,
@@ -141,15 +150,6 @@ struct ProviderDetailView: View {
                 }
                 if showExtra, let extraUsage = usage.extraUsage {
                     ExtraUsageRow(extraUsage: extraUsage, capResetsAt: usage.extraUsageCapResetsAt)
-                }
-                if let credits {
-                    ProviderValueRow(
-                        name: "Limit resets",
-                        value: "\(credits.availableCount) available",
-                        note: resetCreditsNote(credits, now: now),
-                        detail: Self.resetPaceNote(credits, for: provider, in: viewModel, now: now)
-                    )
-                    .help(credits.tooltipText(now: now) ?? "")
                 }
                 if let balance = usage.creditBalance?.displayValue {
                     ProviderValueRow(name: "Credits", value: balance)
@@ -203,8 +203,8 @@ struct ProviderDetailView: View {
     }
     #endif
 
-    /// Said about the expiry that `resetCreditsNote` names, so nil when a Claude reset that does
-    /// not refill the weekly limit expires sooner.
+    /// Said about the first expiry, so nil when a Claude reset that does not refill the weekly
+    /// limit expires sooner.
     static func resetPaceNote(
         _ credits: RateLimitResetCredits,
         for provider: Provider,
@@ -213,25 +213,6 @@ struct ProviderDetailView: View {
     ) -> String? {
         guard provider == .codex || credits.weeklyExpirations.first == credits.soonestExpiration else { return nil }
         return viewModel.resetPaceNote(for: credits, provider: provider, now: now)
-    }
-
-    /// "1 expires in 5h" within a day, "1 expires Fri 9 AM" within the week,
-    /// otherwise "1 expires 22 Oct". Words, not orange.
-    private func resetCreditsNote(_ credits: RateLimitResetCredits, now: Date) -> String? {
-        guard let soonest = credits.soonestExpiration else { return nil }
-        let count = credits.expirations.filter { $0 == soonest }.count
-        if credits.hasImminentExpiry(now: now) {
-            let remaining = soonest.timeIntervalSince(now)
-            guard remaining > 0 else { return "\(count) expires soon" }
-            let hours = Int(remaining / 3600)
-            let countdown = hours > 0 ? "\(hours)h" : "\(max(1, Int(remaining / 60)))m"
-            return "\(count) expires in \(countdown)"
-        }
-        // Beyond the coming week a bare weekday reads as "this week", so name the date.
-        if soonest.timeIntervalSince(now) < 6 * 24 * 3600 {
-            return "\(count) expires \(soonest.formatted(.dateTime.weekday(.abbreviated).hour().minute()))"
-        }
-        return "\(count) expires \(soonest.formatted(.dateTime.day().month(.abbreviated)))"
     }
 
     // MARK: - Spend
@@ -341,38 +322,16 @@ struct ProviderDetailView: View {
 
 // MARK: - Value row
 
-/// A name and value laid out like a limit row, with an optional neutral note:
-/// "Limit resets  2 available / 1 expires Fri 9 AM".
+/// A name and value laid out like a limit row: "Credits  1,250 available".
 struct ProviderValueRow: View {
     let name: String
     let value: String
-    var note: String?
-    var noteSymbol = "clock"
-    /// A sentence below the note.
-    var detail: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(name).font(.subheadline)
-                Spacer()
-                Text(value).font(.headline).monospacedDigit()
-            }
-            if let note {
-                // An HStack, not a Label, so a List row does not indent it.
-                HStack(spacing: 4) {
-                    Image(systemName: noteSymbol)
-                    Text(note)
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
-            if let detail {
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        HStack(alignment: .firstTextBaseline) {
+            Text(name).font(.subheadline)
+            Spacer()
+            Text(value).font(.headline).monospacedDigit()
         }
         .accessibilityElement(children: .combine)
     }

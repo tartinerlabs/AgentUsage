@@ -41,43 +41,29 @@ extension UsageViewModel {
             .removingExpired(at: now)
     }
 
-    /// "$97.31 API cost today · 1 limit reset, expires 15:59", under a provider's limits.
+    /// "$97.31 API cost today · 1,250 credits", under a provider's limits.
     /// Extra usage joins it until it is being billed, when it has a row of its own.
-    func providerSummary(for provider: Provider, now: Date) -> String? {
+    func providerSummary(for provider: Provider) -> String? {
         let detail = providerDetail(for: provider)
         let snapshot = usageSnapshot(for: provider)
         return Self.providerSummary(
             costToday: detail?.hasTokenUsage == true ? detail?.today.costUSD : nil,
-            resets: bankedResets(for: provider, now: now),
             extraUsage: showExtraUsageIndicators && snapshot?.isBillingExtraUsage == false ? snapshot?.extraUsage : nil,
-            credits: snapshot?.creditBalance,
-            now: now
+            credits: snapshot?.creditBalance
         )
     }
 
     /// Says only what there is: nothing is shown as 0, or as an amount that rounds to it.
     nonisolated static func providerSummary(
         costToday: Double?,
-        resets: RateLimitResetCredits?,
         extraUsage: ExtraUsageCost?,
         credits: CreditBalance?,
-        now: Date,
         locale: Locale = .current
     ) -> String? {
         var parts: [String] = []
         if let costToday, costToday > 0.005 {
             let cost = costToday.formatted(.currency(code: "USD").presentation(.narrow).locale(locale))
             parts.append("\(cost) API cost today")
-        }
-        if let resets, resets.availableCount > 0 {
-            let count = resets.availableCount
-            var text = "\(count) limit \(count == 1 ? "reset" : "resets")"
-            if let soonest = resets.soonestExpiration {
-                let expiring = resets.expirations.filter { $0 == soonest }.count
-                text += expiring == count ? ", " : ", \(expiring) "
-                text += "\(expiring == 1 ? "expires" : "expire") \(UsageWindow.resetClockLabel(for: soonest, now: now, locale: locale))"
-            }
-            parts.append(text)
         }
         if let extraUsage, extraUsage.used > 0.005 {
             parts.append("\(extraUsage.formattedUsed) of \(extraUsage.formattedLimit) extra usage")
