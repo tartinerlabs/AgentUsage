@@ -2584,13 +2584,16 @@ struct UsageViewModelMobileContinuityTests {
     @MainActor
     private static func makeViewModel(
         syncService: MockUsageSyncService,
-        widgetStorage: WidgetDataStorage = WidgetDataStorage(
-            suiteName: "AgentUsageTests.widget.shared"
-        )
+        widgetStorage: WidgetDataStorage? = nil,
+        test: String = #function
     ) -> UsageViewModel {
-        UsageViewModel(
+        let suiteName = "AgentUsageTests.widget.\(test)"
+        if widgetStorage == nil {
+            UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
+        }
+        return UsageViewModel(
             usageSyncService: syncService,
-            widgetStorage: widgetStorage,
+            widgetStorage: widgetStorage ?? WidgetDataStorage(suiteName: suiteName),
             defaults: TestUserDefaults().defaults
         )
     }
