@@ -58,6 +58,14 @@ After both platforms are submitted to App Review:
    line naming the build number and the submission date, then a short "What's new" list in
    plain language, then a link to the changelog.
 
+The App Store listing text lives in `apps/apple/AppStore/Listing/iOS` and `macOS`, in the layout
+`asc metadata pull --no-media` writes. Edit it there, then run
+`asc metadata push <app-id> <folder> --platform IOS|MAC_OS --dry-run` and read the plan before
+pushing for real. The name, subtitle and privacy links are shared by both platforms, so change
+them in both folders. A `null` field is cleared on push. Never pass `--sync-screenshots`: the
+screenshots are only in App Store Connect, so it would delete all of them. A live version accepts
+only promotional text; everything else needs a new version.
+
 `asc versions submit` refuses a version that is already in a draft review submission, for
 example after the first in-app purchase was added for review on the website. Then submit the
 draft with `asc api PATCH /v1/reviewSubmissions/<id>` and `{"attributes":{"submitted":true}}`.

@@ -1,0 +1,13 @@
+{
+  "description": "Your AI coding limits, on your iPhone and iPad. Agent Usage tells you, in plain words, whether each limit lasts until it resets.\n\nWorks with Claude Code and Codex. Requires Agent Usage on a Mac, which reads your limits and shares usage totals through your private iCloud. Your iPhone and iPad never sign in to a provider and hold no credentials.\n\nPACE, NOT JUST PERCENT\nEach bar shows what you have used and how far through the window you are, then projects your pace: lasts to reset, or runs out early.\n\nALERTS\nA notification at 25, 50, 75 and 100% of any tracked limit, and another when a limit you nearly used up resets.\n\nSPEND\nSee what your token use would cost at each provider's API list rates, by period and by provider. It is not what you paid: your subscription stays a flat fee. Year in review sits at the bottom of Spend.\n\nAGENT USAGE PRO\nA one-time purchase, not a subscription:\n• Home Screen and Lock Screen widgets\n• Pin a usage window to the Lock Screen as a Live Activity\n• Pin at Limit: pins itself when a short limit runs out\n• Spend, effort and Year in review from every Mac that shares usage\n\nAgent Usage is made by Tartiner Labs. It is not affiliated with Anthropic or OpenAI. Provider marks belong to their owners.",
+  "keywords": "ai,usage,limit,tracker,quota,rate limit,tokens,cost,menu bar,coding agent,cli,monitor,widget,pace",
+  "promotionalText": "Know whether each AI coding limit lasts until it resets. Claude and Codex, side by side in your menu bar, with the same verdict on iPhone and iPad.",
+  "whatsNew": null,
+  "supportUrl": "https://agent-usage-web.vercel.app",
+  "marketingUrl": "https://agent-usage-web.vercel.app",
+  "name": "Agent Usage: AI Limit Tracker",
+  "subtitle": "Know before you hit the limit",
+  "privacyPolicyUrl": "https://agent-usage-web.vercel.app/privacy",
+  "privacyChoicesUrl": null,
+  "privacyPolicyText": null
+}

@@ -1,0 +1,13 @@
+{
+  "description": "Agent Usage puts your AI coding limits in the menu bar and tells you, in plain words, whether each one lasts until it resets.\n\nWorks with Claude Code and Codex, side by side.\n\nPACE, NOT JUST PERCENT\nEach bar shows what you have used, with a tick for how far through the window you are. Once a quarter of the window has passed, Agent Usage projects your pace: lasts to reset, or runs out early. One line at the top says what matters now, such as \"Claude runs out about 3:40 PM\".\n\nQUIET UNTIL IT MATTERS\nA notification at 25, 50, 75 and 100% of any tracked limit, and another when a limit you nearly used up resets.\n\nWHAT YOUR USAGE WOULD COST ON THE API\nSpend prices your token use at each provider's API list rates, by period and by provider, from the logs your CLIs already keep on your Mac. It is not what you paid: your subscription stays a flat fee. History charts each limit's peak use per day over the last 30 days, and Year in review sums up your year.\n\nSET IT UP ONCE\nGive Agent Usage read-only access to your home folder and it finds the logs your coding agents already keep. Limits come from the sign-ins your tools already have. Credentials never leave your Mac.\n\nTAKE IT WITH YOU\nInstall Agent Usage on your iPhone and iPad with the same iCloud account and your Mac shares usage totals there through your private iCloud. Run it on several Macs and see each one's spend on its own, or all of them combined.\n\nAgent Usage is made by Tartiner Labs. It is not affiliated with Anthropic or OpenAI. Provider marks belong to their owners.",
+  "keywords": "ai,usage,limit,tracker,quota,rate limit,tokens,cost,menu bar,coding agent,cli,monitor,widget,pace",
+  "promotionalText": "Know whether each AI coding limit lasts until it resets. Claude and Codex, side by side in your menu bar, with the same verdict on iPhone and iPad.",
+  "whatsNew": null,
+  "supportUrl": "https://agent-usage-web.vercel.app",
+  "marketingUrl": "https://agent-usage-web.vercel.app",
+  "name": "Agent Usage: AI Limit Tracker",
+  "subtitle": "Know before you hit the limit",
+  "privacyPolicyUrl": "https://agent-usage-web.vercel.app/privacy",
+  "privacyChoicesUrl": null,
+  "privacyPolicyText": null
+}
