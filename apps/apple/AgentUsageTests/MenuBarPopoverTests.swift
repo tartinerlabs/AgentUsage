@@ -25,17 +25,15 @@ struct MenuBarPopoverTests {
 
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
-    private func summary(
-        cost: Double? = nil, resets: RateLimitResetCredits? = nil, extra: ExtraUsageCost? = nil, credits: CreditBalance? = nil
-    ) -> String? {
+    private func summary(cost: Double? = nil, extra: ExtraUsageCost? = nil, credits: CreditBalance? = nil) -> String? {
         UsageViewModel.providerSummary(
-            costToday: cost, resets: resets, extraUsage: extra, credits: credits, now: now, locale: Locale(identifier: "en_US")
+            costToday: cost, extraUsage: extra, credits: credits, locale: Locale(identifier: "en_US")
         )
     }
 
     @Test func summaryLeavesOutWhatThereIsNoneOf() {
         #expect(summary() == nil)
-        #expect(summary(cost: 0, resets: RateLimitResetCredits(availableCount: 0), credits: CreditBalance(remaining: 0)) == nil)
+        #expect(summary(cost: 0, credits: CreditBalance(remaining: 0)) == nil)
         #expect(summary(extra: ExtraUsageCost(used: 0, limit: 50, currencyCode: "USD")) == nil)
         #expect(
             summary(
@@ -52,18 +50,52 @@ struct MenuBarPopoverTests {
         #expect(summary(credits: .unlimited) == "Unlimited credits")
     }
 
-    @Test func summarySaysWhenTheFirstResetsExpire() {
+    // MARK: - Limit resets
+
+    @Test func limitResetsSayWhenEachExpires() {
+        let locale = Locale(identifier: "en_US")
         let soon = now.addingTimeInterval(3 * 86_400)
-        let later = now.addingTimeInterval(5 * 86_400)
-        let clock = UsageWindow.resetClockLabel(for: soon, now: now, locale: Locale(identifier: "en_US"))
-        func resets(_ dates: [Date]) -> RateLimitResetCredits {
-            RateLimitResetCredits(availableCount: dates.count, expirations: dates)
+        let later = now.addingTimeInterval(20 * 86_400)
+        func clock(_ date: Date) -> String { UsageWindow.resetClockLabel(for: date, now: now, locale: locale) }
+        func expiries(_ dates: [Date], count: Int? = nil) -> [String] {
+            LimitResetsRow.expiries(
+                of: RateLimitResetCredits(availableCount: count ?? dates.count, expirations: dates), now: now, locale: locale
+            )
         }
-        #expect(summary(cost: 2, resets: resets([soon])) == "$2.00 API cost today · 1 limit reset, expires \(clock)")
-        #expect(summary(resets: resets([soon, soon])) == "2 limit resets, expire \(clock)")
-        #expect(summary(resets: resets([soon, later])) == "2 limit resets, 1 expires \(clock)")
-        #expect(summary(resets: resets([soon, soon, later])) == "3 limit resets, 2 expire \(clock)")
-        #expect(summary(resets: RateLimitResetCredits(availableCount: 2)) == "2 limit resets", "no expiry known")
+        #expect(expiries([soon]) == ["Expires \(clock(soon))"])
+        #expect(expiries([soon, soon]) == ["Expire \(clock(soon))"])
+        #expect(expiries([later, soon]) == ["1 expires \(clock(soon))", "1 expires \(clock(later))"])
+        #expect(expiries([soon, soon, later]) == ["2 expire \(clock(soon))", "1 expires \(clock(later))"])
+        #expect(
+            expiries([later, later.addingTimeInterval(60)]) == ["Expire \(clock(later))"],
+            "times that read the same share a line"
+        )
+        #expect(expiries([], count: 2) == ["No expiry given"])
+        #expect(expiries([soon], count: 3) == ["1 expires \(clock(soon))", "2 with no expiry given"])
+        #expect(expiries([soon, later], count: 1) == ["Expires \(clock(soon))"], "never more dates than resets")
+    }
+
+    @Test func limitResetsCountDownOnlyWithinADay() {
+        let locale = Locale(identifier: "en_US")
+        func expiries(in intervals: TimeInterval..., from now: Date) -> [String] {
+            LimitResetsRow.expiries(
+                of: RateLimitResetCredits(
+                    availableCount: intervals.count, expirations: intervals.map { now.addingTimeInterval($0) }
+                ),
+                now: now, showsCountdown: true, locale: locale
+            )
+        }
+        func clock(_ interval: TimeInterval) -> String {
+            UsageWindow.resetClockLabel(for: now.addingTimeInterval(interval), now: now, locale: locale)
+        }
+        #expect(expiries(in: 2 * 3_600 + 300, from: now) == ["Expires \(clock(2 * 3_600 + 300)), in 2 hr, 5 min"])
+        #expect(expiries(in: 30, from: now) == ["Expires \(clock(30)), in under a minute"])
+        #expect(expiries(in: 86_400, from: now) == ["Expires \(clock(86_400))"])
+        #expect(
+            // 5 and 25 seconds past the same minute, seen from 10 seconds past one.
+            expiries(in: 7_195, 7_215, from: now.addingTimeInterval(10)) == ["Expire \(clock(7_205)), in 1 hr, 59 min"],
+            "one line for one time, though the countdowns differ"
+        )
     }
 
     // MARK: - Limit rows

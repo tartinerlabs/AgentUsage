@@ -2,8 +2,8 @@
 //  ProviderStatusRows.swift
 //  AgentUsage
 //
-//  Rows that sit beside the limit rows: the neutral freshness caption and the
-//  extra-usage meter. One design for every surface that shows a provider.
+//  Rows that sit beside the limit rows: the neutral freshness caption, the banked limit
+//  resets and the extra-usage meter. One design for every surface that shows a provider.
 //
 
 import SwiftUI
@@ -115,6 +115,103 @@ private struct CopyClaudeCommandButton: View {
 }
 #endif
 
+// MARK: - Limit resets
+
+/// Banked limit resets, above the limits they refill: how many, and when each one expires.
+/// Not a button, because only the provider's own app can use a reset.
+struct LimitResetsRow: View {
+    /// Without expired ones, and at least one.
+    let resets: RateLimitResetCredits
+    /// Named to VoiceOver where rows of several providers share a screen.
+    var provider: Provider?
+    var now: Date = Date()
+    /// Whether an expiry under 24 hours away says how long that is.
+    var showsCountdown = false
+    /// A sentence about the first expiry.
+    var paceNote: String?
+
+    var body: some View {
+        let title = "\(resets.availableCount) limit \(resets.availableCount == 1 ? "reset" : "resets")"
+        let expiries = Self.expiries(of: resets, now: now, showsCountdown: showsCountdown)
+        HStack(spacing: 10) {
+            // A ticket, not an arrow, which would look like a button that resets the limits.
+            Image(systemName: "ticket.fill")
+                .font(.title2)
+                .foregroundStyle(cooldownEnd == nil ? AgentUsageColors.limitReset : .secondary)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.headline)
+                    .accessibilityLabel([provider?.displayName, title].compactMap(\.self).joined(separator: ", "))
+                if let cooldownEnd {
+                    Text("Usable from \(UsageWindow.resetClockLabel(for: cooldownEnd, now: now))")
+                }
+                ForEach(expiries, id: \.self) { expiry in
+                    Text(expiry)
+                    if let paceNote, expiry == expiries.first {
+                        Text(paceNote).font(.subheadline)
+                    }
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        #if os(macOS)
+        // A box of its own, because Mac forms ignore `listRowBackground`.
+        .padding(10)
+        .background(Self.tint, in: .rect(cornerRadius: 10))
+        #else
+        .listRowBackground(Color(.secondarySystemGroupedBackground).overlay(Self.tint))
+        .listRowSeparator(.hidden, edges: .bottom)
+        #endif
+    }
+
+    private static let tint = AgentUsageColors.limitReset.opacity(0.16)
+
+    /// When a reset can next be used, while that is still ahead.
+    private var cooldownEnd: Date? {
+        resets.cooldownUntil.flatMap { $0 > now ? $0 : nil }
+    }
+
+    /// "Expires 15:59", or a line for each time when they differ: "2 expire Sat 09:00" and
+    /// "1 expires 3 Jan". Never empty.
+    nonisolated static func expiries(
+        of resets: RateLimitResetCredits,
+        now: Date,
+        showsCountdown: Bool = false,
+        locale: Locale = .current
+    ) -> [String] {
+        // Codex lists dates apart from the count, so there can be more of them.
+        let dates = resets.expirations.sorted().prefix(resets.availableCount)
+        var groups: [(clock: String, countdown: String, count: Int)] = []
+        for date in dates {
+            let clock = UsageWindow.resetClockLabel(for: date, now: now, locale: locale)
+            if groups.last?.clock == clock {
+                groups[groups.count - 1].count += 1
+            } else {
+                groups.append((clock, showsCountdown ? countdown(to: date, from: now, locale: locale) : "", 1))
+            }
+        }
+        let undated = resets.availableCount - dates.count
+        guard let first = groups.first else { return ["No expiry given"] }
+        if groups.count == 1, undated == 0 {
+            return ["\(first.count == 1 ? "Expires" : "Expire") \(first.clock)\(first.countdown)"]
+        }
+        return groups.map { "\($0.count) \($0.count == 1 ? "expires" : "expire") \($0.clock)\($0.countdown)" }
+            + (undated > 0 ? ["\(undated) with no expiry given"] : [])
+    }
+
+    /// ", in 2 hr, 5 min" within a day of `date`, otherwise nothing.
+    private nonisolated static func countdown(to date: Date, from now: Date, locale: Locale) -> String {
+        let remaining = date.timeIntervalSince(now)
+        guard remaining > 0, remaining < 24 * 60 * 60 else { return "" }
+        guard remaining >= 60 else { return ", in under a minute" }
+        let style = Date.ComponentsFormatStyle(style: .abbreviated, locale: locale, fields: [.hour, .minute])
+        return ", in \((now..<date).formatted(style))"
+    }
+}
+
 // MARK: - Extra usage
 
 /// On-demand spend on top of the plan: dollars of the cap, a plum progress
@@ -194,6 +291,20 @@ extension ProviderUsageSnapshot {
         ], id: \.title) { status in
             ProviderFreshnessCaption(status: status, fetchedAt: now.addingTimeInterval(-1_080), now: now)
         }
+        LimitResetsRow(
+            resets: RateLimitResetCredits(
+                availableCount: 3, expirations: [now.addingTimeInterval(18_000), now.addingTimeInterval(800_000)]
+            ),
+            now: now, showsCountdown: true,
+            paceNote: "At this pace, you’ll have used about 50% when this expires."
+        )
+        LimitResetsRow(resets: RateLimitResetCredits(availableCount: 1), now: now)
+        LimitResetsRow(
+            resets: RateLimitResetCredits(
+                availableCount: 1, expirations: [now.addingTimeInterval(200_000)], cooldownUntil: now.addingTimeInterval(9_000)
+            ),
+            now: now
+        )
         ExtraUsageRow(
             extraUsage: ExtraUsageCost(used: 12.40, limit: 50, currencyCode: "USD"),
             capResetsAt: now.addingTimeInterval(1_900_000)
