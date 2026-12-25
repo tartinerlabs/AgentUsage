@@ -65,6 +65,14 @@ public enum AgentUsageColors {
         dark: (185, 138, 176)
     )
 
+    /// Pacific Blue, darker in light appearance (`#3E68A8`) so it keeps contrast. Reserved for
+    /// banked limit resets, which are not a pace. Not the system accent colour, which can be
+    /// green, orange or red on the Mac.
+    public static let limitReset = dynamic(
+        light: (62, 104, 168),
+        dark: (113, 151, 212)
+    )
+
     /// A colour that follows the light/dark appearance of the view it is drawn in.
     private static func dynamic(
         light: (Double, Double, Double),

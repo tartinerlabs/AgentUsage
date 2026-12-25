@@ -111,8 +111,8 @@ struct MenuBarView: View {
         }
     }
 
-    /// The provider's name and plan, which open its page, then every limit, any on-demand spend,
-    /// and its cost and banked resets.
+    /// The provider's name and plan, which open its page, then any banked resets, every limit,
+    /// any on-demand spend, and its cost.
     private func providerGroup(_ provider: Provider) -> some View {
         let snapshot = viewModel.usageSnapshot(for: provider)
         let status = viewModel.status(for: provider, now: now)
@@ -134,6 +134,9 @@ struct MenuBarView: View {
             if status != .fresh {
                 ProviderFreshnessCaption(status: status, fetchedAt: snapshot?.fetchedAt, now: now)
             }
+            if let resets = viewModel.bankedResets(for: provider, now: now) {
+                LimitResetsRow(resets: resets, provider: provider, now: now)
+            }
             if let snapshot, !snapshot.windows.isEmpty {
                 ForEach(snapshot.windows) { window in
                     UsageRowView(
@@ -148,7 +151,7 @@ struct MenuBarView: View {
             if viewModel.showExtraUsageIndicators, let snapshot, let extraUsage = snapshot.extraUsage, snapshot.isBillingExtraUsage {
                 ExtraUsageRow(extraUsage: extraUsage, capResetsAt: snapshot.extraUsageCapResetsAt)
             }
-            if let summary = viewModel.providerSummary(for: provider, now: now) {
+            if let summary = viewModel.providerSummary(for: provider) {
                 Text(summary).font(.caption).foregroundStyle(Self.secondaryText)
             }
         }
