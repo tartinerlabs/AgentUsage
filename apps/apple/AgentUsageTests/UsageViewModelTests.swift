@@ -2501,8 +2501,8 @@ struct UsageViewModelMobileContinuityTests {
     }
 
     @Test @MainActor func disconnectMirrorsRevokedFlagIntoWidgetStorage() async {
-        let suiteName = "AgentUsageTests.widget.\(UUID().uuidString)"
-        defer { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
+        let suiteName = "AgentUsageTests.widget.\(#function)"
+        UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
         let widgetStorage = WidgetDataStorage(suiteName: suiteName)
         let viewModel = Self.makeViewModel(
             syncService: MockUsageSyncService(),
@@ -2518,8 +2518,8 @@ struct UsageViewModelMobileContinuityTests {
     }
 
     @Test @MainActor func launchMirrorsStoredRevokedFlagIntoWidgetStorage() {
-        let suiteName = "AgentUsageTests.widget.\(UUID().uuidString)"
-        defer { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
+        let suiteName = "AgentUsageTests.widget.\(#function)"
+        UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
         let widgetStorage = WidgetDataStorage(suiteName: suiteName)
         let testDefaults = TestUserDefaults()
         testDefaults.defaults.set(true, forKey: Constants.continuitySyncRevokedKey)
@@ -2584,13 +2584,16 @@ struct UsageViewModelMobileContinuityTests {
     @MainActor
     private static func makeViewModel(
         syncService: MockUsageSyncService,
-        widgetStorage: WidgetDataStorage = WidgetDataStorage(
-            suiteName: "AgentUsageTests.widget.\(UUID().uuidString)"
-        )
+        widgetStorage: WidgetDataStorage? = nil,
+        test: String = #function
     ) -> UsageViewModel {
-        UsageViewModel(
+        let suiteName = "AgentUsageTests.widget.\(test)"
+        if widgetStorage == nil {
+            UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
+        }
+        return UsageViewModel(
             usageSyncService: syncService,
-            widgetStorage: widgetStorage,
+            widgetStorage: widgetStorage ?? WidgetDataStorage(suiteName: suiteName),
             defaults: TestUserDefaults().defaults
         )
     }

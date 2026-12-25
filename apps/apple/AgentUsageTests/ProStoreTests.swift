@@ -20,8 +20,8 @@ struct ProStoreTests {
         session.clearTransactions()
         defer { session.clearTransactions() }
 
-        let suite = "AgentUsageTests.widget.\(UUID().uuidString)"
-        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        let suite = "AgentUsageTests.widget.\(#function)"
+        UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
         let storage = WidgetDataStorage(suiteName: suite)
         let store = ProStore(storage: storage)
         var changes: [Bool] = []
@@ -46,8 +46,8 @@ struct ProStoreTests {
         session.clearTransactions()
         defer { session.clearTransactions() }
 
-        let suiteName = "AgentUsageTests.widget.\(UUID().uuidString)"
-        defer { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
+        let suiteName = "AgentUsageTests.widget.\(#function)"
+        UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
         let storage = WidgetDataStorage(suiteName: suiteName)
         let store = ProStore(storage: storage)
         var changes: [Bool] = []
@@ -80,8 +80,8 @@ struct ProStoreTests {
     }
 
     @Test func startsFromTheAppGroupMirror() {
-        let suiteName = "AgentUsageTests.widget.\(UUID().uuidString)"
-        defer { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
+        let suiteName = "AgentUsageTests.widget.\(#function)"
+        UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
         let storage = WidgetDataStorage(suiteName: suiteName)
         storage.setProUnlocked(true)
 
