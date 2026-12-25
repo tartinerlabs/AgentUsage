@@ -174,6 +174,8 @@ struct MainNavigationView: View {
     /// What each tab has pushed, so an alert can push a page and the sync bar can pop one.
     @State private var tabPaths: [AppSection: NavigationPath] = [:]
     @State private var scrollsToContinuitySync = false
+    /// Set by the iPad menu bar, and cleared once the page is open.
+    @State private var requestedPage: NavigationTarget?
     @State private var onboardingStore = OnboardingStore(platform: .mobile)
     @Environment(ProStore.self) private var proStore
     @State private var isPresentingPaywall = false
@@ -230,6 +232,13 @@ struct MainNavigationView: View {
                 tabView
             }
         }
+        // Nothing to open pages in while setup or the paywall covers the window.
+        .focusedSceneValue(\.requestedPage, onboardingStore.isPresented || isPresentingPaywall ? nil : $requestedPage)
+        .onChange(of: requestedPage) { _, page in
+            guard let page else { return }
+            requestedPage = nil
+            showPage(page)
+        }
         .onAppear {
             presentOnboardingIfNeeded()
         }
@@ -258,13 +267,7 @@ struct MainNavigationView: View {
             isPresentingPaywall = false
             onboardingStore.dismissWithoutCompleting()
             // An old alert can be about a provider that is no longer shared.
-            let hasPage = viewModel.hasProviderData(provider)
-            if hasPage, horizontalSizeClass == .regular {
-                selection = .provider(provider)
-            } else {
-                selection = .section(.dashboard)
-                tabPaths[.dashboard] = hasPage ? NavigationPath([provider]) : nil
-            }
+            showPage(viewModel.hasProviderData(provider) ? .provider(provider) : .section(.dashboard))
         }
         // Locked widgets open agentusage://pro.
         .onOpenURL { url in
@@ -338,6 +341,11 @@ struct MainNavigationView: View {
             // keeps the pushed view, so the path is cleared explicitly too.
             NavigationStack(path: $detailPath) {
                 destination(for: tabSelection.wrappedValue)
+                    #if os(iOS)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) { RefreshButton(isCovered: !detailPath.isEmpty) }
+                    }
+                    #endif
             }
             .id(tabSelection.wrappedValue)
         }
@@ -353,6 +361,19 @@ struct MainNavigationView: View {
     // MARK: Tab bar (compact width)
 
     #if os(iOS)
+    /// Shows the page itself, without anything that was pushed onto it. A provider's page is a
+    /// sidebar row at regular width and is pushed from Usage in the tabs.
+    private func showPage(_ page: NavigationTarget) {
+        detailPath = NavigationPath()
+        if case .provider(let provider) = page, horizontalSizeClass != .regular {
+            selection = .section(.dashboard)
+            tabPaths[.dashboard] = NavigationPath([provider])
+        } else {
+            selection = page
+            if case .section(let section) = page { tabPaths[section] = nil }
+        }
+    }
+
     private var tabView: some View {
         TabView(selection: tabSelection) {
             ForEach(sections) { section in
@@ -449,6 +470,41 @@ struct MainNavigationView: View {
     }
     #endif
 }
+
+// MARK: - Refresh button
+
+#if os(iOS)
+/// Checks for newer usage at regular width, which has no sync bar.
+private struct RefreshButton: View {
+    private struct Note: Identifiable {
+        let text: String
+        var id: String { text }
+    }
+
+    /// Whether a pushed page hides the button, so there is nothing to show a note beside.
+    let isCovered: Bool
+
+    @Environment(UsageViewModel.self) private var viewModel
+    @State private var note: Note?
+
+    var body: some View {
+        Button("Refresh", systemImage: "arrow.clockwise") {
+            Task { await viewModel.refreshOnRequest() }
+        }
+        .disabled(viewModel.isRefreshing)
+        .accessibilityLabel("Check for new usage from your Mac")
+        .popover(item: $note) { note in
+            Text(note.text)
+                .font(.subheadline)
+                .padding()
+                .presentationCompactAdaptation(.popover)
+        }
+        .onChange(of: viewModel.refreshNote) { _, text in
+            note = isCovered ? nil : text.map(Note.init)
+        }
+    }
+}
+#endif
 
 // MARK: - Liquid Glass behaviours
 

@@ -362,6 +362,60 @@ struct AgentUsageApp: App {
                     backgroundRefreshCoordinator.schedule()
                 }
         }
+        .commands { MobileCommands(viewModel: viewModel) }
         #endif
     }
 }
+
+#if os(iOS)
+extension FocusedValues {
+    /// Where a menu command puts the page to open in the active window.
+    @Entry var requestedPage: Binding<NavigationTarget?>?
+}
+
+/// The iPad menu bar, and the shortcuts listed while Command is held. Everything here is also
+/// in the app itself, because the menu bar is usually hidden.
+private struct MobileCommands: Commands {
+    let viewModel: UsageViewModel
+    @FocusedValue(\.requestedPage) private var requestedPage
+
+    var body: some Commands {
+        CommandGroup(after: .newItem) {
+            Button("Refresh", systemImage: "arrow.clockwise") {
+                Task { await viewModel.refreshOnRequest() }
+            }
+            .keyboardShortcut("r")
+            .disabled(requestedPage == nil || viewModel.isRefreshing)
+        }
+
+        // The system's own Settings item opens the app's page in the Settings app.
+        CommandGroup(after: .appSettings) {
+            pageButton("In-App Settings…", systemImage: "gear", page: .section(.settings))
+        }
+
+        CommandGroup(before: .sidebar) {
+            // Without a section, the items are listed in reverse.
+            Section {
+                sectionButton(.dashboard).keyboardShortcut("1")
+                sectionButton(.spend).keyboardShortcut("2")
+                sectionButton(.settings).keyboardShortcut("3")
+                Menu(AppSection.providers.title, systemImage: AppSection.providers.systemImage) {
+                    ForEach(Provider.allCases.filter(viewModel.availableProviders.contains)) { provider in
+                        Button(provider.displayName) { requestedPage?.wrappedValue = .provider(provider) }
+                    }
+                }
+                .disabled(requestedPage == nil || viewModel.availableProviders.isEmpty)
+            }
+        }
+    }
+
+    private func sectionButton(_ section: AppSection) -> some View {
+        pageButton(section.title, systemImage: section.systemImage, page: .section(section))
+    }
+
+    private func pageButton(_ title: String, systemImage: String, page: NavigationTarget) -> some View {
+        Button(title, systemImage: systemImage) { requestedPage?.wrappedValue = page }
+            .disabled(requestedPage == nil)
+    }
+}
+#endif

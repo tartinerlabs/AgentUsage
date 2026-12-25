@@ -2,9 +2,9 @@
 //  LiveActivityPinMenu.swift
 //  AgentUsage
 //
-//  The Usage tab's toolbar pin: a stock Menu of provider › window that starts,
-//  switches or stops the Live Activity. The standing "Pin at Limit" preference
-//  lives in Settings.
+//  The toolbar pin on Usage and on each provider's page: a stock Menu that starts,
+//  switches or stops the Live Activity. Usage lists provider › window. The standing
+//  "Pin at Limit" preference lives in Settings.
 //
 
 #if os(iOS)
@@ -19,6 +19,8 @@ struct LiveActivityPinMenu: View {
     let now: Date
     let isProUnlocked: Bool
     let onUnlock: () -> Void
+    /// On a provider's own page, its windows come without a submenu that repeats its name.
+    var listsWindowsDirectly = false
 
     @Environment(\.openURL) private var openURL
     @State private var isPerformingAction = false
@@ -31,7 +33,7 @@ struct LiveActivityPinMenu: View {
             if manager.isRunning {
                 Section(pinnedSectionTitle) {
                     // Not destructive: stopping ends a display and deletes nothing.
-                    Button("Stop pinning", systemImage: "pin.slash") {
+                    Button("Stop Pinning", systemImage: "pin.slash") {
                         stop()
                     }
                 }
@@ -62,7 +64,11 @@ struct LiveActivityPinMenu: View {
             } else {
                 Section("Pin to Lock Screen") {
                     ForEach(eligibleSnapshots) { snapshot in
-                        providerMenu(snapshot)
+                        if listsWindowsDirectly {
+                            windowButtons(snapshot)
+                        } else {
+                            providerMenu(snapshot)
+                        }
                     }
                 }
             }
@@ -91,27 +97,31 @@ struct LiveActivityPinMenu: View {
 
     private func providerMenu(_ snapshot: ProviderUsageSnapshot) -> some View {
         Menu {
-            ForEach(Self.eligibleWindows(in: snapshot, now: now)) { window in
-                let selection = UsageActivitySelection(provider: snapshot.provider, windowID: window.windowID)
-                let isPinnable = Self.isPinnable(window, now: now)
-                Button {
-                    activate(selection)
-                } label: {
-                    if manager.activeSelection == selection {
-                        Label(window.limitName, systemImage: "checkmark")
-                    } else {
-                        Text(window.limitName)
-                    }
-                    Text(isPinnable ? subtitle(for: window) : tooLongSubtitle(for: window))
-                }
-                .disabled(!isPinnable)
-            }
+            windowButtons(snapshot)
         } label: {
             Label {
                 Text(snapshot.provider.displayName)
             } icon: {
                 snapshot.provider.markImage
             }
+        }
+    }
+
+    private func windowButtons(_ snapshot: ProviderUsageSnapshot) -> some View {
+        ForEach(Self.eligibleWindows(in: snapshot, now: now)) { window in
+            let selection = UsageActivitySelection(provider: snapshot.provider, windowID: window.windowID)
+            let isPinnable = Self.isPinnable(window, now: now)
+            Button {
+                activate(selection)
+            } label: {
+                if manager.activeSelection == selection {
+                    Label(window.limitName, systemImage: "checkmark")
+                } else {
+                    Text(window.limitName)
+                }
+                Text(isPinnable ? subtitle(for: window) : tooLongSubtitle(for: window))
+            }
+            .disabled(!isPinnable)
         }
     }
 

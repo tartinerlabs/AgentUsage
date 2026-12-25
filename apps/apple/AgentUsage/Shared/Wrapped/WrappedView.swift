@@ -39,6 +39,14 @@ struct WrappedView: View {
         #if os(iOS)
         .background(Color(.systemGroupedBackground))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if let image = shareImage {
+                    ShareLink(item: image, preview: sharePreview(image))
+                        .buttonStyle(CountedButtonStyle(onTap: countShare))
+                }
+            }
+        }
         #endif
         .navigationTitle("Wrapped")
         .onAppear(perform: renderShareImage)
@@ -160,16 +168,21 @@ struct WrappedView: View {
         }
     }
 
+    private func sharePreview(_ image: Image) -> SharePreview<Image, Never> {
+        SharePreview("My \(String(summary.year)) Wrapped", image: image)
+    }
+
+    /// ShareLink reports no completion, so this counts opening the share sheet.
+    private func countShare() {
+        Analytics.capture(.wrappedShared, ["year": summary.year])
+    }
+
+    /// The card that gets shared. Its button is in the toolbar on iPhone and iPad.
     private var shareSection: some View {
         VStack(spacing: 12) {
+            #if os(macOS)
             if let image = shareImage {
-                ShareLink(
-                    item: image,
-                    preview: SharePreview(
-                        "My \(String(summary.year)) Wrapped",
-                        image: image
-                    )
-                ) {
+                ShareLink(item: image, preview: sharePreview(image)) {
                     Label("Share your Wrapped", systemImage: "square.and.arrow.up")
                         .font(.headline)
                         .frame(maxWidth: .infinity)
@@ -179,15 +192,13 @@ struct WrappedView: View {
                 }
                 // Without this the Mac draws its own button bezel behind the label.
                 .buttonStyle(.plain)
-                // ShareLink reports no completion, so this counts opening the share sheet.
-                .simultaneousGesture(TapGesture().onEnded {
-                    Analytics.capture(.wrappedShared, ["year": summary.year])
-                })
+                .simultaneousGesture(TapGesture().onEnded(countShare))
             } else {
                 ProgressView()
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
             }
+            #endif
 
             Text("Preview")
                 .font(.caption)
@@ -284,6 +295,23 @@ struct WrappedView: View {
         shareImage = renderer.cgImage.map { Image(decorative: $0, scale: 3) }
     }
 }
+
+#if os(iOS)
+/// Runs `onTap` before the button's own action. A toolbar never calls a tap gesture that is
+/// added to a ShareLink.
+private struct CountedButtonStyle: PrimitiveButtonStyle {
+    let onTap: () -> Void
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            onTap()
+            configuration.trigger()
+        } label: {
+            configuration.label
+        }
+    }
+}
+#endif
 
 #if os(macOS)
 /// Loads this year's Wrapped from the Mac's coding agent logs and shows it,
